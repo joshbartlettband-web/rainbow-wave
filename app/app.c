@@ -353,11 +353,22 @@ static void lights(void)
 
 /* ------------------------------------------------------------------ screen --- */
 #define BAND_H 56
-#define TL 16                            /* the landscape's lines, back to front */
+#define TL 32                            /* the landscape's lines, back (0) to front (TL - 1) */
 #define TOP BAND_H
+#define FW CREW_ART_W
+#define FR_K 3.0f                        /* screen pixels to one of the friend's picture pixels */
+#define FR_DEPTH 13.0f                   /* how thick the friend is at its thickest, in picture pixels */
+#define FR_UP 2.2f                       /* screen pixels up for each picture pixel toward you */
+#define FR_FRONT 7.0f                    /* flat ground in front of the friend, and behind it, in picture rows */
+#define FR_BACK 2.0f
+#define FR_STEPS 96                      /* points across each row of the friend */
+#define LX0 6                            /* the lines' ends */
+#define LX1 233
 static int16_t ty[TL][240];
-static uint8_t tx0[TL], tx1[TL];
+static uint16_t tpix[TL][240];           /* under each line: the friend's colour there, or CREW_ART_KEY for ground */
 static uint16_t tcol[TL], tfill[TL];
+static uint8_t fr_h[FW][FW];             /* the friend puffed up like a pillow: 0 flat .. 255 thickest */
+static int32_t fr_for = -1;              /* the friend fr_h was made for */
 static const uint32_t RAINBOW[6] = {0xEC3440u, 0xFF8C1Eu, 0xFFD82Eu, 0x50C85Au, 0x3880F4u, 0x9658E2u};
 
 static uint32_t rainbow_at(float u)      /* 0 red .. 1 purple */
@@ -369,52 +380,177 @@ static uint32_t rainbow_at(float u)      /* 0 red .. 1 purple */
     return rgb_mix(RAINBOW[i], RAINBOW[i + 1u], p - (float)i);
 }
 
-/* the table's waves, front (the first) to back (the last), as hills: each line's height at each column */
+static uint16_t shade565(uint16_t c, float f)
+{
+    uint32_t r = (uint32_t)((float)(c >> 11) * f), g = (uint32_t)((float)(c >> 5 & 63u) * f),
+             b = (uint32_t)((float)(c & 31u) * f);
+    return (uint16_t)(r << 11 | g << 5 | b);
+}
+
+/* The pictures are flat, so the friend gets its depth here: thickest far from its outline, the dark lines inside
+ * the drawing (eyes, a wing) pressed in a little, then softened. */
+static int32_t fr_at(uint8_t m[FW][FW], int32_t x, int32_t y)
+{
+    return x < 0 || y < 0 || x >= (int32_t)FW || y >= (int32_t)FW ? 0 : m[y][x];
+}
+static void friend_puff(void)
+{
+    static uint8_t d[FW][FW], t[FW][FW];
+    const uint16_t *pic = CREW_ART[set.friend];
+    int32_t x, y, m = 1, pass;
+    for (y = 0; y < (int32_t)FW; y++)
+        for (x = 0; x < (int32_t)FW; x++)
+            d[y][x] = pic[y * FW + x] != CREW_ART_KEY ? 255u : 0u;
+    for (y = 0; y < (int32_t)FW; y++)    /* the distance to the outside, 2 a step and 3 a diagonal: down... */
+        for (x = 0; x < (int32_t)FW; x++)
+            if (d[y][x]) {
+                int32_t v = d[y][x];
+                v = (v < fr_at(d, x - 1, y) + 2 ? v : fr_at(d, x - 1, y) + 2);
+                v = (v < fr_at(d, x, y - 1) + 2 ? v : fr_at(d, x, y - 1) + 2);
+                v = (v < fr_at(d, x - 1, y - 1) + 3 ? v : fr_at(d, x - 1, y - 1) + 3);
+                v = (v < fr_at(d, x + 1, y - 1) + 3 ? v : fr_at(d, x + 1, y - 1) + 3);
+                d[y][x] = (uint8_t)v;
+            }
+    for (y = (int32_t)FW - 1; y >= 0; y--)   /* ...and back up */
+        for (x = (int32_t)FW - 1; x >= 0; x--)
+            if (d[y][x]) {
+                int32_t v = d[y][x];
+                v = (v < fr_at(d, x + 1, y) + 2 ? v : fr_at(d, x + 1, y) + 2);
+                v = (v < fr_at(d, x, y + 1) + 2 ? v : fr_at(d, x, y + 1) + 2);
+                v = (v < fr_at(d, x + 1, y + 1) + 3 ? v : fr_at(d, x + 1, y + 1) + 3);
+                v = (v < fr_at(d, x - 1, y + 1) + 3 ? v : fr_at(d, x - 1, y + 1) + 3);
+                d[y][x] = (uint8_t)v;
+                if (v > m)
+                    m = v;
+            }
+    for (y = 0; y < (int32_t)FW; y++)
+        for (x = 0; x < (int32_t)FW; x++) {
+            uint16_t c = pic[y * FW + x];
+            float h = fm_sqrtf((float)d[y][x] / (float)m) * 255.0f;
+            uint32_t lum = (c >> 11) * 255u / 31u + (c >> 5 & 63u) * 255u / 63u + (c & 31u) * 255u / 31u;
+            if (c != CREW_ART_KEY && lum < 191u && d[y][x] > 3u)
+                h -= 46.0f;              /* an inner line of the drawing */
+            t[y][x] = (uint8_t)fm_clampf(h, 0.0f, 255.0f);
+        }
+    for (pass = 0; pass < 2; pass++) {   /* soften: a 3 by 3 average, twice */
+        for (y = 0; y < (int32_t)FW; y++)
+            for (x = 0; x < (int32_t)FW; x++) {
+                int32_t s = 0, dx, dy;
+                for (dy = -1; dy <= 1; dy++)
+                    for (dx = -1; dx <= 1; dx++)
+                        s += t[clamp(y + dy, 0, (int32_t)FW - 1)][clamp(x + dx, 0, (int32_t)FW - 1)];
+                d[y][x] = (uint8_t)(s / 9);
+            }
+        for (y = 0; y < (int32_t)FW; y++)
+            for (x = 0; x < (int32_t)FW; x++)
+                t[y][x] = d[y][x];
+    }
+    for (y = 0; y < (int32_t)FW; y++)
+        for (x = 0; x < (int32_t)FW; x++)
+            fr_h[y][x] = pic[y * FW + x] == CREW_ART_KEY && t[y][x] > 10u ? 10u : t[y][x];
+    fr_for = set.friend;
+}
+
+static float fr_height(float u, int32_t r0, int32_t r1, float fv)   /* 0..1 at column u between rows r0 and r1 */
+{
+    int32_t c0 = (int32_t)u, c1 = c0 + 1 < (int32_t)FW ? c0 + 1 : c0;
+    float fu = u - (float)c0;
+    float a = fr_h[r0][c0] + (fr_h[r0][c1] - fr_h[r0][c0]) * fu, b = fr_h[r1][c0] + (fr_h[r1][c1] - fr_h[r1][c0]) * fu;
+    return (a + (b - a) * fv) * (1.0f / 255.0f);
+}
+
+/* The screen: the friend standing on rainbow ground, drawn by the lines, turning slowly. Each line is one row of the
+ * friend, pushed up where the friend comes toward you, and each carries a wave of the friend's table as a ripple
+ * along it: the front line the first wave, the back line the last. The ripple grows while the friend plays. */
 static void terrain_geom(float pos)
 {
+    static float prof[240];
+    const uint16_t *pic;
     int32_t d, x;
     int hi = pos >= 0.0f ? (int)((1.0f - pos) * (TL - 1) + 0.5f) : -1;
     float base_pos = fm_clampf(CREW[set.friend].sound.shape0 + ((float)set.knob[0] / KNOB_STEPS - 0.5f) * 1.2f, 0.0f, 1.0f);
     int rest = (int)((1.0f - base_pos) * (TL - 1) + 0.5f);
+    float ang = 0.7f * fm_sin_turns((float)(plat_ms() % 7000u) * (1.0f / 7000.0f));   /* 40 degrees each way */
+    float ca = fm_cosf(ang), sa = fm_sinf(ang);
+    float amp = 2.5f + 5.5f * fm_clampf(wt_level() * 3.0f, 0.0f, 1.0f);
+    if (fr_for != set.friend)
+        friend_puff();
+    pic = CREW_ART[set.friend];
     for (d = 0; d < TL; d++) {
-        float z = (float)d / (TL - 1), s = 0.48f + 0.52f * z, w = 224.0f * s, x0 = 120.0f - w * 0.5f;
-        float base = (float)TOP + 52.0f + z * z * 0.4f * 128.0f + z * 0.6f * 128.0f, amp = 44.0f * s;
+        float z = (float)d / (TL - 1), g = 1.0f - z;
+        float v = (float)(FW - 1u) + FR_FRONT - g * ((float)(FW - 1u) + FR_FRONT + FR_BACK);
+        float base = 236.0f - g * 150.0f;
         float fp = (1.0f - z) * (WT_FRAMES - 1u), ff;
         uint32_t f0 = (uint32_t)fp, back;
         const int16_t *a, *b;
         uint32_t c;
+        for (x = 0; x < 240; x++) {
+            prof[x] = 0.0f;
+            tpix[d][x] = CREW_ART_KEY;
+        }
+        if (v >= 0.0f && v <= (float)(FW - 1u)) {   /* a row of the friend: both its sides, turned, the nearer wins */
+            int32_t r0 = (int32_t)v, r1 = r0 + 1 < (int32_t)FW ? r0 + 1 : r0, row = (int32_t)(v + 0.5f), side, k;
+            float fv = v - (float)r0;
+            for (side = 1; side >= -1; side -= 2) {
+                float psx = 0.0f, pz = 0.0f, pu = 0.0f;
+                int pin = 0;
+                for (k = 0; k <= FR_STEPS; k++) {
+                    float u = (float)k * (float)(FW - 1u) / FR_STEPS, h = fr_height(u, r0, r1, fv);
+                    float zz = (float)side * h * FR_DEPTH, xx = u - (float)(FW - 1u) * 0.5f;
+                    float sx = 120.0f + (xx * ca + zz * sa) * FR_K, sz = zz * ca - xx * sa;
+                    int in = h > 0.04f;
+                    if (in && pin) {
+                        int32_t lo = (int32_t)(psx < sx ? psx : sx), hi2 = (int32_t)(psx < sx ? sx : psx), cx;
+                        for (cx = lo; cx <= hi2; cx++) {
+                            float t = sx != psx ? ((float)cx - psx) / (sx - psx) : 0.0f, zc;
+                            uint16_t col;
+                            if (cx < 0 || cx >= 240)
+                                continue;
+                            t = fm_clampf(t, 0.0f, 1.0f);
+                            zc = pz + (sz - pz) * t;
+                            if (zc < prof[cx])
+                                continue;
+                            prof[cx] = zc;
+                            col = pic[row * FW + (uint32_t)(pu + (u - pu) * t + 0.5f)];
+                            tpix[d][cx] = col == CREW_ART_KEY
+                                              ? CREW_ART_KEY
+                                              : shade565(col, 0.6f + 0.4f * fm_clampf(zc / FR_DEPTH, 0.0f, 1.0f));
+                        }
+                    }
+                    psx = sx;
+                    pz = sz;
+                    pu = u;
+                    pin = in;
+                }
+            }
+        }
         if (f0 >= WT_FRAMES - 1u)
             f0 = WT_FRAMES - 2u;
         ff = fp - (float)f0;
         a = wt_frame(f0);
         b = wt_frame(f0 + 1u);
-        tx0[d] = (uint8_t)clamp((int32_t)x0, 0, 239);
-        tx1[d] = (uint8_t)clamp((int32_t)(x0 + w), 0, 239);
-        for (x = tx0[d]; x <= tx1[d]; x++) {
-            float u = ((float)x - x0) / w, taper = fm_sin_turns(u * 0.5f);
+        for (x = LX0; x <= LX1; x++) {
+            float u = (float)(x - LX0) / (float)(LX1 - LX0), taper = fm_sin_turns(u * 0.5f);
             float si = (u + ui.flow) * WT_LEN, fr;
             uint32_t j;
             int32_t jj = (int32_t)si;
             fr = si - (float)jj;
             j = (uint32_t)jj % WT_LEN;
             {
-                float sa = a[j] + (a[j + 1u] - a[j]) * fr, sb = b[j] + (b[j + 1u] - b[j]) * fr;
-                float v = (sa + (sb - sa) * ff) * (1.0f / 32768.0f);
-                ty[d][x] = (int16_t)(base - (v * 0.8f + 0.25f) * amp * fm_sqrtf(taper));
+                float sa2 = a[j] + (a[j + 1u] - a[j]) * fr, sb = b[j] + (b[j + 1u] - b[j]) * fr;
+                float w = (sa2 + (sb - sa2) * ff) * (1.0f / 32768.0f);
+                ty[d][x] = (int16_t)(base - prof[x] * FR_UP - (w * 0.8f + 0.25f) * amp * fm_sqrtf(taper));
             }
         }
         c = rainbow_at(1.0f - z);        /* the front red, the back purple */
-        back = rgb_mix(c, 0x120A24u, 0.85f - 0.25f * z);
-        if (d == hi) {                   /* the wave playing now: white, its hill lit with the friend's colour */
+        back = rgb_mix(c, 0x120A24u, 0.6f + 0.25f * g);
+        tfill[d] = c565(back);
+        if (d == hi)                     /* the wave playing now: white */
             tcol[d] = 0xFFFFu;
-            tfill[d] = c565(rgb_mix(CREW[set.friend].rgb, 0x120A24u, 0.55f));
-        } else if (hi < 0 && d == rest) {   /* nothing playing: where a note would start, softly */
+        else if (hi < 0 && d == rest)    /* nothing playing: where a note would start, softly */
             tcol[d] = c565(rgb_mix(c, 0xFFFFFFu, 0.5f));
-            tfill[d] = c565(back);
-        } else {
+        else
             tcol[d] = c565(c);
-            tfill[d] = c565(back);
-        }
     }
 }
 
@@ -424,24 +560,23 @@ static void terrain_draw(void)
     for (y0 = TOP; y0 < 240; y0 += 56) {
         int32_t h = 240 - y0 < 56 ? 240 - y0 : 56, r;
         cv_begin(240, (uint32_t)h, 0);
-        for (r = 0; r < h; r++) {        /* the sky: night purple, lighter toward the hills */
+        for (r = 0; r < h; r++) {        /* the sky: night purple, lighter toward the ground */
             uint16_t c = swap16(c565(rgb_mix(0x0E0820u, 0x3A1E5Au, (float)(y0 + r - TOP) / (240.0f - TOP))));
             for (x = 0; x < 240; x++)
                 cv_px[r * 240 + x] = c;
         }
-        for (x = 0; x < 240; x++) {      /* each column, front to back: what is higher than all in front shows */
+        for (x = LX0; x <= LX1; x++) {   /* each column, front to back: what is higher than all in front shows */
             int32_t top = 240;
             for (d = TL - 1; d >= 0; d--) {
-                if (x < tx0[d] || x > tx1[d])
-                    continue;
                 y = ty[d][x];
                 if (y >= top)
                     continue;
                 {
                     int32_t a = y < y0 ? y0 : y, b = top > y0 + h ? y0 + h : top, yy;
-                    uint16_t lc = swap16(tcol[d]), fc = swap16(tfill[d]);   /* (the canvas holds them swapped) */
+                    uint16_t lc = swap16(tcol[d]);   /* (the canvas holds them swapped) */
+                    uint16_t fc = swap16(tpix[d][x] != CREW_ART_KEY ? tpix[d][x] : tfill[d]);
                     for (yy = a; yy < b; yy++)
-                        cv_px[(yy - y0) * 240 + x] = yy - y < 2 ? lc : fc;
+                        cv_px[(yy - y0) * 240 + x] = yy == y ? lc : fc;
                 }
                 top = y;
             }
