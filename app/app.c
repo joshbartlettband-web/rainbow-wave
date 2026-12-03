@@ -16,13 +16,15 @@
 #define WAVE_VERSION "0.1"
 #define SET_MAGIC 0x52575631u            /* "RWV1" */
 #define KNOB_STEPS 32
+#define LOOKS 3u                         /* 0 rainbow lines, the friend's colours between; 1 the lines take the
+                                            friend's colours inside its shape; 2 the same, its colours dimmed between */
 typedef struct {
     uint32_t magic;
     uint8_t friend;
     int8_t octave;                       /* -2 .. +2 */
     uint8_t knob[4];                     /* SHAPE, SWOOSH, WIGGLE, RING: 0 .. KNOB_STEPS, KNOB_STEPS / 2 the friend's own */
     uint8_t one_core;                    /* the second core left off (it failed at a start) */
-    uint8_t rsv[1];
+    uint8_t look;                        /* the screen's look, FX turns through them (a try: see LOOKS) */
 } settings_t;
 static settings_t set;
 static uint8_t set_dirty;
@@ -83,6 +85,7 @@ static void settings_defaults(void)
     for (i = 0; i < 4u; i++)
         set.knob[i] = KNOB_STEPS / 2;
     set.one_core = 0;
+    set.look = 0;
 }
 
 static void settings_load(void)
@@ -94,6 +97,8 @@ static void settings_load(void)
         bad |= set.knob[i] > KNOB_STEPS;
     if (bad || set.friend >= CREW_N || set.octave < -2 || set.octave > 2 || set.one_core > 1u)
         settings_defaults();
+    if (set.look >= LOOKS)
+        set.look = 0;
 }
 
 static void knobs_to_engine(void)
@@ -260,6 +265,13 @@ static void input(void)
                 app_say("SAVE", "FAILED");
             }
         } else if (k == B_HOME) {
+            ui.redraw_band = 1;
+        } else if (k == B_FX) {          /* the next look (not spoken: a try, so no new words file yet) */
+            set.look = (uint8_t)((set.look + 1u) % LOOKS);
+            set_dirty = 1;
+            ui.msg[0][0] = 'L', ui.msg[0][1] = 'O', ui.msg[0][2] = 'O', ui.msg[0][3] = 'K', ui.msg[0][4] = 0;
+            ui.msg[1][0] = (char)('1' + set.look), ui.msg[1][1] = 0;
+            ui.msg_until = plat_ms() + 1300u;
             ui.redraw_band = 1;
         }
     }
@@ -556,7 +568,7 @@ static void terrain_geom(float pos)
 
 static void terrain_draw(void)
 {
-    int32_t y0, x, d, y;
+    int32_t y0, x, d, y, th = set.look ? 2 : 1;   /* the lines' thickness */
     for (y0 = TOP; y0 < 240; y0 += 56) {
         int32_t h = 240 - y0 < 56 ? 240 - y0 : 56, r;
         cv_begin(240, (uint32_t)h, 0);
@@ -573,10 +585,19 @@ static void terrain_draw(void)
                     continue;
                 {
                     int32_t a = y < y0 ? y0 : y, b = top > y0 + h ? y0 + h : top, yy;
-                    uint16_t lc = swap16(tcol[d]);   /* (the canvas holds them swapped) */
-                    uint16_t fc = swap16(tpix[d][x] != CREW_ART_KEY ? tpix[d][x] : tfill[d]);
+                    uint16_t p = tpix[d][x], lc, fc;
+                    int on = p != CREW_ART_KEY;
+                    if (set.look == 0) {         /* rainbow lines, the friend's colours between */
+                        lc = tcol[d];
+                        fc = on ? p : tfill[d];
+                    } else {                     /* the lines masked by the friend: its colours inside its shape */
+                        lc = on && tcol[d] != 0xFFFFu ? p : tcol[d];
+                        fc = on && set.look == 2u ? shade565(p, 0.45f) : tfill[d];
+                    }
+                    lc = swap16(lc);             /* (the canvas holds them swapped) */
+                    fc = swap16(fc);
                     for (yy = a; yy < b; yy++)
-                        cv_px[(yy - y0) * 240 + x] = yy == y ? lc : fc;
+                        cv_px[(yy - y0) * 240 + x] = yy - y < th ? lc : fc;
                 }
                 top = y;
             }
@@ -739,6 +760,8 @@ int app_expect(const char *what, int *got)
         *got = set.octave;
     else if (!strcmp(what, "dirty"))
         *got = set_dirty;
+    else if (!strcmp(what, "look"))
+        *got = set.look;
     else if (!strcmp(what, "cores"))
         *got = plat_cpu2_on() ? 2 : 1;
     else if (!strcmp(what, "voices"))
