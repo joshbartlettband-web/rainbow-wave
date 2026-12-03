@@ -1,0 +1,62 @@
+# Rainbow Wave
+
+A firmware for the M-VAVE FM-1 that turns it into a wavetable synth for kids, with fourteen friends from
+[Rainbow mode](https://github.com/joshbartlettband-web/felucca-rainbow). Each friend is a wave that changes shape as
+the note plays. The screen shows the friend's whole wave as a rainbow landscape, back to front, and the wave that's
+playing lights up white.
+
+![Ducky on the FM-1's screen: its name at the top, and a landscape of rainbow lines below](app/docs/img/screen.png)
+
+It's at an early stage: version 0.1, not yet tried on a real FM-1. The site, with the installer and a version you can
+play in the browser, is at <https://joshbartlettband-web.github.io/rainbow-wave/> once this repository is public.
+
+## The crew
+
+Ducky, Kitty, Pom-Pom, Wobble, Stretch, the Queen Butterfly, Peacock, Axolotl, Cool Ducky, Unicorn, April, Flytrap,
+Night Light and Boombox. Their pictures come from Rainbow mode's art, and their sounds are in `app/dsp/crew.c`.
+
+## Playing it
+
+| Control | What it does |
+| --- | --- |
+| Keys | Play the friend. Up to eight notes at once. |
+| PRESETS or SELECT | The next friend, or the one before. |
+| KNOB 1 · SHAPE | Where in the table a note starts. |
+| KNOB 2 · SWOOSH | How far a note travels through the table as it plays. |
+| KNOB 3 · WIGGLE | A slow wobble through the table. PLAY's green light blinks along with it. |
+| KNOB 4 · RING | How long a note rings after it's let go. |
+| OCT- and OCT+ | Two octaves down or up. The button stays lit while you're away from the middle. |
+| SAVE | Keeps the friend, the knobs and the octave. Lit when there's something to keep. |
+| HOME (held) | For grown-ups: the version, the frame rate and whether both cores are running. |
+
+At power-on a light rolls along the keys and back, and around the buttons. Held keys light up, and notes still
+ringing stay half lit. Leave it alone for half a minute and a slow wave of light rolls across the keys now and then.
+
+## Building it
+
+After `git clone --recursive` (or `git submodule update --init --recursive`), from the top:
+
+    python3 base/tools/build.py app --host                 # the host simulator, then:
+    app/build/host/wave_host app/tests/basic.txt app/build/host
+    python3 base/tools/build.py app --web                  # the browser version: app/build/emu/
+    python3 base/tools/build.py app --release 0.1          # app/build/wave-0.1.fwsc (JieLi toolchain, AC79 SDK)
+
+The FM-1 build needs JieLi's toolchain (`sh base/tools/get_toolchain.sh`) and the AC79 SDK's `cpu/wl82/tools`, with
+`AC79_SDK` and `JIELI_TOOLCHAIN` set; `.github/workflows/build.yml` has every step. That workflow also runs the
+simulator's checks, makes the site with fm1-base's `tools/make_site.py` and publishes it to GitHub Pages. A tag like
+`v0.1` makes a GitHub release with the package. The version is `WAVE_VERSION` in `app/app.c`.
+
+## How it's built
+
+- [fm1-base](https://github.com/charlesvestal/fm1-base) by Charles Vestal (MPL-2.0) is the platform: the screen, keys,
+  lights, sound, MIDI, saving, the installer, the host simulator, the browser version and the site. It's the submodule
+  `base`, and its own submodule is [felucca-bsp](https://github.com/hugelton/felucca-bsp) by Leo Kuroshita and
+  Hügelton Instruments (MPL-2.0).
+- The second core plays four of the eight voices, the way Album 01 does it. If it ever fails, the FM-1 carries on
+  with one core until it's switched off.
+- The wavetable engine is `app/dsp/wt.c`. Each table is eight waves, built at six widths (64 harmonics down to 2),
+  so high notes don't alias.
+- Rainbow Wave is GPL-3.0. No code is taken from Felucca. The band's letters are Rainbow mode's own (`app/kidfont.h`);
+  the small print is fm1-base's Barlow.
+
+`NOTES.md` has the inside story and what's next.

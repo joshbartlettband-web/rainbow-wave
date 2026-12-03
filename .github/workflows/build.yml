@@ -1,0 +1,150 @@
+# Rainbow Wave: on every push, the host simulator's checks, the FM-1 release package and the browser version. On
+# main, the site (fm1-base's tools/make_site.py: the front page, the installer, the browser version) goes to GitHub
+# Pages, once the repository is public. A tag v0.1 (and so on) also makes a GitHub release with the package.
+# The version is WAVE_VERSION in app/app.c.
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  SDK_TAG: AC79NN_SDK_V1.2.1_2023-12-13   # the JieLi SDK Rainbow mode's builds use
+  EMSDK_VERSION: 3.1.74
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Python packages
+        run: pip install Pillow fonttools
+
+      - name: Version
+        id: ver
+        run: |
+          v=$(sed -n 's/^#define WAVE_VERSION "\([^"]*\)".*/\1/p' app/app.c)
+          [ -n "$v" ] || { echo "no WAVE_VERSION in app/app.c"; exit 1; }
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          echo "Rainbow Wave $v"
+
+      - name: The host simulator's checks
+        run: |
+          python3 base/tools/build.py app --host
+          app/build/host/wave_host app/tests/basic.txt app/build/host
+
+      - name: Restore the JieLi toolchain and SDK
+        id: cache
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.jieli
+            ~/ac79-sdk
+          key: jieli-${{ env.SDK_TAG }}-v1
+
+      - name: Download the JieLi toolchain
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: sh base/tools/get_toolchain.sh
+
+      - name: Download the JieLi AC79 SDK (only cpu/wl82/tools is used)
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          for i in 1 2 3; do
+            git clone --depth 1 --branch "$SDK_TAG" https://gitee.com/Jieli-Tech/fw-AC79_AIoT_SDK.git "$RUNNER_TEMP/sdk" && break
+            echo "clone failed (try $i), retrying"; rm -rf "$RUNNER_TEMP/sdk"; sleep 30
+          done
+          mkdir -p ~/ac79-sdk/cpu/wl82
+          cp -r "$RUNNER_TEMP/sdk/cpu/wl82/tools" ~/ac79-sdk/cpu/wl82/
+          rm -rf "$RUNNER_TEMP/sdk"
+
+      - name: Save the JieLi toolchain and SDK
+        if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ~/.jieli
+            ~/ac79-sdk
+          key: jieli-${{ env.SDK_TAG }}-v1
+
+      - name: Check the toolchain runs here (otherwise in a container)
+        run: |
+          if "$HOME/.jieli/toolchain/pi32v2/bin/clang" --version; then
+            echo "toolchain runs natively"
+          else
+            echo "JIELI_DOCKER=1" >> "$GITHUB_ENV"
+          fi
+
+      - name: The FM-1 package
+        run: |
+          export AC79_SDK="$HOME/ac79-sdk" JIELI_TOOLCHAIN="$HOME/.jieli/toolchain"
+          python3 base/tools/build.py app --release "${{ steps.ver.outputs.version }}"
+
+      - name: Restore Emscripten
+        id: emcache
+        uses: actions/cache@v4
+        with:
+          path: ~/emsdk
+          key: emsdk-${{ env.EMSDK_VERSION }}-v1
+
+      - name: Install Emscripten
+        if: steps.emcache.outputs.cache-hit != 'true'
+        run: |
+          git clone --depth 1 https://github.com/emscripten-core/emsdk.git ~/emsdk
+          ~/emsdk/emsdk install "$EMSDK_VERSION"
+
+      - name: The browser version and the site
+        run: |
+          ~/emsdk/emsdk activate "$EMSDK_VERSION" >/dev/null
+          . ~/emsdk/emsdk_env.sh >/dev/null
+          v="${{ steps.ver.outputs.version }}"
+          python3 base/tools/build.py app --web --release "$v"
+          python3 base/tools/make_site.py app "app/build/wave-$v.fwsc" "$v" app/build/site
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wave-${{ steps.ver.outputs.version }}
+          path: app/build/wave-${{ steps.ver.outputs.version }}.fwsc
+          if-no-files-found: error
+
+      - uses: actions/upload-pages-artifact@v3
+        if: github.ref == 'refs/heads/main' && !github.event.repository.private
+        with:
+          path: app/build/site
+
+      - name: GitHub release (tags only)
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" "app/build/wave-${{ steps.ver.outputs.version }}.fwsc" \
+            --title "Rainbow Wave ${{ steps.ver.outputs.version }}" --notes "Install it from the site's installer, or with base/tools/fm1_install.py."
+
+  pages:
+    needs: build
+    if: github.ref == 'refs/heads/main' && !github.event.repository.private
+    runs-on: ubuntu-24.04
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v4
