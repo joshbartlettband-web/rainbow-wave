@@ -6,8 +6,9 @@ on December 3. Read `README.md` first, and `WRITING.md` before writing anything.
 ## Where it stands
 
 Version 0.1. It passes the host simulator's checks, builds for the FM-1 and runs in the browser, but nobody has played
-it on a real FM-1 yet. The release package is 156,892 B of the 581,564 B app slot; RAM .data+.bss 47,164 B of
-98,304; pool 56,248 B of 344,064. The crew's pictures are about 64 KB of that.
+it on a real FM-1 yet. The image is 609,000 B of the 823,228 B app slot (the 3D friends 358 KB of it, their pictures
+about 64 KB); RAM .data+.bss 91,448 B of 98,304, the wavetables most of it; pool 324,544 B of 344,064. RAM is tight:
+a big new buffer that is only read from the main loop belongs in the pool (`PLAT_POOL`).
 
 The package identity is `FM-1_2710` (`app/fm1.toml`). Keep it: it's how the installer and the FM-1 know it, and a new
 one would install beside the old one instead of updating it.
