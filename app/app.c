@@ -13,6 +13,7 @@
 #include "crew_art.h"
 #include "fantasy_art.h"
 #include "velvet_art.h"
+#include "sculpt_art.h"
 #include "kidfont.h"
 
 #define WAVE_VERSION "0.1"
@@ -374,7 +375,8 @@ static void lights(void)
 
 /* ------------------------------------------------------------------ screen --- */
 #define BAND_H 56
-#define TL 32                            /* the landscape's lines, back (0) to front (TL - 1) */
+#define TL 32                            /* the landscape's lines, back (0) to front (nl - 1) */
+#define TLMAX 64                         /* LOOK 4 draws more of them, finer */
 #define FW VELVET_ART_W                  /* the largest of the pictures' canvases */
 #define FR_K 3.3f                        /* screen pixels to one of the friend's picture pixels */
 #define FR_DEPTH 13.0f                   /* how thick the friend is at its thickest, in picture pixels */
@@ -384,9 +386,10 @@ static void lights(void)
 #define FR_STEPS (fw * 2)                /* points across each row of the friend */
 #define LX0 6                            /* the lines' ends */
 #define LX1 233
-static int16_t ty[TL][240];
-static uint16_t tpix[TL][240];           /* under each line: the friend's colour there, or CREW_ART_KEY for ground */
-static uint16_t tcol[TL], tfill[TL];
+static int16_t ty[TLMAX][240] PLAT_POOL;
+static uint16_t tpix[TLMAX][240] PLAT_POOL;   /* under each line: the friend's colour there, or CREW_ART_KEY for ground */
+static uint16_t tcol[TLMAX], tfill[TLMAX];
+static int32_t nl = TL;                  /* the lines drawn now */
 static uint8_t fr_h[FW][FW];             /* the friend puffed up like a pillow: 0 flat .. 255 thickest */
 static int32_t fr_for = -1;              /* the friend (and look) fr_h was made for */
 static int32_t fw = CREW_ART_W;          /* the friend's picture: its width and height, and its pixels */
@@ -490,6 +493,61 @@ static float fr_height(float u, int32_t r0, int32_t r1, float fv)   /* 0..1 at c
     return (a + (b - a) * fv) * (1.0f / 255.0f);
 }
 
+/* A friend sculpted in 3D (sculpt_art.h, LOOK 4): the line's slice of it, each piece's edge turned round the
+ * figure's upright axis, the nearest wins, into prof (screen pixels up) and tpix. It turns all the way round. */
+#define SC_PX 92.0f                      /* screen pixels to a unit of the sculpt */
+#define SC_UP 0.62f                      /* of SC_PX: up for a unit toward you */
+#define SC_LIFT 0.25f                    /* units: the figure lifted off the ground, so its sides show */
+static float sc_cos[SCULPT_ANG], sc_sin[SCULPT_ANG];
+static void sculpt_row(int32_t d, float g, float ca, float sa, float *prof)
+{
+    float v = (float)(SCULPT_ROWS - 1) + 12.0f - g * ((float)(SCULPT_ROWS - 1) + 18.0f);
+    const float ur = SCULPT_UNIT * 127.0f / 255.0f;
+    int32_t row = (int32_t)(v + 0.5f), l, k;
+    if (v < -0.5f || row < 0 || row >= (int32_t)SCULPT_ROWS)
+        return;
+    if (sc_cos[0] == 0.0f)
+        for (k = 0; k < (int32_t)SCULPT_ANG; k++) {
+            sc_cos[k] = fm_cosf((float)k * FM_TWO_PI / (float)SCULPT_ANG);
+            sc_sin[k] = fm_sinf((float)k * FM_TWO_PI / (float)SCULPT_ANG);
+        }
+    for (l = 0; l < (int32_t)SCULPT_LOOPS; l++) {
+        uint32_t at = ((uint32_t)row * SCULPT_LOOPS + (uint32_t)l) * SCULPT_ANG;
+        const uint8_t *r = &SCULPT_R[at];
+        const uint16_t *c = &SCULPT_C[at];
+        float cx = (float)SCULPT_CX[row * (int32_t)SCULPT_LOOPS + l] * SCULPT_UNIT;
+        float cz = (float)SCULPT_CZ[row * (int32_t)SCULPT_LOOPS + l] * SCULPT_UNIT;
+        float psx = 0.0f, pz = 0.0f;
+        if (!r[0] && !r[SCULPT_ANG / 4u] && !r[SCULPT_ANG / 2u])
+            continue;                    /* no second piece here */
+        for (k = 0; k <= (int32_t)SCULPT_ANG; k++) {
+            int32_t kk = k % (int32_t)SCULPT_ANG;
+            float x = cx + (float)r[kk] * ur * sc_cos[kk], z = cz + (float)r[kk] * ur * sc_sin[kk];
+            float sx = 120.0f + (x * ca + z * sa) * SC_PX, sz = (z * ca - x * sa + SC_LIFT) * SC_PX * SC_UP;
+            if (k) {
+                int32_t lo = (int32_t)(psx < sx ? psx : sx), hi = (int32_t)(psx < sx ? sx : psx), cx2;
+                for (cx2 = lo; cx2 <= hi; cx2++) {
+                    float t = sx != psx ? fm_clampf(((float)cx2 - psx) / (sx - psx), 0.0f, 1.0f) : 0.0f;
+                    float zc = pz + (sz - pz) * t;
+                    if (cx2 < 0 || cx2 >= 240 || zc < prof[cx2])
+                        continue;
+                    prof[cx2] = zc;
+                    {                    /* the light from in front and to the left, whichever way the friend faces:
+                                            colour where it falls, the velvet in shadow, a hatch between */
+                        int32_t kc = t < 0.5f ? (k - 1) % (int32_t)SCULPT_ANG : kk;
+                        float nx = sc_cos[kc] * ca + sc_sin[kc] * sa, nz = sc_sin[kc] * ca - sc_cos[kc] * sa;
+                        float lam = -0.45f * nx + 0.89f * nz;
+                        tpix[d][cx2] = lam < -0.1f || (lam < 0.3f && ((cx2 + d) & 1)) ? 0x0802u
+                                                                                     : shade565(c[kc], 0.7f + 0.3f * lam);
+                    }
+                }
+            }
+            psx = sx;
+            pz = sz;
+        }
+    }
+}
+
 /* The screen: the friend standing on rainbow ground, drawn by the lines, turning slowly. Each line is one row of the
  * friend, pushed up where the friend comes toward you, and each carries a wave of the friend's table as a ripple
  * along it: the front line the first wave, the back line the last. The ripple grows while the friend plays. */
@@ -498,17 +556,24 @@ static void terrain_geom(float pos)
     static float prof[240];
     const uint16_t *pic;
     int32_t d, x;
-    int hi = pos >= 0.0f ? (int)((1.0f - pos) * (TL - 1) + 0.5f) : -1;
+    int sc = set.look == 3u && set.friend == SCULPT_FOR, hi;   /* LOOK 4's Ducky: sculpted */
+    float ang, up = sc ? 1.0f : FR_UP;
     float base_pos = fm_clampf(CREW[set.friend].sound.shape0 + ((float)set.knob[0] / KNOB_STEPS - 0.5f) * 1.2f, 0.0f, 1.0f);
-    int rest = (int)((1.0f - base_pos) * (TL - 1) + 0.5f);
-    float ang = 0.7f * fm_sin_turns((float)(plat_ms() % 7000u) * (1.0f / 7000.0f));   /* 40 degrees each way */
-    float ca = fm_cosf(ang), sa = fm_sinf(ang);
+    int rest;
+    float ca, sa;
+    nl = set.look == 3u ? TLMAX : TL;
+    hi = pos >= 0.0f ? (int)((1.0f - pos) * (nl - 1) + 0.5f) : -1;
+    rest = (int)((1.0f - base_pos) * (nl - 1) + 0.5f);
+    ang = sc ? FM_TWO_PI * (float)(plat_ms() % 9000u) * (1.0f / 9000.0f)   /* all the way round, every nine seconds */
+             : 0.7f * fm_sin_turns((float)(plat_ms() % 7000u) * (1.0f / 7000.0f));   /* 40 degrees each way */
+    ca = fm_cosf(ang);
+    sa = fm_sinf(ang);
     float amp = 2.5f + 5.5f * fm_clampf(wt_level() * 3.0f, 0.0f, 1.0f);
     if (fr_for != set.friend + (set.look == 3u ? 100 : 0))
         friend_puff();
     pic = fr_pic;
-    for (d = 0; d < TL; d++) {
-        float z = (float)d / (TL - 1), g = 1.0f - z;
+    for (d = 0; d < nl; d++) {
+        float z = (float)d / (nl - 1), g = 1.0f - z;
         float v = (float)(fw - 1) + FR_FRONT - g * ((float)(fw - 1) + FR_FRONT + FR_BACK);
         float base = 236.0f - g * 196.0f;   /* the whole screen: the band only shows for a moment */
         float fp = (1.0f - z) * (WT_FRAMES - 1u), ff;
@@ -519,7 +584,9 @@ static void terrain_geom(float pos)
             prof[x] = 0.0f;
             tpix[d][x] = CREW_ART_KEY;
         }
-        if (v >= 0.0f && v <= (float)(fw - 1)) {   /* a row of the friend: both its sides, turned, the nearer wins */
+        if (sc)
+            sculpt_row(d, g, ca, sa, prof);
+        else if (v >= 0.0f && v <= (float)(fw - 1)) {   /* a row of the friend: both its sides, turned, the nearer wins */
             int32_t r0 = (int32_t)v, r1 = r0 + 1 < fw ? r0 + 1 : r0, row = (int32_t)(v + 0.5f), side, k;
             float fv = v - (float)r0;
             for (side = 1; side >= -1; side -= 2) {
@@ -570,7 +637,7 @@ static void terrain_geom(float pos)
             {
                 float sa2 = a[j] + (a[j + 1u] - a[j]) * fr, sb = b[j] + (b[j + 1u] - b[j]) * fr;
                 float w = (sa2 + (sb - sa2) * ff) * (1.0f / 32768.0f);
-                ty[d][x] = (int16_t)(base - prof[x] * FR_UP - (w * 0.8f + 0.25f) * amp * fm_sqrtf(taper));
+                ty[d][x] = (int16_t)(base - prof[x] * up - (w * 0.8f + 0.25f) * amp * fm_sqrtf(taper));
             }
         }
         c = rainbow_at(1.0f - z);        /* the front red, the back purple */
@@ -587,7 +654,7 @@ static void terrain_geom(float pos)
 
 static void terrain_draw(int32_t top_y)   /* from row top_y down (the band above it, when it shows) */
 {
-    int32_t y0, x, d, y, th = set.look ? 2 : 1;   /* the lines' thickness */
+    int32_t y0, x, d, y, th = set.look == 3u ? 1 : set.look ? 2 : 1;   /* the lines' thickness */
     for (y0 = top_y; y0 < 240; y0 += 56) {
         int32_t h = 240 - y0 < 56 ? 240 - y0 : 56, r;
         cv_begin(240, (uint32_t)h, 0);
@@ -598,7 +665,7 @@ static void terrain_draw(int32_t top_y)   /* from row top_y down (the band above
         }
         for (x = LX0; x <= LX1; x++) {   /* each column, front to back: what is higher than all in front shows */
             int32_t top = 240;
-            for (d = TL - 1; d >= 0; d--) {
+            for (d = nl - 1; d >= 0; d--) {
                 y = ty[d][x];
                 if (y >= top)
                     continue;
