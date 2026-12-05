@@ -162,8 +162,9 @@ def painted(base, *rules):
 
 
 def smile(cx, cy, z, width, colour=INK):
-    """a test for a little smile painted at (cx, cy) on a face toward you"""
-    return lambda x, y, zz: zz > z and abs(x - cx) < width and abs(y - (cy + 3.0 * (x - cx) ** 2 / width)) < 0.022
+    """a test for a little smile painted at (cx, cy) on a face toward you: a gentle curve, its ends rising by
+    0.45 of its half-width"""
+    return lambda x, y, zz: zz > z and abs(x - cx) < width and abs(y - (cy + 0.45 * (x - cx) ** 2 / width)) < 0.022
 
 
 # ----------------------------------------------------------- the friends ---
@@ -248,7 +249,7 @@ def pompom():
 def wobble():
     """Wobble: a purple jelly with three bobbles"""
     jelly = painted(PURPLE, (lambda x, y, z: y < -0.62, DPURPLE), (lambda x, y, z: y > 0.0 and x < -0.25, LILAC))
-    parts = [blob((0, -0.25, 0), (0.62, 0.42, 0.52), jelly), blob((0, -0.62, 0), (0.80, 0.14, 0.66), jelly)]
+    parts = [blob((0, -0.25, 0), (0.62, 0.42, 0.52), jelly), blob((0, -0.60, 0), (0.72, 0.17, 0.60), jelly)]
     for x, top, col in ((-0.22, (-0.36, 0.48, 0), YELLOW), (0.0, (0.0, 0.54, 0), ROSE), (0.22, (0.36, 0.48, 0), MINT)):
         parts.append(rod((x, 0.08, 0), top, 0.03, DPURPLE))
         parts.append(blob(top, (0.09, 0.09, 0.09), col))
@@ -340,19 +341,19 @@ def axolotl():
 
 
 def unicorn():
-    """Unicorn: a white head and neck facing left, a golden horn, a rainbow mane"""
+    """Unicorn: a white head and neck facing left, a golden horn, a rainbow mane in one flowing crest from between
+    the ears down the back of the neck"""
     horn = painted(GOLD, (lambda x, y, z: math.sin((y - 0.45) * 60) > 0.4, YELLOW))
     parts = [blob((-0.05, 0.18, 0), (0.36, 0.30, 0.26), WHITE),
-             blob((-0.42, 0.05, 0), (0.24, 0.20, 0.20), painted(LIGHTPINK, (lambda x, y, z: x < -0.6 and abs(y - 0.08) < 0.04, INK))),
+             blob((-0.40, 0.05, 0), (0.24, 0.20, 0.20), painted(LIGHTPINK, (lambda x, y, z: x < -0.6 and abs(y - 0.08) < 0.04, INK))),
              blob((0.15, -0.35, 0), (0.30, 0.45, 0.24), painted(WHITE, (lambda x, y, z: y < -0.6, GREY)), axis=(0, 0, 1), ang=0.3),
              rod((-0.08, 0.42, 0), (-0.2, 0.66, 0), 0.06, horn, r2=0.005)]
     for s in (1, -1):
         parts.append(rod((0.10, 0.40, s * 0.1), (0.15, 0.60, s * 0.12), 0.07, WHITE, r2=0.01))
         parts.append(blob((-0.32, 0.14, s * 0.21), (0.06, 0.05, 0.03), PINK))
-    mane = [RED, ORANGE, YELLOW, GREEN, BLUE, PURPLE, PURPLE]
-    for k, col in enumerate(mane):
-        t = k / (len(mane) - 1)
-        parts.append(blob((0.26 + 0.22 * t, 0.42 - 1.0 * t, 0), (0.14, 0.12, 0.12), col))
+    path = [(0.08, 0.50), (0.26, 0.42), (0.38, 0.24), (0.45, 0.04), (0.49, -0.16), (0.51, -0.38), (0.52, -0.60)]
+    for (x, y), col in zip(path, [RED, ORANGE, YELLOW, GREEN, BLUE, PURPLE, PURPLE]):
+        parts.append(blob((x, y, 0), (0.15, 0.17, 0.17), col))       # (overlapping: one crest, not beads)
     parts += [p for s in (1, -1) for p in eye((-0.12, 0.24, s * 0.21), 0.07, (-0.5, 0.05, s * 0.85))]
     return parts
 
