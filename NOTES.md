@@ -48,7 +48,7 @@ pattern on a big flat face (Fire Truck's stripe, the bus's) can look wrong there
 - The faces: blinking eyes and a singing mouth are patches of color written beside each friend's slices
   (`SCULPT_FX` in sculpt_art.h: eyes shut, mouth a little open, mouth wide), worked out in blender_friends.py
   (`face_fx`). Eyes are parts made by `eye()` and its kin; a mouth is wherever `smile()`, `mouth()`, `grin()` or
-  `sing_at()` put one. `app.c` lays a patch over the unpacked friend and keeps what it covered (`sc_keep`, 1,024
+  `sing_at()` put one. `app.c` lays a patch over the unpacked friend and keeps what it covered (`sc_keep`, 2,048
   bytes in the pool) to put back. A new friend's mouth needs a `sing_at()` if nothing else records one.
 - HOME held turns K1, K2 and K3 into the colors (8 palettes, `PALETTE`), the fill (5) and the table (OWN, VOWELS,
   PICTURE). A change to `settings_t` needs a new `SET_MAGIC`, or old saved settings load wrong.

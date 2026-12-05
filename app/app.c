@@ -13,6 +13,9 @@
 #include "crew.h"
 #include "crew_art.h"
 #include "sculpt_art.h"
+#ifndef SCULPT_WARP
+#define SCULPT_WARP 0.0f                 /* (a sculpt_art.h from before: the angles evenly round) */
+#endif
 #include "kidfont.h"
 
 #define WAVE_VERSION "0.1"
@@ -500,13 +503,14 @@ static uint16_t tpix[TLMAX][240] PLAT_POOL;   /* under each line: the friend's c
 static uint16_t tcol[TLMAX], tfill[TLMAX];
 static const int32_t nl = TLMAX;
 static float sc_cos[256], sc_sin[256];   /* a turn in 256 steps */
+static float sc_kc[SCULPT_ANG], sc_ks[SCULPT_ANG];   /* the angles round a slice, closer together in front (SCULPT_WARP) */
 static int32_t sc_n = -1, sc_foot;      /* the friend unpacked (SCULPT_FOR's index); its lowest slice */
 static uint8_t sc_buf[SCULPT_UNPACKED] PLAT_POOL;   /* its sculpt, unpacked: per slice its pieces, per piece x, z and
                                                        SCULPT_ANG of [distance, direction, colour << 4 | tilt] */
 static uint32_t sc_row[SCULPT_ROWS];     /* where each slice starts in sc_buf */
 /* the face: a blink and a singing mouth are patches of colour over the friend (SCULPT_FX: 0 the eyes shut, 1 the
    mouth a little open, 2 wide). Each byte a patch changes is kept here first, to put back when it is taken off */
-#define SC_KEEP 1024u
+#define SC_KEEP 2048u
 static uint16_t sc_keep_at[SC_KEEP] PLAT_POOL;
 static uint8_t sc_keep[SC_KEEP] PLAT_POOL;
 static uint32_t sc_kept, sc_face;        /* how many kept; what is on now (bit 0 the blink, bits 1-2 the mouth) */
@@ -657,12 +661,11 @@ static void sculpt_unpack(int32_t n)
             }
             for (k = 0; k < SCULPT_ANG; k++) {
                 uint32_t kp = (k + 1u) % SCULPT_ANG, km = (k + SCULPT_ANG - 1u) % SCULPT_ANG;
-                uint32_t e = k * 256u / SCULPT_ANG, ep = kp * 256u / SCULPT_ANG, em = km * 256u / SCULPT_ANG;
-                float tx = (float)pt[kp * 3u] * sc_cos[ep] - (float)pt[km * 3u] * sc_cos[em];
-                float tz = (float)pt[kp * 3u] * sc_sin[ep] - (float)pt[km * 3u] * sc_sin[em];
+                float tx = (float)pt[kp * 3u] * sc_kc[kp] - (float)pt[km * 3u] * sc_kc[km];
+                float tz = (float)pt[kp * 3u] * sc_ks[kp] - (float)pt[km * 3u] * sc_ks[km];
                 float r0 = (float)pt[k * 3u] * ur, ra, rb, sl, up;
-                ra = nb[0] ? (float)nb[0][k * 3u] * ur + nbx[0] * sc_cos[e] + nbz[0] * sc_sin[e] : 0.0f;   /* above */
-                rb = nb[1] ? (float)nb[1][k * 3u] * ur + nbx[1] * sc_cos[e] + nbz[1] * sc_sin[e] : 0.0f;   /* below */
+                ra = nb[0] ? (float)nb[0][k * 3u] * ur + nbx[0] * sc_kc[k] + nbz[0] * sc_ks[k] : 0.0f;   /* above */
+                rb = nb[1] ? (float)nb[1][k * 3u] * ur + nbx[1] * sc_kc[k] + nbz[1] * sc_ks[k] : 0.0f;   /* below */
                 sl = (nb[0] && nb[1]) ? (rb - ra) / (2.0f * dy) : nb[1] ? (rb - r0) / dy * 0.5f + (r0 - 0.0f) / dy * 0.5f
                                                                         : (r0 - ra) / dy * 0.5f - r0 / dy * 0.5f;
                 if (!nb[0] && !nb[1])
@@ -719,6 +722,11 @@ static void sculpt_init(void)
         sc_cos[k] = fm_cosf((float)k * FM_TWO_PI / 256.0f);
         sc_sin[k] = fm_sinf((float)k * FM_TWO_PI / 256.0f);
     }
+    for (k = 0; k < (int32_t)SCULPT_ANG; k++) {
+        float t = (float)k * FM_TWO_PI / (float)SCULPT_ANG, ph = t + SCULPT_WARP * fm_cosf(t);
+        sc_kc[k] = fm_cosf(ph);
+        sc_ks[k] = fm_sinf(ph);
+    }
 }
 
 /* the line's slice of the friend: each piece's edge turned round the figure's upright axis, the nearest wins, into
@@ -742,8 +750,8 @@ static void sculpt_row(int32_t d, float g, float ca, float sa, float *prof, uint
         const uint8_t *pt = p + 2;
         float cx = (float)(int8_t)p[0] * unit, cz = (float)(int8_t)p[1] * unit, psx = 0.0f, pz = 0.0f;
         for (k = 0; k <= (int32_t)SCULPT_ANG; k++) {
-            int32_t kk = k % (int32_t)SCULPT_ANG, e = kk * 256 / (int32_t)SCULPT_ANG;
-            float r = (float)pt[kk * 3] * ur, x = cx + r * sc_cos[e], z = cz + r * sc_sin[e];
+            int32_t kk = k % (int32_t)SCULPT_ANG;
+            float r = (float)pt[kk * 3] * ur, x = cx + r * sc_kc[kk], z = cz + r * sc_ks[kk];
             float sx = 120.0f + (x * ca + z * sa) * SC_PX, sz = (z * ca - x * sa + SC_LIFT) * SC_PX * SC_UP * sink;
             if (k) {
                 int32_t lo = (int32_t)(psx < sx ? psx : sx), hi = (int32_t)(psx < sx ? sx : psx), cx2;
@@ -873,7 +881,7 @@ static void terrain_geom(float pos)
         wa = wt_frame(f0);
         wb = wt_frame(f0 + 1u);
         for (x = 0; x < 240; x++) {
-            float u = (float)x * (1.0f / 239.0f), taper = fm_sqrtf(fm_sin_turns(u * 0.5f)), uw = u, si, fr, w, y, calm;
+            float u = (float)x * (1.0f / 239.0f), taper = fm_sqrtf(fm_sin_turns(u * 0.5f)), uw = u, si, fr, w, y;
             int32_t jj;
             uint32_t j;
             if (e_lofi == 1u)            /* CRUSH: the ripples in steps */
@@ -907,9 +915,7 @@ static void terrain_geom(float pos)
                 if (e_drive == 2u)       /* FUZZ: and fizzing */
                     w += (float)((int32_t)(((uint32_t)x * 2654435761u ^ (uint32_t)d * 40503u ^ (now / 50u) * 97u) >> 28) - 8) * 0.03f;
             }
-            calm = 1.0f - 0.88f * fm_clampf(prof[x] * (1.0f / 14.0f), 0.0f, 1.0f);   /* (over the friend the lines
-                                            keep still, or its eyes and face break into bands; off it, the full ripple) */
-            y = base - prof[x] - (w * 0.8f + 0.25f) * a * taper * calm;
+            y = base - prof[x] - (w * 0.8f + 0.25f) * a * taper;
             if (e_lofi == 1u)
                 y = (float)(((int32_t)y + 512) / 4 * 4 - 512);
             ty[d][x] = (int16_t)y;
@@ -951,8 +957,7 @@ static void terrain_draw(int32_t top_y)   /* from row top_y down (the band above
                 {
                     int32_t a = y < y0 ? y0 : y, b = top > y0 + h ? y0 + h : top, yy;
                     uint16_t p = tpix[d][x];
-                    uint16_t lc = swap16(p != NONE ? p : tcol[d]);   /* (swapped: the canvas; the friend in front of
-                                                                        the white line too) */
+                    uint16_t lc = swap16(p != NONE && tcol[d] != 0xFFFFu ? p : tcol[d]);   /* (swapped: the canvas) */
                     uint16_t fc = swap16(set.fill == 4u && p != NONE ? p : tfill[d]);   /* (SOLID: the friend solid too) */
                     for (yy = a; yy < b; yy++)
                         cv_px[(yy - y0) * 240 + x] = yy == y ? lc : fc;

@@ -52,7 +52,7 @@ def iris(c, r, gaze, pupil, colour, white=WHITE):
     pc = c + g * (r - pupil * 0.6)
     hi = unit(g + 0.55 * up - 0.45 * side)
     return as_eye([blob(tuple(c), (r, r, r), white), blob(tuple(pc), (pupil,) * 3, colour, rough=0.08),
-                   blob(tuple(pc + hi * (pupil * 0.95)), (pupil * 0.3,) * 3, WHITE)])
+                   blob(tuple(pc + hi * (pupil * 0.95)), (pupil * 0.3,) * 3, WHITE)], g)
 
 
 def prism(c, r, depth, colour, ang=0.0, sides=3, to=(0, 0, 1)):

@@ -32,6 +32,13 @@ import sculpt_art as SA                    # noqa: E402  (the slices' sizes, pie
 
 APP = Path(__file__).resolve().parents[1]
 ROWS, ANG, LOOPS = SA.ROWS, SA.ANG, SA.LOOPS
+WARP = 0.5          # the angles round each slice, closer together toward the front (where the faces are): angle k is
+                    # t + WARP cos t, t = k turns / ANG; twice as close at the front, two-thirds as close at the back
+
+
+def angles():
+    t = np.arange(ANG) * 2 * math.pi / ANG
+    return t + WARP * np.cos(t)
 
 
 def B(x, y, z):
@@ -85,7 +92,9 @@ def blob(c, r, colour, to=None, axis=None, ang=0.0, show=None, rough=0.45):
     o = bpy.context.object
     o.scale = (r[0], r[2], r[1])
     place(o, to, axis, ang)
-    return finish(o, colour, show, rough)
+    part = finish(o, colour, show, rough)
+    part.c, part.rad = np.array(c, float), float(max(r))
+    return part
 
 
 def box(c, half, bevel, colour, show=None):
@@ -136,9 +145,11 @@ def sing_at(c, w, n=(0, 0, 1), front=-0.15):
     MOUTHS.append((np.array(c, float), float(w), unit(n), float(front)))
 
 
-def as_eye(parts):
+def as_eye(parts, g=(0, 0, 1)):
+    """parts that make an eye (the first its ball), looking along g. An eye set in a face is painted on it when the
+    friend is sliced, not stuck out of it (slice_model)"""
     for p in parts:
-        p.eye = True
+        p.eye, p.axis, p.group = True, unit(g), parts
     return parts
 
 
@@ -150,7 +161,7 @@ def eye(c, r, gaze):
     hi1, hi2 = unit(g + 0.55 * up - 0.45 * side), unit(g - 0.45 * up + 0.4 * side)
     return as_eye([blob(tuple(c), (r, r, r), BLACK, rough=0.08),
                    blob(tuple(c + hi1 * (r * 0.92)), (r * 0.24,) * 3, WHITE),
-                   blob(tuple(c + hi2 * (r * 0.97)), (r * 0.1,) * 3, WHITE)])
+                   blob(tuple(c + hi2 * (r * 0.97)), (r * 0.1,) * 3, WHITE)], g)
 
 
 def eye_white(c, r, gaze, pupil):
@@ -161,7 +172,7 @@ def eye_white(c, r, gaze, pupil):
     pc = c + g * (r - pupil * 0.6)
     hi = unit(g + 0.55 * up - 0.45 * side)
     return as_eye([blob(tuple(c), (r, r, r), WHITE), blob(tuple(pc), (pupil,) * 3, BLACK, rough=0.08),
-                   blob(tuple(pc + hi * (pupil * 0.95)), (pupil * 0.3,) * 3, WHITE)])
+                   blob(tuple(pc + hi * (pupil * 0.95)), (pupil * 0.3,) * 3, WHITE)], g)
 
 
 def eyes(cs, r, spread=0.25):
@@ -803,8 +814,21 @@ def crossings(tree, o, d, far=4.0):
 
 
 def slice_model(parts):
-    skin = fuse(parts)
+    """the slices. An eye set in a face (behind its ball, within a little more than its radius, there is the face) is
+    left out of the shape and paints the face under it instead, as the icon draws it: seen along its gaze, each of
+    its parts colours what lies within its own radius of its centre, the smallest first (the glints, then the pupil,
+    then the ball). Stuck out, every line across it would rise into a peak where it crosses the ball, and the eye
+    would come out as stripes; an eye on a stalk stays a ball"""
     trees = part_trees(parts)
+    body = [q for q, p in enumerate(parts) if not p.eye]
+    decal = set()
+    for p in parts:
+        if p.eye and p is p.group[0]:
+            back = Vector(tuple(-p.axis))
+            if any(trees[q].ray_cast(Vector(tuple(p.c)), back, 1.3 * p.rad)[0] is not None for q in body):
+                decal.update(id(x) for x in p.group)
+    decals = sorted((p for p in parts if id(p) in decal), key=lambda p: p.rad)
+    skin = fuse([p for p in parts if id(p) not in decal])
     ys = np.linspace(0.66, -0.78, ROWS)
     n = 121
     grid = np.linspace(-1.0, 1.0, n)
@@ -814,7 +838,7 @@ def slice_model(parts):
     cen = np.zeros((ROWS, LOOPS, 2))
     eye = np.zeros((ROWS, LOOPS, ANG), bool)
     lids = np.zeros((ROWS, LOOPS, ANG, 3))
-    phis = np.arange(ANG) * 2 * math.pi / ANG
+    phis = angles()
     for i, y in enumerate(ys):
         inside = np.zeros((n, n), bool)            # [z, x]
         for j, z in enumerate(grid):
@@ -835,14 +859,23 @@ def slice_model(parts):
                     nn = -nn
                 r[i, l, k] = (pt - Vector((cx, y, cz))).length
                 nrm[i, l, k] = nn.x, nn.y, nn.z
-                best, owner = 9.0, 0
+                best, owner = 9.0, None
                 near = []
                 for q, t in enumerate(trees):        # the part nearest this point of the skin gives its colour
+                    if id(parts[q]) in decal:
+                        continue
                     f = t.find_nearest(pt)
                     if f[0] is not None:
                         near.append((f[3], q))
                         if f[3] < best - 1e-4:
                             best, owner = f[3], q
+                for dp in decals:                    # unless an eye painted on lies over it
+                    v = np.array(pt) - dp.c
+                    al = v @ dp.axis
+                    if al > -2.5 * dp.rad and np.linalg.norm(v - al * dp.axis) < dp.rad:
+                        owner = parts.index(dp)
+                        break
+                owner = 0 if owner is None else owner
                 cols[i, l, k] = parts[owner].rgb((pt.x, pt.y, pt.z))
                 if parts[owner].eye:                 # an eye: its lid, the nearest part that is not one
                     lid = min(((dd, q) for dd, q in near if not parts[q].eye), default=(0, owner))[1]
@@ -869,7 +902,7 @@ def nearest(pal, rgb):
 def face_fx(name, mouths, ys, cen, r, nrm, eye, lids):
     """the face's patches, as {(slice, piece, angle): RGB}: 0 the eyes shut, 1 the mouth a little open, 2 wide"""
     out = [{}, {}, {}]
-    phis = np.arange(ANG) * 2 * math.pi / ANG
+    phis = angles()
     if name not in NO_BLINK:
         for i, l, k in zip(*np.nonzero(eye)):
             out[0][(i, l, k)] = tuple(int(v) for v in lids[i, l, k])
@@ -909,7 +942,7 @@ def mirror_of(r):
     0 .. 180), 0 neither"""
     k = np.arange(ANG)
     best, how = 1e9, 0
-    for m, other in ((1, (ANG // 2 - k) % ANG), (2, (-k) % ANG)):
+    for m, other in ((1, (ANG // 2 - k) % ANG),):         # (front and back no longer match: the angles are closer in front)
         e = np.abs(r.astype(int) - r[other].astype(int))
         if e.mean() < best and e.mean() <= 1.6 and e.max() <= 8:
             best, how = e.mean(), m
@@ -999,6 +1032,7 @@ def write(made):
          " * packed (blender_friends.py, write: what each byte is); the FM-1 unpacks one when it is picked. */",
          "#pragma once", "#include <stdint.h>", f"#define SCULPT_ROWS {ROWS}", f"#define SCULPT_ANG {ANG}",
          f"#define SCULPT_HALF {HALF}", f"#define SCULPT_N {n}",
+         f"#define SCULPT_WARP {WARP}f   /* angle k round a slice: t + SCULPT_WARP cos t, t = k turns / SCULPT_ANG */",
          f"#define SCULPT_UNPACKED {max(unpacked)}   /* the most a friend takes, unpacked: SCULPT_ROWS of [pieces, then each"
          " piece: x, z, and SCULPT_ANG of [distance, direction, colour << 4 | tilt]] */",
          "static const uint8_t SCULPT_FOR[SCULPT_N] = {" + ", ".join(str(m[0]) for m in made) + "};",
