@@ -1,12 +1,14 @@
 /* SPDX-License-Identifier: GPL-3.0-only
  * Rainbow Wave: the wavetable engine. Each friend is a table of WT_FRAMES single-cycle waves that a voice glides
- * through (its SHAPE). Every table is built band-limited at WT_MIPS widths, so a high note never aliases. */
+ * through (its SHAPE). Every table is built band-limited at WT_MIPS widths, so a high note never aliases. On top of
+ * the table, four voice pedals (the bottom row of buttons, wt_vset): WARP, UNISON, GLIDE and FILTER; and a sub
+ * oscillator (ALGORITHM, wt_sub). */
 #pragma once
 #include <stdint.h>
 
 #define WT_LEN 256u                      /* samples per wave */
-#define WT_FRAMES 8u                     /* waves per table */
-#define WT_MIPS 6u                       /* the same table with 64, 32, 16, 8, 4 and 2 harmonics */
+#define WT_FRAMES 16u                    /* waves per table */
+#define WT_MIPS 5u                       /* the same table with 64, 32, 16, 8 and 4 harmonics */
 #define WT_HARM 64u
 #define WT_VOICES 8u                     /* four on each core */
 
@@ -22,13 +24,27 @@ typedef struct {
     const float *p;                      /* the recipe's numbers, for shape or spec (crew.c), or 0 */
 } wt_sound_t;
 
+/* the table a friend plays: its own, a vowel's (a e i o u along the table), or its picture's (each row a wave) */
+enum { WT_OWN, WT_VOWELS, WT_PICTURE, WT_TABLES };
+
 void wt_init(void);
 void wt_build(const wt_sound_t *s);      /* main loop: the table for a friend (notes stop meanwhile) */
+void wt_table(uint32_t kind, const uint8_t *lum);   /* main loop, before wt_build: which table; lum the picture, 48 rows
+                                                       of 48 (0 see-through, 1..255 dark to light) */
 const int16_t *wt_frame(uint32_t f);     /* main loop: wave f of the table at its widest (for the screen) */
 int wt_ready(void);
 
 /* the player's hands on it (main loop): SHAPE, SWOOSH, WIGGLE, RING; each 0..1, 0.5 the friend's own */
 void wt_knobs(float shape, float swoosh, float wiggle, float ring);
+void wt_sub(float level);                /* the sub oscillator, an octave down: 0 off .. 1 */
+
+/* the voice pedals: like the pedalboard's (fx.h), each a first and a second flavour, four settings 0..1 (0.5 as made) */
+enum { WV_WARP, WV_UNISON, WV_GLIDE, WV_FILTER, WV_N };
+void wt_vset(uint32_t which, uint32_t flavour);   /* 0 off, 1, 2 */
+uint32_t wt_vget(uint32_t which);
+void wt_vparam(uint32_t which, uint32_t k, float v);
+const char *wt_vname(uint32_t which, uint32_t flavour);
+const char *wt_vparam_name(uint32_t which, uint32_t flavour, uint32_t k);
 
 /* notes, queued and taken at the start of each block: from the main loop, and from the render (MIDI in) */
 void wt_note_on(int32_t note, uint32_t vel);

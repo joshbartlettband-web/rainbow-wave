@@ -2,9 +2,13 @@
  * Rainbow Wave: the wavetable engine (wt.h). Built at -O2 (fm1.toml o2).
  *
  * A table is WT_FRAMES waves of WT_LEN samples. wt_build samples the friend's shape (or spectrum) at each frame,
- * takes its first WT_HARM harmonics, then adds them back up at six widths (64 harmonics down to 2), so each note
+ * takes its first WT_HARM harmonics, then adds them back up at five widths (64 harmonics down to 4), so each note
  * reads the widest table whose top harmonic stays under the Nyquist line. A voice reads two neighbouring waves and
- * blends them by its place in the table, which its envelope and the wiggle move.
+ * blends them by its place in the table, which its envelope, the wiggle, how hard it was played and how high it is
+ * move. Then the voice pedals: WARP bends how a wave is read (SYNC restarts it faster, BEND squeezes it to one side),
+ * UNISON plays three or five copies a little out of tune across the stereo field, GLIDE slides each note from the
+ * last (LEGATO: one voice, held notes slide without starting again), FILTER a resonant low or high pass that opens
+ * with the envelope; and under it all a sub oscillator, a sine an octave down.
  *
  * The render: wt_begin takes the queued notes and sets each voice's block; wt_voices_a and wt_voices_b render four
  * voices each into their own buffer (one on each core, app.c); wt_end mixes them. Nothing the two halves write is
@@ -19,27 +23,38 @@
 #define NQ 32u                           /* the note queue */
 #define SHAPE_N 512u                     /* a wave sampled this finely before its harmonics are taken */
 
-static int16_t tab[WT_MIPS][WT_FRAMES][WT_LEN + 1u] PLAT_POOL;   /* + 1: the first sample again, for the blend */
+static int16_t tab[WT_MIPS][WT_FRAMES][WT_LEN + 1u];   /* + 1: the first sample again, for the blend */
 static float sin_t[SHAPE_N];
 static volatile int ready;
 static const wt_sound_t *snd;
 
 static float k_shape = 0.5f, k_swoosh = 0.5f, k_wiggle = 0.5f, k_ring = 0.5f;
+static volatile float sub_l;             /* the sub oscillator's level */
+static volatile uint8_t vwant[WV_N];     /* the voice pedals: 0 off, 1, 2 */
+static volatile float vprm[WV_N][4] = {{0.5f, 0.5f, 0.5f, 0.5f}, {0.5f, 0.5f, 0.5f, 0.5f},
+                                       {0.5f, 0.5f, 0.5f, 0.5f}, {0.5f, 0.5f, 0.5f, 0.5f}};
+static uint32_t table_kind;
+static float pic[48][48];                /* the picture, each row a wave (WT_PICTURE) */
 
+#define COPIES 5u
 typedef struct {
     int32_t note;                        /* -1: free */
-    uint32_t ph, inc;                    /* phase, 32 bits a cycle */
+    uint32_t ph[COPIES], sph;            /* phases, 32 bits a cycle: each copy's (UNISON), the sub's */
+    float inc, tinc;                     /* the step now, and where GLIDE takes it */
     uint32_t mip;
-    float vel, env, pos;
+    float vel, env, pos, key;            /* key: how high, -1 .. 1 */
     uint8_t stage;                       /* ENV_* */
     float lfo;                           /* the wiggle's phase, 0..1 */
     uint32_t age;                        /* when it started: the oldest is taken first */
+    float lp[2], bp[2];                  /* the filter, left and right */
 } voice_t;
 enum { ENV_OFF, ENV_ATT, ENV_DEC, ENV_SUS, ENV_REL };
 
 static voice_t vo[WT_VOICES];
 static uint32_t age_now, blk_n;
-static float buf_a[BLOCK_MAX], buf_b[BLOCK_MAX];   /* (mono halves; the pan is in wt_end) */
+static float buf_a[2][BLOCK_MAX], buf_b[2][BLOCK_MAX];   /* each half's left and right */
+static int32_t held[8];                  /* LEGATO: the keys held, the newest last */
+static uint32_t n_held;
 static float att_k, dec_k, sus_l, rel_k;           /* per sample, from the friend and RING */
 static float lvl_smooth;
 
@@ -62,6 +77,30 @@ void wt_all_off(void) { q_put(0, 3u << 24); }
 void wt_midi_on(int32_t note, uint32_t vel) { q_put(1, 1u << 24 | (uint32_t)(note & 127) << 8 | (vel & 127u)); }
 void wt_midi_off(int32_t note) { q_put(1, 2u << 24 | (uint32_t)(note & 127) << 8); }
 
+static const char *const VNAME[WV_N][2] = {{"SYNC", "BEND"}, {"WIDE", "HUGE"}, {"GLIDE", "LEGATO"},
+                                          {"LOW PASS", "HIGH PASS"}};
+static const char *const VPNAME[WV_N][4] = {{"AMOUNT", "ENVELOPE", "WOBBLE", "MIX"}, {"DETUNE", "SPREAD", "BLEND", "LEVEL"},
+                                            {"TIME", "", "", ""}, {"CUTOFF", "RESONANCE", "ENVELOPE", "KEY"}};
+static float warp_lfo;                   /* WARP's WOBBLE: its amount swaying */
+void wt_vset(uint32_t w, uint32_t f)
+{
+    if (w < WV_N)
+        vwant[w] = (uint8_t)(f > 2u ? 0u : f);
+}
+uint32_t wt_vget(uint32_t w) { return w < WV_N ? vwant[w] : 0u; }
+void wt_vparam(uint32_t w, uint32_t k, float v)
+{
+    if (w < WV_N && k < 4u)
+        vprm[w][k] = fm_clampf(v, 0.0f, 1.0f);
+}
+const char *wt_vname(uint32_t w, uint32_t f) { return w < WV_N && f >= 1u && f <= 2u ? VNAME[w][f - 1u] : "OFF"; }
+const char *wt_vparam_name(uint32_t w, uint32_t f, uint32_t k)
+{
+    (void)f;
+    return w < WV_N && k < 4u ? VPNAME[w][k] : "";
+}
+void wt_sub(float level) { sub_l = fm_clampf(level, 0.0f, 1.0f); }
+
 void wt_panic(void)
 {
     uint32_t v;
@@ -70,6 +109,7 @@ void wt_panic(void)
         vo[v].stage = ENV_OFF;
         vo[v].env = 0.0f;
     }
+    n_held = 0;
 }
 
 /* ------------------------------------------------------------------ the table --- */
@@ -82,6 +122,51 @@ void wt_init(void)
 }
 
 int wt_ready(void) { return ready; }
+
+void wt_table(uint32_t kind, const uint8_t *lum)
+{
+    uint32_t y, x;
+    table_kind = kind < WT_TABLES ? kind : WT_OWN;
+    if (kind == WT_PICTURE && lum)       /* each row a wave: light up, dark down, the see-through at the row's middle */
+        for (y = 0; y < 48u; y++) {
+            float sum = 0.0f;
+            uint32_t n = 0;
+            for (x = 0; x < 48u; x++)
+                if (lum[y * 48u + x]) {
+                    sum += (float)lum[y * 48u + x];
+                    n++;
+                }
+            for (x = 0; x < 48u; x++)
+                pic[y][x] = lum[y * 48u + x] ? ((float)lum[y * 48u + x] - (n ? sum / (float)n : 128.0f)) / 128.0f : 0.0f;
+        }
+}
+static float pic_shape(float x, float t, const float *p)
+{
+    float fx = x * 48.0f, fy = (1.0f - t) * 47.0f;   /* the table runs up the picture: the bottom row first */
+    uint32_t x0 = (uint32_t)fx % 48u, x1 = (x0 + 1u) % 48u, y0 = (uint32_t)fy, y1 = y0 + 1u < 48u ? y0 + 1u : y0;
+    float u = fx - fm_floorf(fx), v = fy - (float)y0;
+    float a = pic[y0][x0] + (pic[y0][x1] - pic[y0][x0]) * u, b = pic[y1][x0] + (pic[y1][x1] - pic[y1][x0]) * u;
+    (void)p;
+    return a + (b - a) * v;
+}
+static float vowel_spec(uint32_t h, float t, const float *p)   /* a, e, i, o, u along the table */
+{
+    static const float V[5][3] = {{800, 1150, 2900}, {400, 1600, 2700}, {300, 2300, 3000}, {450, 800, 2830}, {325, 700, 2530}};
+    float q = t * 4.0f, f = 150.0f * (float)h, a = 0.0f, d;
+    uint32_t i = (uint32_t)q, k;
+    float w = q - (float)i;
+    (void)p;
+    if (i >= 4u) {
+        i = 3u;
+        w = 1.0f;
+    }
+    for (k = 0; k < 3u; k++) {
+        float fk = V[i][k] + (V[i + 1u][k] - V[i][k]) * w, bw = 110.0f * (1.0f + (float)k * 0.4f);
+        d = (f - fk) / bw;
+        a += (k == 0 ? 1.0f : k == 1 ? 0.6f : 0.25f) / (1.0f + d * d);
+    }
+    return a / fm_sqrtf((float)h);
+}
 const int16_t *wt_frame(uint32_t f) { return tab[0][f % WT_FRAMES]; }
 
 void wt_build(const wt_sound_t *s)
@@ -93,9 +178,11 @@ void wt_build(const wt_sound_t *s)
     snd = s;
     for (f = 0; f < WT_FRAMES; f++) {
         float t = (float)f / (float)(WT_FRAMES - 1u), peak = 0.0f, scale = 0.0f;
-        if (s->shape) {                  /* the shape's harmonics: a plain DFT, WT_HARM of them */
+        float (*shape)(float, float, const float *) = table_kind == WT_PICTURE ? pic_shape : table_kind == WT_VOWELS ? 0 : s->shape;
+        float (*spec)(uint32_t, float, const float *) = table_kind == WT_VOWELS ? vowel_spec : s->spec;
+        if (shape) {                     /* the shape's harmonics: a plain DFT, WT_HARM of them */
             for (i = 0; i < SHAPE_N; i++)
-                w[i] = s->shape((float)i / (float)SHAPE_N, t, s->p);
+                w[i] = shape((float)i / (float)SHAPE_N, t, s->p);
             for (h = 1; h <= WT_HARM; h++) {
                 float re = 0.0f, im = 0.0f;
                 uint32_t k = 0;
@@ -109,11 +196,11 @@ void wt_build(const wt_sound_t *s)
             }
         } else {
             for (h = 1; h <= WT_HARM; h++) {
-                phs_s[h] = s->spec(h, t, s->p);
+                phs_s[h] = spec(h, t, s->p);
                 phs_c[h] = 0.0f;
             }
         }
-        for (m = 0; m < WT_MIPS; m++) {  /* the widths: 64 >> m harmonics */
+        for (m = 0; m < WT_MIPS; m++) {  /* the widths: 64 >> m harmonics (down to 4) */
             uint32_t top = WT_HARM >> m;
             for (i = 0; i < WT_LEN; i++) {
                 float v = 0.0f;
@@ -139,6 +226,7 @@ void wt_build(const wt_sound_t *s)
 
 /* ------------------------------------------------------------------- voices --- */
 static float sec_k(float s) { return s <= 0.0005f ? 1.0f : 1.0f / (s * SR); }
+static float lerpf(float a, float b, float t) { return a + (b - a) * t; }
 
 void wt_knobs(float shape, float swoosh, float wiggle, float ring)
 {
@@ -156,25 +244,34 @@ void wt_knobs(float shape, float swoosh, float wiggle, float ring)
     rel_k = sec_k(snd->release * r);
 }
 
-static void voice_start(voice_t *v, int32_t note, uint32_t vel)
+static float note_inc(int32_t note)
 {
-    int32_t n = note + 12 * snd->octave;
-    float hz = 440.0f * fm_exp2f((float)(n - 69) / 12.0f);
-    uint32_t m = 0, top = WT_HARM;
-    float inc = hz / SR * 4294967296.0f;
+    return 440.0f * fm_exp2f((float)(note + 12 * snd->octave - 69) / 12.0f) / SR * 4294967296.0f;
+}
+
+static void voice_start(voice_t *v, int32_t note, uint32_t vel, int glide)
+{
+    float hz = 440.0f * fm_exp2f((float)(note + 12 * snd->octave - 69) / 12.0f);
+    uint32_t m = 0, top = WT_HARM, c;
     while (m + 1u < WT_MIPS && (float)top * hz > 18000.0f) {   /* the widest table under the line */
         m++;
         top >>= 1;
     }
+    v->tinc = fm_clampf(note_inc(note), 1.0f, 1.0e9f);
+    if (!glide || v->inc < 1.0f)          /* GLIDE: from where the voice was (or the last note played) */
+        v->inc = v->tinc;
     v->note = note;
-    v->inc = (uint32_t)fm_clampf(inc, 1.0f, 1.0e9f);
     v->mip = m;
     v->vel = 0.25f + 0.75f * (float)vel / 127.0f;
+    v->key = fm_clampf((float)(note - 60) / 36.0f, -1.0f, 1.0f);
     v->stage = ENV_ATT;
     v->age = ++age_now;
     if (v->env < 0.001f) {               /* a fresh voice starts at the top of its wave; a taken one goes on */
-        v->ph = 0;
+        for (c = 0; c < COPIES; c++)
+            v->ph[c] = c * 0x33333333u;  /* (the copies apart, so they don't start as one) */
+        v->sph = 0;
         v->lfo = 0.0f;
+        v->lp[0] = v->lp[1] = v->bp[0] = v->bp[1] = 0.0f;
     }
 }
 
@@ -202,10 +299,16 @@ static voice_t *voice_for(int32_t note)
     return &vo[best];
 }
 
+static float last_inc;                   /* the last note's step: where a GLIDE starts from */
+
 void wt_begin(uint32_t n)
 {
     uint32_t i, q;
+    int legato = vwant[WV_GLIDE] == 2u, glide = vwant[WV_GLIDE] != 0u;
     blk_n = n > BLOCK_MAX ? BLOCK_MAX : n;
+    warp_lfo += vprm[WV_WARP][2] * 8.0f * (float)blk_n / SR;   /* WOBBLE's pace: faster as it turns up */
+    if (warp_lfo >= 1.0f)
+        warp_lfo -= 1.0f;
     for (q = 0; q < 2u; q++)
         while (q_r[q] != q_w[q]) {
             uint32_t ev = q_ev[q][q_r[q] % NQ];
@@ -215,14 +318,48 @@ void wt_begin(uint32_t n)
                 continue;
             switch (ev >> 24) {
             case 1:
-                voice_start(voice_for(note), note, ev & 127u);
+                if (n_held < 8u)
+                    held[n_held++] = note;
+                if (legato) {            /* one voice: a note held over another slides there, no new start */
+                    voice_t *v = &vo[0];
+                    for (i = 1; i < WT_VOICES; i++)
+                        if (vo[i].stage != ENV_OFF)
+                            vo[i].stage = ENV_REL;
+                    if (v->stage == ENV_ATT || v->stage == ENV_DEC || v->stage == ENV_SUS) {
+                        v->note = note;
+                        v->tinc = fm_clampf(note_inc(note), 1.0f, 1.0e9f);
+                        v->key = fm_clampf((float)(note - 60) / 36.0f, -1.0f, 1.0f);
+                    } else {
+                        v->inc = last_inc > 1.0f ? last_inc : 0.0f;
+                        voice_start(v, note, ev & 127u, 1);
+                    }
+                } else {
+                    voice_t *v = voice_for(note);
+                    if (glide && v->env < 0.001f)
+                        v->inc = last_inc;
+                    voice_start(v, note, ev & 127u, glide);
+                }
+                last_inc = note_inc(note);
                 break;
             case 2:
+                for (i = 0; i < n_held; i++)     /* off the held list */
+                    if (held[i] == note) {
+                        for (; i + 1u < n_held; i++)
+                            held[i] = held[i + 1u];
+                        n_held--;
+                        break;
+                    }
+                if (legato && vo[0].note == note && n_held) {   /* back to the last key still held */
+                    vo[0].note = held[n_held - 1u];
+                    vo[0].tinc = fm_clampf(note_inc(vo[0].note), 1.0f, 1.0e9f);
+                    break;
+                }
                 for (i = 0; i < WT_VOICES; i++)
                     if (vo[i].note == note && vo[i].stage != ENV_REL && vo[i].stage != ENV_OFF)
                         vo[i].stage = ENV_REL;
                 break;
             default:
+                n_held = 0;
                 for (i = 0; i < WT_VOICES; i++)
                     if (vo[i].stage != ENV_OFF)
                         vo[i].stage = ENV_REL;
@@ -231,40 +368,66 @@ void wt_begin(uint32_t n)
         }
 }
 
-static void render(voice_t *v0, uint32_t nv, float *out)
+static void render(voice_t *v0, uint32_t nv, float (*out)[BLOCK_MAX])
 {
-    uint32_t i, k, n = blk_n;
+    uint32_t i, k, c, n = blk_n;
     const wt_sound_t *s = snd;
     float base = fm_clampf(s->shape0 + (k_shape - 0.5f) * 1.2f, 0.0f, 1.0f);
     float sweep = s->sweep * k_swoosh * 2.0f;
     float wig = s->wiggle * k_wiggle * 2.0f, wig_inc = s->wiggle_hz * (0.5f + k_wiggle) / SR * (float)n;
+    /* the voice pedals, once a block */
+    uint32_t warp = vwant[WV_WARP], uni = vwant[WV_UNISON], glide = vwant[WV_GLIDE], filt = vwant[WV_FILTER];
+    uint32_t copies = uni == 2u ? 5u : uni == 1u ? 3u : 1u;
+    float wa = vprm[WV_WARP][0], we = vprm[WV_WARP][1], wmix = fm_minf(vprm[WV_WARP][3] * 2.0f, 1.0f);
+    float det = vprm[WV_UNISON][0] * (uni == 2u ? 0.03f : 0.02f), spread = vprm[WV_UNISON][1] * 2.0f;
+    float gk = 1.0f / (fm_exp2f(lerpf(-7.0f, 0.0f, vprm[WV_GLIDE][0])) * SR * 0.3f + 1.0f);
+    float fc0 = fm_exp2f(lerpf(7.6f, 13.5f, vprm[WV_FILTER][0])), fq = lerpf(1.5f, 0.06f, vprm[WV_FILTER][1]);
+    float fenv = (vprm[WV_FILTER][2] - 0.2f) * 6.0f, fkey = vprm[WV_FILTER][3] * 2.0f, sub = sub_l * 0.5f;
+    float mul[COPIES], pan[COPIES], cg[COPIES], wob = 0.0f;
+    for (c = 0; c < copies; c++) {       /* each copy's tuning, place and level (BLEND: the outer ones), out from the middle */
+        float o = copies == 1u ? 0.0f : ((float)c / (float)(copies - 1u)) * 2.0f - 1.0f;
+        mul[c] = fm_exp2f(o * det);
+        pan[c] = fm_clampf(0.5f + 0.5f * o * fm_minf(spread, 1.0f), 0.0f, 1.0f);
+        cg[c] = copies == 1u ? 1.0f
+                             : (o == 0.0f ? 1.0f : vprm[WV_UNISON][2] * 2.0f) * 1.5f / fm_sqrtf((float)copies) *
+                                   (0.25f + 1.5f * vprm[WV_UNISON][3]);   /* (LEVEL: never silent) */
+    }
+    if (warp && vprm[WV_WARP][2] > 0.05f)    /* WOBBLE: the warp's amount swaying (wt_begin moves it) */
+        wob = 0.3f * fm_sin_turns(warp_lfo);
     for (i = 0; i < n; i++)
-        out[i] = 0.0f;
+        out[0][i] = out[1][i] = 0.0f;
     for (k = 0; k < nv; k++) {
         voice_t *v = &v0[k];
-        float pos, fp, ff, env = v->env, vel = v->vel;
-        uint32_t f0, ph = v->ph, inc = v->inc;
+        float pos, fp, ff, env = v->env, vel = v->vel, warp_amt = 0.0f, ffc = 0.0f;
+        uint32_t f0, mip = v->mip;
         const int16_t *a, *b;
         if (v->stage == ENV_OFF)
             continue;
-        /* the place in the table, once a block: the envelope's sweep and the wiggle */
+        /* the place in the table, once a block: the envelope's sweep, the wiggle, how hard and how high */
         v->lfo += wig_inc;
         if (v->lfo >= 1.0f)
             v->lfo -= 1.0f;
-        pos = fm_clampf(base + sweep * env + wig * fm_sin_turns(v->lfo), 0.0f, 1.0f);
+        pos = fm_clampf(base + sweep * env + wig * fm_sin_turns(v->lfo) + (vel - 0.62f) * 0.3f + v->key * 0.12f,
+                        0.0f, 1.0f);
         v->pos = pos;
         fp = pos * (float)(WT_FRAMES - 1u);
         f0 = (uint32_t)fp;
         if (f0 >= WT_FRAMES - 1u)
             f0 = WT_FRAMES - 2u;
         ff = fp - (float)f0;
-        a = tab[v->mip][f0];
-        b = tab[v->mip][f0 + 1u];
+        if (warp) {                      /* the warp's amount, the envelope adding to it */
+            warp_amt = fm_clampf(wa + (we - 0.5f) * 1.6f * env + wob, 0.0f, 1.0f);
+            if (warp == 1u && mip + 1u < WT_MIPS)
+                mip++;                   /* (a synced wave is brighter: one width narrower) */
+        }
+        if (filt) {                      /* the filter's cutoff: the knob, the envelope, the key */
+            float hz = fc0 * fm_exp2f(fenv * env + fkey * v->key * 1.5f);
+            ffc = fm_minf(2.0f * fm_sin_turns(fm_minf(hz, 7000.0f) / SR * 0.5f), 1.2f);
+        }
+        a = tab[mip][f0];
+        b = tab[mip][f0 + 1u];
         for (i = 0; i < n; i++) {
-            uint32_t j = ph >> 24;
-            float fr = (float)((ph >> 8) & 0xFFFFu) * (1.0f / 65536.0f);
-            float sa = (float)a[j] + ((float)a[j + 1u] - (float)a[j]) * fr;
-            float sb = (float)b[j] + ((float)b[j + 1u] - (float)b[j]) * fr;
+            float l = 0.0f, r = 0.0f, inc;
             switch (v->stage) {
             case ENV_ATT:
                 env += att_k;
@@ -289,10 +452,56 @@ static void render(voice_t *v0, uint32_t nv, float *out)
             default:
                 break;
             }
-            out[i] += (sa + (sb - sa) * ff) * env * vel;
-            ph += inc;
+            if (glide)
+                v->inc += (v->tinc - v->inc) * gk;
+            else
+                v->inc = v->tinc;
+            inc = v->inc;
+            for (c = 0; c < copies; c++) {
+                uint32_t ph = v->ph[c], j;
+                float x = (float)ph * (1.0f / 4294967296.0f), fr, sa, sb, y;
+                if (warp == 1u) {        /* SYNC: the wave restarted up to eight times a cycle */
+                    float q = x * (1.0f + warp_amt * 7.0f);
+                    x = x + (q - fm_floorf(q) - x) * wmix;
+                } else if (warp == 2u) { /* BEND: the wave's first half squeezed, its second stretched */
+                    float d = 0.5f - 0.47f * warp_amt, bx = x < d ? 0.5f * x / d : 0.5f + 0.5f * (x - d) / (1.0f - d);
+                    x = x + (bx - x) * wmix;
+                }
+                x *= (float)WT_LEN;
+                j = (uint32_t)x & (WT_LEN - 1u);
+                fr = x - fm_floorf(x);
+                sa = (float)a[j] + ((float)a[j + 1u] - (float)a[j]) * fr;
+                sb = (float)b[j] + ((float)b[j + 1u] - (float)b[j]) * fr;
+                y = (sa + (sb - sa) * ff) * cg[c];
+                l += y * (1.0f - pan[c]);
+                r += y * pan[c];
+                v->ph[c] = ph + (uint32_t)(inc * mul[c]);
+            }
+            if (copies == 1u)            /* (one copy: in the middle, as loud as before) */
+                l = r = l * 2.0f;
+            if (sub > 0.0f) {            /* the sub: a sine an octave down */
+                float sv = sin_t[v->sph >> 23] * 32000.0f * sub;
+                l += sv;
+                r += sv;
+                v->sph += (uint32_t)(inc * 0.5f);
+            }
+            if (filt) {                  /* a resonant filter (Chamberlin's state variable), left and right */
+                uint32_t ch;
+                float io[2] = {l, r};
+                for (ch = 0; ch < 2u; ch++) {
+                    float hp = io[ch] * (1.0f / 32768.0f) - v->lp[ch] - fq * v->bp[ch];
+                    v->bp[ch] += ffc * hp;
+                    v->lp[ch] += ffc * v->bp[ch];
+                    v->bp[ch] = fm_clampf(v->bp[ch], -4.0f, 4.0f);
+                    v->lp[ch] = fm_clampf(v->lp[ch], -4.0f, 4.0f);
+                    io[ch] = (filt == 1u ? v->lp[ch] : hp * 1.8f) * 32768.0f;   /* (the high pass made up) */
+                }
+                l = io[0];
+                r = io[1];
+            }
+            out[0][i] += l * env * vel;
+            out[1][i] += r * env * vel;
         }
-        v->ph = ph;
         v->env = env;
     }
 }
@@ -303,7 +512,7 @@ void wt_voices_a(void)
         render(&vo[0], WT_VOICES / 2u, buf_a);
     else
         for (uint32_t i = 0; i < blk_n; i++)
-            buf_a[i] = 0.0f;
+            buf_a[0][i] = buf_a[1][i] = 0.0f;
 }
 void wt_voices_b(void)
 {
@@ -311,12 +520,12 @@ void wt_voices_b(void)
         render(&vo[WT_VOICES / 2u], WT_VOICES / 2u, buf_b);
     else
         for (uint32_t i = 0; i < blk_n; i++)
-            buf_b[i] = 0.0f;
+            buf_b[0][i] = buf_b[1][i] = 0.0f;
 }
 void wt_drop_b(void)
 {
     for (uint32_t i = 0; i < blk_n; i++)
-        buf_b[i] = 0.0f;
+        buf_b[0][i] = buf_b[1][i] = 0.0f;
 }
 
 void wt_end(int32_t *lr, uint32_t n, float gain)
@@ -329,8 +538,8 @@ void wt_end(int32_t *lr, uint32_t n, float gain)
     if (n > BLOCK_MAX)
         n = BLOCK_MAX;
     for (i = 0; i < n; i++) {            /* the halves a little apart */
-        bl[i] = (buf_a[i] * 0.58f + buf_b[i] * 0.42f) * (0.22f / 32768.0f);
-        br[i] = (buf_a[i] * 0.42f + buf_b[i] * 0.58f) * (0.22f / 32768.0f);
+        bl[i] = (buf_a[0][i] * 0.58f + buf_b[0][i] * 0.42f) * (0.22f / 32768.0f);
+        br[i] = (buf_a[1][i] * 0.42f + buf_b[1][i] * 0.58f) * (0.22f / 32768.0f);
     }
     fx_block(bl, br, n);                 /* the pedalboard (fx.c) */
     for (i = 0; i < n; i++) {            /* then a soft ceiling: tanh */

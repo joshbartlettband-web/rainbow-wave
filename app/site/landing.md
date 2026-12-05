@@ -22,6 +22,19 @@ FUZZ. LFO: TREMOLO or VIBRATO. EDIT: REVERSE, a reverb played backwards, or HALL
 RADIO. Hold a pedal's button and KNOB 1 to 4 turn its settings, from ECHO's TIME, REPEATS, TONE and MIX to CRUSH's
 RATE, BITS, NOISE and MIX.
 
+The bottom row is four more pedals, for the voice itself. ARP: SYNC or BEND, which warp the wave. SEQ: WIDE or HUGE,
+three or five copies of every note, spread left and right. PLAY: GLIDE or LEGATO, notes sliding into each other. REC:
+LOW PASS or HIGH PASS, a filter with CUTOFF, RESONANCE, ENVELOPE and KEY on the knobs. ALGORITHM turns up a sub an
+octave down, for Boombox's sake.
+
+Every pedal changes the picture too. ECHO makes the jump come back, CHORUS shimmers the colors, DRIVE clips the
+ripples flat, REVERSE turns the friend the other way, CRUSH goes blocky and RADIO goes brown like an old photo.
+
+Hold HOME and turn KNOB 1 for the colors (RAINBOW, SUNSET, OCEAN, FOREST, CANDY, NIGHT, FIRE or MONO), KNOB 2 for the
+fill under the lines (RAINBOW, DARK, GLOW, STRIPES or SOLID) and KNOB 3 for the wave table: the friend's OWN, VOWELS
+(a, e, i, o, u along the table) or PICTURE, where each row of the friend's icon becomes a wave. This version starts
+from fresh settings once.
+
 - [Try it in the browser](emu/). It runs the same code as the FM-1, so you don't need one.
 - [Install](install/) it from Chrome or Edge, with the FM-1 connected by USB.
 - [Download {{PKG}}](firmware/{{PKG}}) to use the command-line installer instead.

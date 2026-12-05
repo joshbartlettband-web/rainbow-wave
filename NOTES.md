@@ -38,6 +38,11 @@ no Rainbow mode checkout. Name friends after it to just render their turntables 
   callback's (`wt_midi_on`/`off`, from MIDI).
 - If the second core fails, `cpu2_fallback` keeps the FM-1 going on one core until it's switched off.
 - High notes alias 30 to 55 dB down, measured. Worth listening to on the real thing.
+- The engine (`app/dsp/wt.c`): 16 waves a table, each at five widths so high notes stay clean. Velocity and the key
+  move a note along the table. The voice pedals (bottom row: WARP, UNISON, GLIDE, FILTER) and the sub (ALGORITHM)
+  live there; the pedalboard (top row) is `app/dsp/fx.c`. Every pedal also changes the picture, in `terrain_geom`.
+- HOME held turns K1, K2 and K3 into the colors (8 palettes, `PALETTE`), the fill (5) and the table (OWN, VOWELS,
+  PICTURE). A change to `settings_t` needs a new `SET_MAGIC`, or old saved settings load wrong.
 - The host simulator's scripts (`app/tests/*.txt`) can wait, press keys, turn knobs, tap buttons, check values, take
   screenshots, record a WAV, read the lights and the MIDI, and reboot. `app/docs/img/screen.png` (the picture firmware
   catalogs show) and the site's pictures in `app/site/img/` come from its screenshots.
@@ -49,7 +54,8 @@ no Rainbow mode checkout. Name friends after it to just render their turntables 
 
 - Try it on a real FM-1. Listen for clicks when notes are stolen, the second core starting, and how loud each friend
   is next to the others.
-- The friend in 3D: a sprite-stacked figure that turns, on the band or in front of the landscape.
+- The other 88 friends modelled by hand in Blender like the first fourteen, in place of the plush ones made from
+  their icons.
 - The copy game: a friend plays a shape and a sound, and the child matches it.
 - A release list like Rainbow mode's, and its first release.
 - More engines beside the wavetable.

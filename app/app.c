@@ -16,7 +16,7 @@
 #include "kidfont.h"
 
 #define WAVE_VERSION "0.1"
-#define SET_MAGIC 0x52575631u            /* "RWV1" */
+#define SET_MAGIC 0x52575632u            /* "RWV2": the colours, the fill, the table and the sub */
 #define KNOB_STEPS 32
 #define BAND_MS 2500u                    /* how long the band shows a new friend's name */
 typedef struct {
@@ -25,8 +25,15 @@ typedef struct {
     int8_t octave;                       /* -2 .. +2 */
     uint8_t knob[4];                     /* SHAPE, SWOOSH, WIGGLE, RING: 0 .. KNOB_STEPS, KNOB_STEPS / 2 the friend's own */
     uint8_t one_core;                    /* the second core left off (it failed at a start) */
-    uint8_t look;                        /* (unused: kept so saved settings still load) */
+    uint8_t bg, fill;                    /* the screen's colours (HOME held, KNOB 1 and 2): BG_N and FILL_N of them */
+    uint8_t table;                       /* the friend's table: its own, vowels, its picture (HOME held, KNOB 3; WT_*) */
+    uint8_t sub;                         /* the sub oscillator (ALGORITHM): 0 .. KNOB_STEPS */
 } settings_t;
+#define BG_N 8u
+#define FILL_N 5u
+static const char *const BG_NAME[BG_N] = {"RAINBOW", "SUNSET", "OCEAN", "FOREST", "CANDY", "NIGHT", "FIRE", "MONO"};
+static const char *const FILL_NAME[FILL_N] = {"RAINBOW", "DARK", "GLOW", "STRIPES", "SOLID"};
+static const char *const TABLE_NAME[WT_TABLES] = {"OWN", "VOWELS", "PICTURE"};
 static settings_t set;
 static uint8_t set_dirty;
 
@@ -90,6 +97,7 @@ static void settings_defaults(void)
     for (i = 0; i < 4u; i++)
         set.knob[i] = KNOB_STEPS / 2;
     set.one_core = 0;
+    set.bg = set.fill = set.table = set.sub = 0;
 }
 
 static void settings_load(void)
@@ -99,7 +107,8 @@ static void settings_load(void)
         bad = 1;
     for (i = 0; i < 4u; i++)
         bad |= set.knob[i] > KNOB_STEPS;
-    if (bad || set.friend >= CREW_N || set.octave < -2 || set.octave > 2 || set.one_core > 1u)
+    if (bad || set.friend >= CREW_N || set.octave < -2 || set.octave > 2 || set.one_core > 1u || set.bg >= BG_N ||
+        set.fill >= FILL_N || set.table >= WT_TABLES || set.sub > KNOB_STEPS)
         settings_defaults();
 }
 
@@ -109,13 +118,29 @@ static void knobs_to_engine(void)
              (float)set.knob[3] / KNOB_STEPS);
 }
 
+/* the friend's table: its own, the vowels, or its picture (each row of the icon a wave, light up and dark down) */
+static void sound_build(void)
+{
+    static uint8_t lum[48 * 48];
+    if (set.table == WT_PICTURE) {
+        uint32_t i;
+        for (i = 0; i < 48u * 48u; i++) {
+            uint32_t c = (CREW_PIX[set.friend][i >> 1] >> ((i & 1u) ? 0 : 4)) & 15u, v = CREW_PAL[set.friend][c];
+            lum[i] = c ? (uint8_t)(1u + ((v >> 11) * 3u * 8u + (v >> 5 & 63u) * 6u * 4u + (v & 31u) * 8u) / 10u) : 0u;
+        }
+    }
+    wt_table(set.table, lum);
+    wt_sub((float)set.sub / KNOB_STEPS);
+    wt_build(&CREW[set.friend].sound);
+}
+
 static uint8_t c2_runs;
 void app_init(void)
 {
     settings_load();
     wt_init();
     knobs_to_engine();
-    wt_build(&CREW[set.friend].sound);
+    sound_build();
     if (!set.one_core && plat_cpu2_barred()) {   /* the last start crashed with two: one from now on, kept */
         set.one_core = 1;
         plat_store_save(OBJ_SETTINGS, &set, sizeof set);
@@ -227,7 +252,7 @@ static void friend_set(int32_t d)
         f += CREW_N;
     set.friend = (uint8_t)f;
     set_dirty = 1;
-    wt_build(&CREW[f].sound);            /* (notes stop: the new friend starts quiet) */
+    sound_build();                       /* (notes stop: the new friend starts quiet) */
     ui.redraw_band = 1;
     ui.msg_until = 0;
     ui.band_until = plat_ms() + BAND_MS;
@@ -250,12 +275,36 @@ static void octave_step(int32_t d)
     app_say("OCTAVE", t);
 }
 
-/* the top row: the pedalboard (fx.h). A tap (acted on when it is let go) turns a pedal's first flavour on, the next its
- * second, the next off; held, the knobs K1..K4 turn its four settings instead of the friend's */
+/* the pedals: the top row the pedalboard (fx.h), the bottom row the voice pedals (wt.h: WARP, UNISON, GLIDE, FILTER).
+ * A tap (acted on when it is let go) turns a pedal's first flavour on, the next its second, the next off; held, the
+ * knobs K1..K4 turn its four settings instead of the friend's. Pedal ids: 1..6 the pedalboard's, 7..10 the voice's */
+#define PEDALS (FX_SLOTS + WV_N)
 static const uint8_t PEDAL[NB] = {[B_FX] = FX_ECHO + 1, [B_SEL] = FX_MOD + 1, [B_ENV] = FX_DRIVE + 1,
-                                  [B_LFO] = FX_WOBBLE + 1, [B_EDIT] = FX_VERB + 1, [B_GLO] = FX_LOFI + 1};
-static uint8_t fxv[FX_SLOTS][4] = {{16, 16, 16, 16}, {16, 16, 16, 16}, {16, 16, 16, 16},
-                                   {16, 16, 16, 16}, {16, 16, 16, 16}, {16, 16, 16, 16}};   /* 0..KNOB_STEPS */
+                                  [B_LFO] = FX_WOBBLE + 1, [B_EDIT] = FX_VERB + 1, [B_GLO] = FX_LOFI + 1,
+                                  [B_ARP] = FX_SLOTS + WV_WARP + 1, [B_SEQ] = FX_SLOTS + WV_UNISON + 1,
+                                  [B_PLAY] = FX_SLOTS + WV_GLIDE + 1, [B_REC] = FX_SLOTS + WV_FILTER + 1};
+static uint8_t fxv[PEDALS][4] = {{16, 16, 16, 16}, {16, 16, 16, 16}, {16, 16, 16, 16}, {16, 16, 16, 16}, {16, 16, 16, 16},
+                                 {16, 16, 16, 16}, {16, 16, 16, 16}, {16, 16, 16, 16}, {16, 16, 16, 16}, {16, 16, 16, 16}};
+static uint32_t pd_get(uint32_t pd) { return pd < FX_SLOTS ? fx_get(pd) : wt_vget(pd - FX_SLOTS); }
+static void pd_set(uint32_t pd, uint32_t f)
+{
+    if (pd < FX_SLOTS)
+        fx_set(pd, f);
+    else
+        wt_vset(pd - FX_SLOTS, f);
+}
+static const char *pd_name(uint32_t pd, uint32_t f) { return pd < FX_SLOTS ? fx_name(pd, f) : wt_vname(pd - FX_SLOTS, f); }
+static const char *pd_pname(uint32_t pd, uint32_t f, uint32_t k)
+{
+    return pd < FX_SLOTS ? fx_param_name(pd, f, k) : wt_vparam_name(pd - FX_SLOTS, f, k);
+}
+static void pd_param(uint32_t pd, uint32_t k, float v)
+{
+    if (pd < FX_SLOTS)
+        fx_param(pd, k, v);
+    else
+        wt_vparam(pd - FX_SLOTS, k, v);
+}
 static uint32_t pedal_used;              /* a pedal button whose hold turned its settings (no tap when let go) */
 
 static void input(void)
@@ -303,9 +352,9 @@ static void input(void)
         if (PEDAL[k] && (btn & bit))
             held = held ? held : (uint32_t)PEDAL[k];
         if (PEDAL[k] && !(btn & bit) && (ui.btn & bit) && !(pedal_used & bit)) {
-            uint32_t pd = PEDAL[k] - 1u, was = fx_get(pd), f = (was + 1u) % 3u;
-            fx_set(pd, f);
-            band_note(fx_name(pd, f ? f : was), f ? "" : "OFF");
+            uint32_t pd = PEDAL[k] - 1u, was = pd_get(pd), f = (was + 1u) % 3u;
+            pd_set(pd, f);
+            band_note(pd_name(pd, f ? f : was), f ? "" : "OFF");
         }
     }
     if ((ui.btn ^ btn) >> B_HOME & 1u)   /* HOME let go: the band as it was */
@@ -315,18 +364,41 @@ static void input(void)
             continue;
         if (k == EN_PRESET || k == EN_SELECT) {
             friend_set(e > 0 ? 1 : -1);
+        } else if (k == EN_ALGO) {       /* ALGORITHM: the sub oscillator, an octave down */
+            char t[8];
+            set.sub = (uint8_t)clamp((int32_t)set.sub + e, 0, KNOB_STEPS);
+            set_dirty = 1;
+            wt_sub((float)set.sub / KNOB_STEPS);
+            int_text((int32_t)set.sub, t);
+            band_note("SUB", t);
+        } else if (k >= EN_K1 && k <= EN_K3 && (btn >> B_HOME & 1u)) {   /* HOME held: the colours, the table */
+            uint32_t i = k - EN_K1;
+            set_dirty = 1;
+            if (i == 0) {
+                set.bg = (uint8_t)(((int32_t)set.bg + (e > 0 ? 1 : -1) + (int32_t)BG_N) % (int32_t)BG_N);
+                band_note("COLORS", BG_NAME[set.bg]);
+            } else if (i == 1) {
+                set.fill = (uint8_t)(((int32_t)set.fill + (e > 0 ? 1 : -1) + (int32_t)FILL_N) % (int32_t)FILL_N);
+                band_note("FILL", FILL_NAME[set.fill]);
+            } else {
+                set.table = (uint8_t)(((int32_t)set.table + (e > 0 ? 1 : -1) + (int32_t)WT_TABLES) % (int32_t)WT_TABLES);
+                sound_build();
+                band_note("TABLE", TABLE_NAME[set.table]);
+            }
         } else if (k >= EN_K1 && held) { /* a pedal held: its settings (and it on, if it was off) */
             uint32_t i = k - EN_K1, pd = held - 1u, b;
             char t[8];
+            if (!pd_pname(pd, pd_get(pd), i)[0])
+                continue;                /* (a setting it doesn't have) */
             fxv[pd][i] = (uint8_t)clamp((int32_t)fxv[pd][i] + e, 0, KNOB_STEPS);
-            fx_param(pd, i, (float)fxv[pd][i] / KNOB_STEPS);
-            if (!fx_get(pd))
-                fx_set(pd, 1);
+            pd_param(pd, i, (float)fxv[pd][i] / KNOB_STEPS);
+            if (!pd_get(pd))
+                pd_set(pd, 1);
             for (b = 0; b < NB; b++)
                 if (PEDAL[b] == held)
                     pedal_used |= 1u << b;
             int_text((int32_t)fxv[pd][i], t);
-            band_note(fx_param_name(pd, fx_get(pd), i), t);
+            band_note(pd_pname(pd, pd_get(pd), i), t);
         } else if (k >= EN_K1) {
             uint32_t i = k - EN_K1;
             char t[8];
@@ -393,11 +465,10 @@ static void lights(void)
         }
     }
     {                                    /* the pedals: lit, or blinking for the second flavour */
-        static const uint8_t PB[FX_SLOTS] = {B_FX, B_SEL, B_ENV, B_LFO, B_EDIT, B_GLO};
-        uint32_t pd;
-        for (pd = 0; pd < FX_SLOTS; pd++)
-            if (fx_get(pd) == 1u || (fx_get(pd) == 2u && (now / 250u) % 2u == 0u))
-                b_lit |= 1u << PB[pd];
+        uint32_t b;
+        for (b = 0; b < NB; b++)
+            if (PEDAL[b] && (pd_get(PEDAL[b] - 1u) == 1u || (pd_get(PEDAL[b] - 1u) == 2u && (now / 250u) % 2u == 0u)))
+                b_lit |= 1u << b;
     }
     if (set.octave < 0)
         b_lit |= 1u << B_OCTDN;
@@ -436,15 +507,32 @@ static uint32_t sc_row[SCULPT_ROWS];     /* where each slice starts in sc_buf */
 static struct {
     uint32_t sounding, kick_at;          /* the voices sounding; when the newest note began */
 } lv;
-static const uint32_t RAINBOW[6] = {0xEC3440u, 0xFF8C1Eu, 0xFFD82Eu, 0x50C85Au, 0x3880F4u, 0x9658E2u};
+/* the colours (HOME + K1): each a run of six from the front line to the back, and the dark its fill sinks into */
+static const uint32_t PALETTE[BG_N][7] = {
+    {0xEC3440u, 0xFF8C1Eu, 0xFFD82Eu, 0x50C85Au, 0x3880F4u, 0x9658E2u, 0x120A24u},   /* RAINBOW */
+    {0xFFD25Au, 0xFF8C3Cu, 0xF0506Eu, 0xC8327Eu, 0x8A2E96u, 0x4C2C8Cu, 0x1E0A1Cu},   /* SUNSET */
+    {0x8CF5E6u, 0x3CD2DCu, 0x2C9CEAu, 0x2464D6u, 0x343CAAu, 0x2A2478u, 0x041428u},   /* OCEAN */
+    {0xD2EB5Au, 0x82CD3Cu, 0x3CA550u, 0x2E8A6Au, 0x50783Cu, 0x3C5A32u, 0x081A0Cu},   /* FOREST */
+    {0xFF8CC8u, 0xFFB4E0u, 0xD2A0FFu, 0x9CD2FFu, 0x9CF0CCu, 0xFFEB9Cu, 0x2A1430u},   /* CANDY */
+    {0xB4C8FFu, 0x7C8CF5u, 0x5C50D8u, 0x4834A8u, 0x3A2680u, 0x2C1C60u, 0x06061Au},   /* NIGHT */
+    {0xFFF0A0u, 0xFFD030u, 0xFF9020u, 0xF05020u, 0xC82818u, 0x8C1010u, 0x1A0604u},   /* FIRE */
+    {0xFFFFFFu, 0xDCDCDCu, 0xB4B4B4u, 0x8C8C8Cu, 0x6E6E6Eu, 0x505050u, 0x0E0E0Eu},   /* MONO */
+};
 
-static uint32_t rainbow_at(float u)      /* 0 red .. 1 purple */
+static uint32_t palette_at(float u)      /* 0 the front .. 1 the back */
 {
+    const uint32_t *pl = PALETTE[set.bg];
     float p = fm_clampf(u, 0.0f, 1.0f) * 5.0f;
     uint32_t i = (uint32_t)p;
     if (i >= 5u)
-        return RAINBOW[5];
-    return rgb_mix(RAINBOW[i], RAINBOW[i + 1u], p - (float)i);
+        return pl[5];
+    return rgb_mix(pl[i], pl[i + 1u], p - (float)i);
+}
+
+static uint32_t sepia(uint32_t c)        /* RADIO: an old photo */
+{
+    float l = (float)((c >> 16) * 3u + (c >> 8 & 255u) * 6u + (c & 255u)) * 0.1f;
+    return (uint32_t)(l * 1.0f) << 16 | (uint32_t)(l * 0.8f) << 8 | (uint32_t)(l * 0.56f);
 }
 
 static uint16_t shade565(uint16_t c, float f)
@@ -641,24 +729,51 @@ static void sculpt_row(int32_t d, float g, float ca, float sa, float *prof, uint
     }
 }
 
+static float jump_at(float g, float kk)   /* a note's jump at kk (0 .. 1, front to back), at depth g */
+{
+    float t;
+    if (kk < 0.0f || kk >= 1.0f)
+        return 0.0f;
+    t = fm_fabsf(g - kk) * 10.0f;
+    return t < 1.0f ? 18.0f * (1.0f - t) * (1.0f - kk) : 0.0f;
+}
+
+/* The landscape for this frame. The pedals change it too, each its own way: ECHO the jump repeats (PING PONG left,
+ * then right), CHORUS the colours shimmer, JET a bright band sweeps back, DRIVE the ripples swell and clip (FUZZ
+ * fizzes), TREMOLO the light pulses, VIBRATO the ripples sway, REVERSE the friend turns backwards, HALL all swells
+ * slowly and glows, CRUSH it goes blocky, RADIO it goes old-photo brown. And the voice pedals: WARP more ripples
+ * (SYNC) or bunched ones (BEND), UNISON the lines out of step, GLIDE the jump slower, FILTER the ripples smoother
+ * (LOW PASS) or spikier (HIGH PASS). */
 static void terrain_geom(float pos)
 {
     static float prof[240];
     uint32_t now = plat_ms(), sounding = wt_sounding();
+    uint32_t e_echo = fx_get(FX_ECHO), e_mod = fx_get(FX_MOD), e_drive = fx_get(FX_DRIVE), e_wob = fx_get(FX_WOBBLE),
+             e_verb = fx_get(FX_VERB), e_lofi = fx_get(FX_LOFI), v_warp = wt_vget(WV_WARP),
+             v_uni = wt_vget(WV_UNISON), v_filt = wt_vget(WV_FILTER);
     int32_t d, x;
     float base_pos = fm_clampf(CREW[set.friend].sound.shape0 + ((float)set.knob[0] / KNOB_STEPS - 0.5f) * 1.2f, 0.0f, 1.0f);
     float level = fm_clampf(wt_level() * 3.0f, 0.0f, 1.0f);
-    float amp = 3.5f + 22.0f * level;    /* the ripple: it swells with the sound */
+    float amp = (3.5f + 22.0f * level) * (e_drive ? 1.35f : 1.0f);   /* the ripple: it swells with the sound */
     float ang = FM_TWO_PI * (float)(now % 9000u) * (1.0f / 9000.0f);   /* all the way round, every nine seconds */
-    float ca = fm_cosf(ang), sa = fm_sinf(ang);
-    float swell = (float)(now % 3200u) * (1.0f / 3200.0f), kick;
+    float ca, sa;
+    float swell = (float)(now % (e_verb == 2u ? 6400u : 3200u)) / (e_verb == 2u ? 6400.0f : 3200.0f), kick;
+    float glow = e_verb == 2u ? 0.22f : 0.0f;
+    float shimmer = (float)(now % 1400u) * (1.0f / 1400.0f), sweep = (float)(now % 2000u) * (1.0f / 2000.0f);
+    float pulse = e_wob == 1u ? 0.5f * (0.5f + 0.5f * fm_sin_turns((float)(now % 560u) * (1.0f / 560.0f))) : 0.0f;
+    float sway = (float)(now % 800u) * (1.0f / 800.0f), cycles = v_warp == 1u ? 2.0f : 1.0f;
+    uint32_t dark = PALETTE[set.bg][6];
     int hi, rest;
+    if (e_verb == 1u)                    /* REVERSE: the other way round */
+        ang = -ang;
+    ca = fm_cosf(ang);
+    sa = fm_sinf(ang);
     if (sc_cos[0] == 0.0f)
         sculpt_init();
     if (sounding & ~lv.sounding)         /* a new note: a jump rolls back through the lines */
         lv.kick_at = now;
     lv.sounding = sounding;
-    kick = (float)(now - lv.kick_at) * (1.0f / 650.0f);
+    kick = (float)(now - lv.kick_at) * (wt_vget(WV_GLIDE) ? 1.0f / 1300.0f : 1.0f / 650.0f);
     hi = pos >= 0.0f ? (int)((1.0f - pos) * (nl - 1) + 0.5f) : -1;
     rest = (int)((1.0f - base_pos) * (nl - 1) + 0.5f);
     for (x = 0; x < (int32_t)SCULPT_N; x++)   /* a new friend: its sculpt unpacked */
@@ -667,19 +782,37 @@ static void terrain_geom(float pos)
     if (sc_n < 0)
         return;
     for (d = 0; d < nl; d++) {
-        float z = (float)d / (nl - 1), g = 1.0f - z, near = 0.0f, jump = 0.0f, a;
+        float z = (float)d / (nl - 1), g = 1.0f - z, near = 0.0f, jump, jl = 0.0f, jr = 0.0f, a, pu = 1.0f - z;
         float base = 240.0f - g * 260.0f + (2.5f + 4.0f * level) * fm_sin_turns(swell - g * 1.5f);   /* past the top */
-        float fp = (1.0f - z) * (WT_FRAMES - 1u), ff;
-        uint32_t f0 = (uint32_t)fp, back, c = rainbow_at(1.0f - z);   /* the front red, the back purple */
+        float fp = (1.0f - z) * (WT_FRAMES - 1u), ff, off = 0.0f;
+        uint32_t f0 = (uint32_t)fp, back, c;
         const int16_t *wa, *wb;
+        if (e_mod == 1u)                 /* CHORUS: the colours shimmer */
+            pu += 0.12f * fm_sin_turns(shimmer + g * 2.0f);
+        c = palette_at(pu);              /* the front the palette's first, the back its last */
+        if (e_mod == 2u) {               /* JET: a bright band sweeping from the front to the back */
+            float t = fm_fabsf(g - sweep) * (1.0f / 0.08f);
+            if (t < 1.0f)
+                c = rgb_mix(c, 0xFFFFFFu, 0.6f * (1.0f - t));
+        }
+        if (pulse > 0.0f)                /* TREMOLO: the light pulses */
+            c = rgb_mix(c, dark, pulse);
+        if (e_lofi == 2u)                /* RADIO: old-photo brown */
+            c = sepia(c);
         if (hi >= 0) {                   /* the line playing the wave now leaps the most */
             float t = (float)(d - hi) * (1.0f / 4.0f);
             near = 1.0f / (1.0f + t * t);
         }
-        if (kick < 1.0f) {               /* the new note's jump, rolling from the front to the back */
-            float t = fm_fabsf(g - kick) * 10.0f;
-            jump = t < 1.0f ? 18.0f * (1.0f - t) * (1.0f - kick) : 0.0f;
+        jump = jump_at(g, kick);         /* the new note's jump, rolling from the front to the back */
+        if (e_echo) {                    /* ECHO: again, and again, softer (PING PONG: left, then right) */
+            float e1 = 0.55f * jump_at(g, kick - 0.35f), e2 = 0.3f * jump_at(g, kick - 0.7f);
+            jl = e1 + (e_echo == 1u ? e2 : 0.0f);
+            jr = e2 + (e_echo == 1u ? e1 : 0.0f);
         }
+        if (e_wob == 2u)                 /* VIBRATO: the ripples sway */
+            off += 0.05f * fm_sin_turns(sway + g * 1.5f);
+        if (v_uni)                       /* UNISON: each line a little out of step with the next */
+            off += (d & 1 ? 0.03f : -0.03f) * (float)v_uni;
         a = amp * (1.0f + 1.6f * near * level);
         for (x = 0; x < 240; x++) {
             prof[x] = 0.0f;
@@ -692,23 +825,50 @@ static void terrain_geom(float pos)
         wa = wt_frame(f0);
         wb = wt_frame(f0 + 1u);
         for (x = 0; x < 240; x++) {
-            float u = (float)x * (1.0f / 239.0f), taper = fm_sqrtf(fm_sin_turns(u * 0.5f));
-            float si = (u + ui.flow + g * 0.35f) * WT_LEN, fr;   /* (each line a little on: the ripples roll) */
-            int32_t jj = (int32_t)si;
-            uint32_t j = (uint32_t)jj % WT_LEN;
-            float s0, s1, w;
+            float u = (float)x * (1.0f / 239.0f), taper = fm_sqrtf(fm_sin_turns(u * 0.5f)), uw = u, si, fr, w, y;
+            int32_t jj;
+            uint32_t j;
+            if (e_lofi == 1u)            /* CRUSH: the ripples in steps */
+                uw = (float)(x / 8 * 8) * (1.0f / 239.0f);
+            if (v_warp == 2u)            /* BEND: the ripples bunched to the left */
+                uw = uw * uw;
+            si = (uw * cycles + ui.flow + g * 0.35f + off + 2.0f) * WT_LEN;   /* (each line a little on: the ripples roll) */
+            jj = (int32_t)si;
+            j = (uint32_t)jj % WT_LEN;
             fr = si - (float)jj;
-            s0 = wa[j] + (wa[j + 1u] - wa[j]) * fr;
-            s1 = wb[j] + (wb[j + 1u] - wb[j]) * fr;
-            w = (s0 + (s1 - s0) * ff) * (1.0f / 32768.0f);
-            ty[d][x] = (int16_t)(base - prof[x] - ((w * 0.8f + 0.25f) * a + jump) * taper);
+            {
+                float s0 = wa[j] + (wa[j + 1u] - wa[j]) * fr, s1 = wb[j] + (wb[j + 1u] - wb[j]) * fr;
+                w = (s0 + (s1 - s0) * ff) * (1.0f / 32768.0f);
+            }
+            if (v_filt) {                /* FILTER: the ripples smoothed (LOW PASS), or only their edges (HIGH PASS) */
+                uint32_t j1 = (j + WT_LEN - 8u) % WT_LEN, j2 = (j + 8u) % WT_LEN;
+                float m = (w + (wa[j1] + wa[j2]) * (1.0f / 32768.0f)) * (1.0f / 3.0f);
+                w = v_filt == 1u ? m : (w - m) * 2.2f;
+            }
+            if (e_drive) {               /* DRIVE: the ripples clipped flat */
+                w = fm_clampf(w * 2.4f, -0.7f, 0.7f);
+                if (e_drive == 2u)       /* FUZZ: and fizzing */
+                    w += (float)((int32_t)(((uint32_t)x * 2654435761u ^ (uint32_t)d * 40503u ^ (now / 50u) * 97u) >> 28) - 8) * 0.03f;
+            }
+            y = base - prof[x] - ((w * 0.8f + 0.25f) * a + jump + jl + (jr - jl) * u) * taper;
+            if (e_lofi == 1u)
+                y = (float)(((int32_t)y + 512) / 4 * 4 - 512);
+            ty[d][x] = (int16_t)y;
         }
-        back = rgb_mix(c, 0x120A24u, 0.6f + 0.25f * g);
+        switch (set.fill) {              /* the fill under each line (HOME + K2) */
+        case 1u: back = rgb_mix(c, dark, 0.93f - glow); break;                       /* DARK */
+        case 2u: back = rgb_mix(c, dark, 0.22f + 0.2f * g - glow * 0.5f); break;     /* GLOW */
+        case 3u: back = rgb_mix(c, dark, (d & 1 ? 0.3f : 0.9f) - glow); break;       /* STRIPES */
+        case 4u: back = c; break;                                                    /* SOLID */
+        default: back = rgb_mix(c, dark, 0.6f + 0.25f * g - glow); break;            /* RAINBOW */
+        }
         tfill[d] = c565(back);
         if (d == hi)                     /* the wave playing now: white */
             tcol[d] = 0xFFFFu;
         else if (hi < 0 && d == rest)    /* nothing playing: where a note would start, softly */
             tcol[d] = c565(rgb_mix(c, 0xFFFFFFu, 0.5f));
+        else if (set.fill == 4u)         /* (SOLID: the line lighter than its fill) */
+            tcol[d] = c565(rgb_mix(c, 0xFFFFFFu, 0.4f));
         else
             tcol[d] = c565(c);
     }
@@ -733,7 +893,7 @@ static void terrain_draw(int32_t top_y)   /* from row top_y down (the band above
                     int32_t a = y < y0 ? y0 : y, b = top > y0 + h ? y0 + h : top, yy;
                     uint16_t p = tpix[d][x];
                     uint16_t lc = swap16(p != NONE && tcol[d] != 0xFFFFu ? p : tcol[d]);   /* (swapped: the canvas) */
-                    uint16_t fc = swap16(tfill[d]);
+                    uint16_t fc = swap16(set.fill == 4u && p != NONE ? p : tfill[d]);   /* (SOLID: the friend solid too) */
                     for (yy = a; yy < b; yy++)
                         cv_px[(yy - y0) * 240 + x] = yy == y ? lc : fc;
                 }
@@ -903,7 +1063,7 @@ void app_file_changed(uint32_t obj)
     settings_load();
     set_dirty = 0;
     knobs_to_engine();
-    wt_build(&CREW[set.friend].sound);
+    sound_build();
     ui.redraw_band = 1;
 }
 
@@ -917,7 +1077,17 @@ int app_expect(const char *what, int *got)
     else if (!strcmp(what, "dirty"))
         *got = set_dirty;
     else if (!strncmp(what, "fxv", 3))  /* fxvNK: pedal N's setting K */
-        *got = fxv[(what[3] - '0') % FX_SLOTS][(what[4] - '0') & 3];
+        *got = fxv[(what[3] - '0') % PEDALS][(what[4] - '0') & 3];
+    else if (!strncmp(what, "wv", 2))   /* wvN: voice pedal N's flavour */
+        *got = (int)wt_vget((uint32_t)atoi(what + 2));
+    else if (!strcmp(what, "sub"))
+        *got = set.sub;
+    else if (!strcmp(what, "bg"))
+        *got = set.bg;
+    else if (!strcmp(what, "fill"))
+        *got = set.fill;
+    else if (!strcmp(what, "table"))
+        *got = set.table;
     else if (!strncmp(what, "fx", 2))   /* fxN: pedal N's flavour */
         *got = (int)fx_get((uint32_t)atoi(what + 2));
     else if (!strcmp(what, "cores"))

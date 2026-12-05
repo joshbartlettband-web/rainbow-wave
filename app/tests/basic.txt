@@ -136,3 +136,94 @@ press HOME
 wait 1100
 shot home.png
 release HOME
+wait 100
+turn ALGO 6
+wait 30
+expect sub 6
+tap ARP
+tap SEQ
+tap PLAY
+tap REC
+tap REC
+wait 30
+expect wv0 1
+expect wv1 1
+expect wv2 1
+expect wv3 2
+key 0 down
+wait 600
+shot voice_pedals.png
+wav voice.wav
+wait 800
+wavstop
+expect peak_db_min -36
+key 0 up
+wait 400
+tap ARP
+tap ARP
+tap SEQ
+tap SEQ
+tap PLAY
+tap PLAY
+tap REC
+turn ALGO -6
+wait 30
+expect wv0 0
+expect wv1 0
+expect wv2 0
+expect wv3 0
+expect sub 0
+press HOME
+wait 30
+turn K1 2
+turn K2 3
+turn K3 1
+wait 30
+release HOME
+wait 30
+expect bg 2
+expect fill 3
+expect table 1
+expect knob0 22
+tap FX
+tap SEL
+tap LFO
+tap LFO
+key 4 down
+wait 500
+shot colors_ocean_stripes.png
+key 4 up
+wait 300
+expect table 1
+wav vowels.wav
+key 9 down
+wait 500
+wavstop
+key 9 up
+expect peak_db_min -36
+tap FX
+tap FX
+tap SEL
+tap SEL
+tap LFO
+tap EDIT
+tap EDIT
+tap GLO
+wait 30
+expect fx0 0
+expect fx1 0
+expect fx3 0
+expect fx4 2
+expect fx5 1
+press HOME
+wait 30
+turn K1 4
+turn K2 1
+turn K3 1
+wait 30
+release HOME
+wait 600
+expect bg 6
+expect fill 4
+expect table 2
+shot colors_fire_solid.png
