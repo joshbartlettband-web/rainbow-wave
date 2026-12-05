@@ -585,17 +585,33 @@ def bat():
     return parts
 
 
+def grin(cx, cy, z, width, colour=INK, r=0.018, n=7, depth=None):
+    """a little smile drawn as a row of beads round a face toward you (cleaner than paint on a curve)"""
+    out = []
+    for i in range(n):
+        x = cx - width + 2 * width * i / (n - 1)
+        out.append(blob((x, cy + 0.9 * (x - cx) ** 2 / width, z if depth is None else depth(x)), (r, r, r), colour))
+    return out
+
+
 def horse():
-    """Horse: a brown horse's face, a white blaze, a tan muzzle, a dark mane"""
-    face = painted(MIDBROWN, (lambda x, y, z: z > 0.2 and abs(x) < 0.05 and y > 0.24, WHITE))
-    parts = [blob((0, 0.12, 0), (0.40, 0.44, 0.36), face),
-             blob((0, -0.38, 0.06), (0.32, 0.24, 0.30), painted(PEACH, (smile(0, -0.50, 0.3, 0.08), INK)))]
-    for k in range(6):
-        parts.append(blob((0.40, 0.42 - 0.18 * k, -0.06), (0.12, 0.12, 0.14), BROWN))
+    """Horse: a long brown face with a white blaze, a tan muzzle, ears up, a neck behind, and a dark mane from the
+    forelock over the top of the head and down the back of the neck, falling to its right"""
+    face = painted(MIDBROWN, (lambda x, y, z: z > 0.1 and abs(x) < 0.045 + 0.02 * (y - 0.2) and 0.18 < y < 0.48, WHITE))
+    parts = [blob((0, 0.14, 0), (0.32, 0.40, 0.30), face),                          # the head, long
+             blob((0, -0.26, 0.08), (0.30, 0.22, 0.27), PEACH),                     # the muzzle, part of it
+             rod((0, -0.05, -0.18), (0, -0.80, -0.30), 0.24, MIDBROWN, r2=0.30),    # the neck
+             blob((-0.10, -0.28, 0.33), (0.045, 0.06, 0.03), BROWN), blob((0.10, -0.28, 0.33), (0.045, 0.06, 0.03), BROWN)]
+    parts += grin(0, -0.42, 0, 0.09, depth=lambda x: 0.29 - 1.2 * x * x)
+    mane = [(0.0, 0.52, 0.10, 0.10), (0.03, 0.54, -0.05, 0.12), (0.07, 0.48, -0.20, 0.14), (0.12, 0.34, -0.30, 0.15),
+            (0.17, 0.16, -0.36, 0.16), (0.20, -0.04, -0.40, 0.17), (0.22, -0.26, -0.44, 0.17), (0.23, -0.48, -0.47, 0.17),
+            (0.23, -0.68, -0.50, 0.16)]
+    for x, y, z, r in mane:                                                          # the mane, one dark mass
+        parts.append(blob((x, y, z), (r * 0.9, r, r), BROWN))
     for s in (1, -1):
-        parts.append(rod((s * 0.20, 0.44, 0), (s * 0.24, 0.66, 0), 0.08, MIDBROWN, r2=0.01))
-        parts += cross((s * 0.12, -0.34, 0.36), 0.025)
-        parts += eye_white((s * 0.18, 0.18, 0.30), 0.10, (s * 0.2, 0, 1), 0.06)
+        parts.append(rod((s * 0.17, 0.44, -0.04), (s * 0.24, 0.68, -0.06), 0.08, MIDBROWN, r2=0.01))   # the ears
+        parts.append(rod((s * 0.17, 0.45, 0.01), (s * 0.23, 0.64, -0.01), 0.04, BROWN, r2=0.005))
+        parts += eye_white((s * 0.17, 0.20, 0.25), 0.10, (s * 0.25, 0, 1), 0.06)
     return parts
 
 

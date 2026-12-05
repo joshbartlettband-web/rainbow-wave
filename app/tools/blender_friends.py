@@ -639,23 +639,45 @@ def friends():
 
 # --------------------------------------------------------- the turntable ---
 def paint_preview(parts):
-    """for the turntable: each painted part's faces coloured as the slices will colour them (a face at a time)"""
+    """for the turntable: each painted part shown as the slices will colour it. A finely cut copy of the part (its
+    modifiers applied, every edge longer than 0.02 halved until none is) is painted a face at a time and rendered in
+    its place; the part itself, which the slicing uses, is left alone and kept out of the render"""
+    import bmesh
     bpy.context.view_layer.update()
+    dg = bpy.context.evaluated_depsgraph_get()
     for p in parts:
-        if not callable(p.colour) or p.obj.data.color_attributes.get("col"):
+        if not callable(p.colour) or p.obj.hide_render:
             continue
-        me, mw = p.obj.data, p.obj.matrix_world
+        bm = bmesh.new()
+        bm.from_mesh(p.obj.evaluated_get(dg).to_mesh())
+        bm.transform(p.obj.matrix_world)
+        for _ in range(7):
+            long = [e for e in bm.edges if e.calc_length() > 0.02]
+            if not long:
+                break
+            bmesh.ops.subdivide_edges(bm, edges=long, cuts=1, use_grid_fill=True)
+        me = bpy.data.meshes.new(p.obj.name + "_look")
+        bm.to_mesh(me)
+        bm.free()
         ca = me.color_attributes.new("col", "BYTE_COLOR", "CORNER")
         for poly in me.polygons:
-            cc = mw @ poly.center
+            cc = poly.center
             col = p.rgb((cc.x, cc.z, -cc.y))
             for li in poly.loop_indices:
                 ca.data[li].color = [(v / 255) ** 2.2 for v in col] + [1.0]
-        m = me.materials[0]
+        for poly in me.polygons:
+            poly.use_smooth = True
+        m = bpy.data.materials.new(p.obj.name + "_look")
+        m.use_nodes = True
         nt = m.node_tree
         attr = nt.nodes.new("ShaderNodeAttribute")
         attr.attribute_name = "col"
         nt.links.new(attr.outputs["Color"], nt.nodes["Principled BSDF"].inputs["Base Color"])
+        nt.nodes["Principled BSDF"].inputs["Roughness"].default_value = 0.45
+        me.materials.append(m)
+        look = bpy.data.objects.new(p.obj.name + "_look", me)
+        bpy.context.collection.objects.link(look)
+        p.obj.hide_render = True
 
 
 def turntable(name):
@@ -915,12 +937,19 @@ def main():
     per = 12                              # friends a sheet
     for p in range(0, len(sheets), per):
         part = sheets[p:p + per]
-        sheet = Image.new("RGB", (6 * 260 + 150, len(part) * 260), (0, 0, 0))
+        sheet = Image.new("RGB", (7 * 260 + 150, len(part) * 260), (0, 0, 0))
         d = ImageDraw.Draw(sheet)
         for j, (name, tiles) in enumerate(part):
             d.text((8, j * 260 + 120), name, fill=(255, 255, 255), font_size=18)
+            idx, rgb = icon(name)                 # the icon beside it, to hold the model up against
+            pic = Image.new("RGB", (48, 48), (40, 36, 52))
+            for yy in range(48):
+                for xx in range(48):
+                    if idx[yy, xx]:
+                        pic.putpixel((xx, yy), rgb[idx[yy, xx]])
+            sheet.paste(pic.resize((240, 240), Image.NEAREST), (150 + 10, j * 260 + 10))
             for k, t in enumerate(tiles):
-                sheet.paste(t, (150 + k * 260 + 2, j * 260 + 2))
+                sheet.paste(t, (150 + (k + 1) * 260 + 2, j * 260 + 2))
         (APP / "build").mkdir(exist_ok=True)
         sheet.save(APP / "build" / f"blender_turntable_{p // per + 1}.png")
     if not only:
