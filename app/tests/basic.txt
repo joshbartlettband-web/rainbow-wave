@@ -49,6 +49,10 @@ tap FX
 wait 30
 expect look 2
 shot queen_look3.png
+tap FX
+wait 30
+expect look 3
+shot queen_look4.png
 tap SAVE
 wait 30
 expect dirty 0
@@ -57,7 +61,7 @@ wait 2000
 expect friend 5
 expect octave 1
 expect knob0 22
-expect look 2
+expect look 3
 turn PRESET 4
 wait 100
 expect friend 9

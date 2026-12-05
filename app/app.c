@@ -11,13 +11,15 @@
 #include "wt.h"
 #include "crew.h"
 #include "crew_art.h"
+#include "fantasy_art.h"
 #include "kidfont.h"
 
 #define WAVE_VERSION "0.1"
 #define SET_MAGIC 0x52575631u            /* "RWV1" */
 #define KNOB_STEPS 32
-#define LOOKS 3u                         /* 0 rainbow lines, the friend's colours between; 1 the lines take the
-                                            friend's colours inside its shape; 2 the same, its colours dimmed between */
+#define LOOKS 4u                         /* 0 rainbow lines, the friend's colours between; 1 the lines take the
+                                            friend's colours inside its shape; 2 the same, its colours dimmed between;
+                                            3 as 1, the friend in high fantasy */
 typedef struct {
     uint32_t magic;
     uint8_t friend;
@@ -367,20 +369,22 @@ static void lights(void)
 #define BAND_H 56
 #define TL 32                            /* the landscape's lines, back (0) to front (TL - 1) */
 #define TOP BAND_H
-#define FW CREW_ART_W
+#define FW FANTASY_ART_W                 /* the larger of the two pictures' canvases */
 #define FR_K 3.0f                        /* screen pixels to one of the friend's picture pixels */
 #define FR_DEPTH 13.0f                   /* how thick the friend is at its thickest, in picture pixels */
 #define FR_UP 2.2f                       /* screen pixels up for each picture pixel toward you */
 #define FR_FRONT 7.0f                    /* flat ground in front of the friend, and behind it, in picture rows */
 #define FR_BACK 2.0f
-#define FR_STEPS 96                      /* points across each row of the friend */
+#define FR_STEPS (fw * 2)                /* points across each row of the friend */
 #define LX0 6                            /* the lines' ends */
 #define LX1 233
 static int16_t ty[TL][240];
 static uint16_t tpix[TL][240];           /* under each line: the friend's colour there, or CREW_ART_KEY for ground */
 static uint16_t tcol[TL], tfill[TL];
 static uint8_t fr_h[FW][FW];             /* the friend puffed up like a pillow: 0 flat .. 255 thickest */
-static int32_t fr_for = -1;              /* the friend fr_h was made for */
+static int32_t fr_for = -1;              /* the friend (and look) fr_h was made for */
+static int32_t fw = CREW_ART_W;          /* the friend's picture: its width and height, and its pixels */
+static const uint16_t *fr_pic;
 static const uint32_t RAINBOW[6] = {0xEC3440u, 0xFF8C1Eu, 0xFFD82Eu, 0x50C85Au, 0x3880F4u, 0x9658E2u};
 
 static uint32_t rainbow_at(float u)      /* 0 red .. 1 purple */
@@ -403,18 +407,20 @@ static uint16_t shade565(uint16_t c, float f)
  * the drawing (eyes, a wing) pressed in a little, then softened. */
 static int32_t fr_at(uint8_t m[FW][FW], int32_t x, int32_t y)
 {
-    return x < 0 || y < 0 || x >= (int32_t)FW || y >= (int32_t)FW ? 0 : m[y][x];
+    return x < 0 || y < 0 || x >= fw || y >= fw ? 0 : m[y][x];
 }
 static void friend_puff(void)
 {
     static uint8_t d[FW][FW], t[FW][FW];
-    const uint16_t *pic = CREW_ART[set.friend];
+    const uint16_t *pic;
     int32_t x, y, m = 1, pass;
-    for (y = 0; y < (int32_t)FW; y++)
-        for (x = 0; x < (int32_t)FW; x++)
-            d[y][x] = pic[y * FW + x] != CREW_ART_KEY ? 255u : 0u;
-    for (y = 0; y < (int32_t)FW; y++)    /* the distance to the outside, 2 a step and 3 a diagonal: down... */
-        for (x = 0; x < (int32_t)FW; x++)
+    fw = set.look == 3u ? FANTASY_ART_W : CREW_ART_W;   /* LOOK 4: the friend in high fantasy (fantasy_art.h) */
+    fr_pic = pic = set.look == 3u ? FANTASY_ART[set.friend] : CREW_ART[set.friend];
+    for (y = 0; y < fw; y++)
+        for (x = 0; x < fw; x++)
+            d[y][x] = pic[y * fw + x] != CREW_ART_KEY ? 255u : 0u;
+    for (y = 0; y < fw; y++)    /* the distance to the outside, 2 a step and 3 a diagonal: down... */
+        for (x = 0; x < fw; x++)
             if (d[y][x]) {
                 int32_t v = d[y][x];
                 v = (v < fr_at(d, x - 1, y) + 2 ? v : fr_at(d, x - 1, y) + 2);
@@ -423,8 +429,8 @@ static void friend_puff(void)
                 v = (v < fr_at(d, x + 1, y - 1) + 3 ? v : fr_at(d, x + 1, y - 1) + 3);
                 d[y][x] = (uint8_t)v;
             }
-    for (y = (int32_t)FW - 1; y >= 0; y--)   /* ...and back up */
-        for (x = (int32_t)FW - 1; x >= 0; x--)
+    for (y = fw - 1; y >= 0; y--)   /* ...and back up */
+        for (x = fw - 1; x >= 0; x--)
             if (d[y][x]) {
                 int32_t v = d[y][x];
                 v = (v < fr_at(d, x + 1, y) + 2 ? v : fr_at(d, x + 1, y) + 2);
@@ -435,9 +441,9 @@ static void friend_puff(void)
                 if (v > m)
                     m = v;
             }
-    for (y = 0; y < (int32_t)FW; y++)
-        for (x = 0; x < (int32_t)FW; x++) {
-            uint16_t c = pic[y * FW + x];
+    for (y = 0; y < fw; y++)
+        for (x = 0; x < fw; x++) {
+            uint16_t c = pic[y * fw + x];
             float h = fm_sqrtf((float)d[y][x] / (float)m) * 255.0f;
             uint32_t lum = (c >> 11) * 255u / 31u + (c >> 5 & 63u) * 255u / 63u + (c & 31u) * 255u / 31u;
             if (c != CREW_ART_KEY && lum < 191u && d[y][x] > 3u)
@@ -445,27 +451,27 @@ static void friend_puff(void)
             t[y][x] = (uint8_t)fm_clampf(h, 0.0f, 255.0f);
         }
     for (pass = 0; pass < 2; pass++) {   /* soften: a 3 by 3 average, twice */
-        for (y = 0; y < (int32_t)FW; y++)
-            for (x = 0; x < (int32_t)FW; x++) {
+        for (y = 0; y < fw; y++)
+            for (x = 0; x < fw; x++) {
                 int32_t s = 0, dx, dy;
                 for (dy = -1; dy <= 1; dy++)
                     for (dx = -1; dx <= 1; dx++)
-                        s += t[clamp(y + dy, 0, (int32_t)FW - 1)][clamp(x + dx, 0, (int32_t)FW - 1)];
+                        s += t[clamp(y + dy, 0, fw - 1)][clamp(x + dx, 0, fw - 1)];
                 d[y][x] = (uint8_t)(s / 9);
             }
-        for (y = 0; y < (int32_t)FW; y++)
-            for (x = 0; x < (int32_t)FW; x++)
+        for (y = 0; y < fw; y++)
+            for (x = 0; x < fw; x++)
                 t[y][x] = d[y][x];
     }
-    for (y = 0; y < (int32_t)FW; y++)
-        for (x = 0; x < (int32_t)FW; x++)
-            fr_h[y][x] = pic[y * FW + x] == CREW_ART_KEY && t[y][x] > 10u ? 10u : t[y][x];
-    fr_for = set.friend;
+    for (y = 0; y < fw; y++)
+        for (x = 0; x < fw; x++)
+            fr_h[y][x] = pic[y * fw + x] == CREW_ART_KEY && t[y][x] > 10u ? 10u : t[y][x];
+    fr_for = set.friend + (set.look == 3u ? 100 : 0);
 }
 
 static float fr_height(float u, int32_t r0, int32_t r1, float fv)   /* 0..1 at column u between rows r0 and r1 */
 {
-    int32_t c0 = (int32_t)u, c1 = c0 + 1 < (int32_t)FW ? c0 + 1 : c0;
+    int32_t c0 = (int32_t)u, c1 = c0 + 1 < fw ? c0 + 1 : c0;
     float fu = u - (float)c0;
     float a = fr_h[r0][c0] + (fr_h[r0][c1] - fr_h[r0][c0]) * fu, b = fr_h[r1][c0] + (fr_h[r1][c1] - fr_h[r1][c0]) * fu;
     return (a + (b - a) * fv) * (1.0f / 255.0f);
@@ -485,12 +491,12 @@ static void terrain_geom(float pos)
     float ang = 0.7f * fm_sin_turns((float)(plat_ms() % 7000u) * (1.0f / 7000.0f));   /* 40 degrees each way */
     float ca = fm_cosf(ang), sa = fm_sinf(ang);
     float amp = 2.5f + 5.5f * fm_clampf(wt_level() * 3.0f, 0.0f, 1.0f);
-    if (fr_for != set.friend)
+    if (fr_for != set.friend + (set.look == 3u ? 100 : 0))
         friend_puff();
-    pic = CREW_ART[set.friend];
+    pic = fr_pic;
     for (d = 0; d < TL; d++) {
         float z = (float)d / (TL - 1), g = 1.0f - z;
-        float v = (float)(FW - 1u) + FR_FRONT - g * ((float)(FW - 1u) + FR_FRONT + FR_BACK);
+        float v = (float)(fw - 1) + FR_FRONT - g * ((float)(fw - 1) + FR_FRONT + FR_BACK);
         float base = 236.0f - g * 150.0f;
         float fp = (1.0f - z) * (WT_FRAMES - 1u), ff;
         uint32_t f0 = (uint32_t)fp, back;
@@ -500,15 +506,15 @@ static void terrain_geom(float pos)
             prof[x] = 0.0f;
             tpix[d][x] = CREW_ART_KEY;
         }
-        if (v >= 0.0f && v <= (float)(FW - 1u)) {   /* a row of the friend: both its sides, turned, the nearer wins */
-            int32_t r0 = (int32_t)v, r1 = r0 + 1 < (int32_t)FW ? r0 + 1 : r0, row = (int32_t)(v + 0.5f), side, k;
+        if (v >= 0.0f && v <= (float)(fw - 1)) {   /* a row of the friend: both its sides, turned, the nearer wins */
+            int32_t r0 = (int32_t)v, r1 = r0 + 1 < fw ? r0 + 1 : r0, row = (int32_t)(v + 0.5f), side, k;
             float fv = v - (float)r0;
             for (side = 1; side >= -1; side -= 2) {
                 float psx = 0.0f, pz = 0.0f, pu = 0.0f;
                 int pin = 0;
                 for (k = 0; k <= FR_STEPS; k++) {
-                    float u = (float)k * (float)(FW - 1u) / FR_STEPS, h = fr_height(u, r0, r1, fv);
-                    float zz = (float)side * h * FR_DEPTH, xx = u - (float)(FW - 1u) * 0.5f;
+                    float u = (float)k * (float)(fw - 1) / FR_STEPS, h = fr_height(u, r0, r1, fv);
+                    float zz = (float)side * h * FR_DEPTH, xx = u - (float)(fw - 1) * 0.5f;
                     float sx = 120.0f + (xx * ca + zz * sa) * FR_K, sz = zz * ca - xx * sa;
                     int in = h > 0.04f;
                     if (in && pin) {
@@ -523,7 +529,7 @@ static void terrain_geom(float pos)
                             if (zc < prof[cx])
                                 continue;
                             prof[cx] = zc;
-                            col = pic[row * FW + (uint32_t)(pu + (u - pu) * t + 0.5f)];
+                            col = pic[row * fw + (uint32_t)(pu + (u - pu) * t + 0.5f)];
                             tpix[d][cx] = col == CREW_ART_KEY
                                               ? CREW_ART_KEY
                                               : shade565(col, 0.6f + 0.4f * fm_clampf(zc / FR_DEPTH, 0.0f, 1.0f));
@@ -592,7 +598,8 @@ static void terrain_draw(void)
                         fc = on ? p : tfill[d];
                     } else {                     /* the lines masked by the friend: its colours inside its shape */
                         lc = on && tcol[d] != 0xFFFFu ? p : tcol[d];
-                        fc = on && set.look == 2u ? shade565(p, 0.45f) : tfill[d];
+                        fc = !on ? tfill[d] : set.look == 2u ? shade565(p, 0.45f)
+                           : set.look == 3u ? shade565(p, 0.28f) : tfill[d];   /* (3: its colours glow faintly) */
                     }
                     lc = swap16(lc);             /* (the canvas holds them swapped) */
                     fc = swap16(fc);
