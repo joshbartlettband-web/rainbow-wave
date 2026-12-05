@@ -18,21 +18,13 @@
 #define SET_MAGIC 0x52575631u            /* "RWV1" */
 #define KNOB_STEPS 32
 #define BAND_MS 2500u                    /* how long the band shows a new friend's name */
-#define LOOKS 9u                         /* 0 rainbow lines, the friend's colours between; 1 the lines take the
-                                            friend's colours inside its shape; 2 the same, its colours dimmed between;
-                                            3, 4, 5 as 1, finer, Ducky sculpted in 3D and shaded three ways: a painted
-                                            toy, a print (black shadows), backlit (light on its edges); 6 a 1990s
-                                            fantasy card: painted, earthen ground and a dusk sky; 7 as 3, with anime
-                                            eyes, for fun; 8 LOOK 2's colourful shadows: the lines its colours in the
-                                            light, the line's rainbow in its shade, the rainbow's dark between. Ducky
-                                            and Boombox modelled in 3D (tools/blender_friends.py) */
 typedef struct {
     uint32_t magic;
     uint8_t friend;
     int8_t octave;                       /* -2 .. +2 */
     uint8_t knob[4];                     /* SHAPE, SWOOSH, WIGGLE, RING: 0 .. KNOB_STEPS, KNOB_STEPS / 2 the friend's own */
     uint8_t one_core;                    /* the second core left off (it failed at a start) */
-    uint8_t look;                        /* the screen's look, FX turns through them (a try: see LOOKS) */
+    uint8_t look;                        /* (unused: kept so saved settings still load) */
 } settings_t;
 static settings_t set;
 static uint8_t set_dirty;
@@ -93,7 +85,6 @@ static void settings_defaults(void)
     for (i = 0; i < 4u; i++)
         set.knob[i] = KNOB_STEPS / 2;
     set.one_core = 0;
-    set.look = 0;
 }
 
 static void settings_load(void)
@@ -105,8 +96,6 @@ static void settings_load(void)
         bad |= set.knob[i] > KNOB_STEPS;
     if (bad || set.friend >= CREW_N || set.octave < -2 || set.octave > 2 || set.one_core > 1u)
         settings_defaults();
-    if (set.look >= LOOKS)
-        set.look = 0;
 }
 
 static void knobs_to_engine(void)
@@ -140,7 +129,7 @@ static struct {
     float flow;                          /* the landscape's drift */
     uint32_t band_until;                 /* the band shows the name (or a message) until then, then gets out of the way */
     uint8_t band_shown;
-    uint8_t fine;                        /* EDIT: LOOK 4 to 6 in 96 lines, not 64 (not kept: a try) */
+    uint8_t fine;                        /* EDIT: 120 lines, not 80 (not kept: a try) */
     uint8_t redraw_band;
 } ui;
 
@@ -293,14 +282,9 @@ static void input(void)
             }
         } else if (k == B_HOME) {
             ui.redraw_band = 1;
-        } else if (k == B_FX) {          /* the next look (not spoken: a try, so no new words file yet) */
-            char n[2] = {(char)('1' + (set.look + 1u) % LOOKS), 0};
-            set.look = (uint8_t)((set.look + 1u) % LOOKS);
-            set_dirty = 1;
-            band_note("LOOK", n);
-        } else if (k == B_EDIT) {        /* 64 lines or 96, in LOOK 4 to 6 */
+        } else if (k == B_EDIT) {        /* 80 lines or 120 (not spoken: a try, so no new words file yet) */
             ui.fine ^= 1u;
-            band_note("LINES", ui.fine ? "96" : "64");
+            band_note("LINES", ui.fine ? "120" : "80");
         }
     }
     if ((ui.btn ^ btn) >> B_HOME & 1u)   /* HOME let go: the band as it was */
@@ -328,7 +312,7 @@ void app_input_only(void) { input(); }
 
 /* ----------------------------------------------------------------- lights --- */
 /* At the start the light rolls along the keys, left to right and back, a tail behind it, and round the buttons.
- * Then: the keys held lit, the notes still ringing half lit, PLAY's green blinking with the wiggle, OCT- or OCT+
+ * Then: the keys held lit, the notes still ringing half lit, OCT- or OCT+
  * lit while the octave is moved, SAVE lit while there is something to keep. After half a minute with nothing
  * played, a slow wave of light rolls across the keys now and then. */
 #define BOOT_MS 1600u
@@ -374,12 +358,6 @@ static void lights(void)
                     mid |= 1u << k;
         }
     }
-    if (set.knob[2] > 0) {               /* PLAY's green: the wiggle's pace */
-        const wt_sound_t *s = &CREW[set.friend].sound;
-        float hz = s->wiggle_hz * (0.5f + (float)set.knob[2] / KNOB_STEPS);
-        if (s->wiggle > 0.0f && fm_sin_turns((float)now * 0.001f * hz) > 0.0f)
-            b_lit |= LED_PLAY_GREEN;
-    }
     if (set.octave < 0)
         b_lit |= 1u << B_OCTDN;
     if (set.octave > 0)
@@ -392,26 +370,28 @@ static void lights(void)
 }
 
 /* ------------------------------------------------------------------ screen --- */
+/* The screen is a landscape of rainbow lines from edge to edge, and the friend stands in it, modelled in 3D
+ * (tools/blender_friends.py: sculpt_art.h) and spinning all the way round. Each line is one slice of the friend: its
+ * colours where the light falls, the line's own rainbow in its shade, the rainbow's dark between the lines. Each line
+ * also carries a wave of the friend's table as a ripple, the front line the first wave and the back line the last,
+ * and the lines answer the notes: the ripples swell with the sound, the line playing the wave now (white) leaps the
+ * most, every new note sends a jump rolling back through them, and higher notes make them run faster. */
 #define BAND_H 56
-#define TL 32                            /* the landscape's lines, back (0) to front (nl - 1) */
-#define TLMAX 96                         /* LOOK 4 to 6 draw more of them, finer: 64, or 96 (EDIT) */
-#define FW CREW_ART_W
-#define FR_K 3.3f                        /* screen pixels to one of the friend's picture pixels */
-#define FR_DEPTH 13.0f                   /* how thick the friend is at its thickest, in picture pixels */
-#define FR_UP 2.2f                       /* screen pixels up for each picture pixel toward you */
-#define FR_FRONT 7.0f                    /* flat ground in front of the friend, and behind it, in picture rows */
-#define FR_BACK 2.0f
-#define FR_STEPS (fw * 2)                /* points across each row of the friend */
-#define LX0 6                            /* the lines' ends */
-#define LX1 233
+#define TLMAX 120                        /* the lines: 80, or 120 (EDIT) */
+#define SC_PX 92.0f                      /* screen pixels to a unit of the sculpt */
+#define SC_UP 0.62f                      /* of SC_PX: up for a unit toward you */
+#define SC_LIFT 0.25f                    /* units: the figure lifted off the ground, so its sides show */
+#define SC_FOOT 6                        /* slices over which the figure's foot eases down into the ground */
+#define NONE 0xF81Fu                     /* tpix: no friend there */
 static int16_t ty[TLMAX][240] PLAT_POOL;
-static uint16_t tpix[TLMAX][240] PLAT_POOL;   /* under each line: the friend's colour there, or CREW_ART_KEY for ground */
+static uint16_t tpix[TLMAX][240] PLAT_POOL;   /* under each line: the friend's colour there, or NONE */
 static uint16_t tcol[TLMAX], tfill[TLMAX];
-static int32_t nl = TL;                  /* the lines drawn now */
-static uint8_t fr_h[FW][FW];             /* the friend puffed up like a pillow: 0 flat .. 255 thickest */
-static int32_t fr_for = -1;              /* the friend (and look) fr_h was made for */
-static int32_t fw = CREW_ART_W;          /* the friend's picture: its width and height, and its pixels */
-static const uint16_t *fr_pic;
+static int32_t nl = 64;                  /* the lines drawn now */
+static float sc_cos[256], sc_sin[256];   /* a turn in 256 steps */
+static int32_t sc_n, sc_foot[SCULPT_N];  /* the friend's sculpt; each sculpt's lowest slice */
+static struct {
+    uint32_t sounding, kick_at;          /* the voices sounding; when the newest note began */
+} lv;
 static const uint32_t RAINBOW[6] = {0xEC3440u, 0xFF8C1Eu, 0xFFD82Eu, 0x50C85Au, 0x3880F4u, 0x9658E2u};
 
 static uint32_t rainbow_at(float u)      /* 0 red .. 1 purple */
@@ -423,16 +403,6 @@ static uint32_t rainbow_at(float u)      /* 0 red .. 1 purple */
     return rgb_mix(RAINBOW[i], RAINBOW[i + 1u], p - (float)i);
 }
 
-static const uint32_t EARTH[5] = {0x7A4A26u, 0x8A6A34u, 0x5E7A3Eu, 0x4E6A86u, 0x6A5A8Eu};
-static uint32_t earth_at(float u)        /* LOOK 7's ground, a painted dusk: 0 umber in front .. 1 violet hills */
-{
-    float p = fm_clampf(u, 0.0f, 1.0f) * 4.0f;
-    uint32_t i = (uint32_t)p;
-    if (i >= 4u)
-        return EARTH[4];
-    return rgb_mix(EARTH[i], EARTH[i + 1u], p - (float)i);
-}
-
 static uint16_t shade565(uint16_t c, float f)
 {
     uint32_t r = (uint32_t)((float)(c >> 11) * f), g = (uint32_t)((float)(c >> 5 & 63u) * f),
@@ -440,150 +410,42 @@ static uint16_t shade565(uint16_t c, float f)
     return (uint16_t)(r << 11 | g << 5 | b);
 }
 
-/* The pictures are flat, so the friend gets its depth here: thickest far from its outline, the dark lines inside
- * the drawing (eyes, a wing) pressed in a little, then softened. */
-static int32_t fr_at(uint8_t m[FW][FW], int32_t x, int32_t y)
+static void sculpt_init(void)
 {
-    return x < 0 || y < 0 || x >= fw || y >= fw ? 0 : m[y][x];
-}
-static void friend_puff(void)
-{
-    static uint8_t d[FW][FW], t[FW][FW];
-    const uint16_t *pic;
-    int32_t x, y, m = 1, pass;
-    fw = CREW_ART_W;
-    fr_pic = pic = CREW_ART[set.friend];
-    for (y = 0; y < fw; y++)
-        for (x = 0; x < fw; x++)
-            d[y][x] = pic[y * fw + x] != CREW_ART_KEY ? 255u : 0u;
-    for (y = 0; y < fw; y++)    /* the distance to the outside, 2 a step and 3 a diagonal: down... */
-        for (x = 0; x < fw; x++)
-            if (d[y][x]) {
-                int32_t v = d[y][x];
-                v = (v < fr_at(d, x - 1, y) + 2 ? v : fr_at(d, x - 1, y) + 2);
-                v = (v < fr_at(d, x, y - 1) + 2 ? v : fr_at(d, x, y - 1) + 2);
-                v = (v < fr_at(d, x - 1, y - 1) + 3 ? v : fr_at(d, x - 1, y - 1) + 3);
-                v = (v < fr_at(d, x + 1, y - 1) + 3 ? v : fr_at(d, x + 1, y - 1) + 3);
-                d[y][x] = (uint8_t)v;
-            }
-    for (y = fw - 1; y >= 0; y--)   /* ...and back up */
-        for (x = fw - 1; x >= 0; x--)
-            if (d[y][x]) {
-                int32_t v = d[y][x];
-                v = (v < fr_at(d, x + 1, y) + 2 ? v : fr_at(d, x + 1, y) + 2);
-                v = (v < fr_at(d, x, y + 1) + 2 ? v : fr_at(d, x, y + 1) + 2);
-                v = (v < fr_at(d, x + 1, y + 1) + 3 ? v : fr_at(d, x + 1, y + 1) + 3);
-                v = (v < fr_at(d, x - 1, y + 1) + 3 ? v : fr_at(d, x - 1, y + 1) + 3);
-                d[y][x] = (uint8_t)v;
-                if (v > m)
-                    m = v;
-            }
-    for (y = 0; y < fw; y++)
-        for (x = 0; x < fw; x++) {
-            uint16_t c = pic[y * fw + x];
-            float h = fm_sqrtf((float)d[y][x] / (float)m) * 255.0f;
-            uint32_t lum = (c >> 11) * 255u / 31u + (c >> 5 & 63u) * 255u / 63u + (c & 31u) * 255u / 31u;
-            if (c != CREW_ART_KEY && lum < 191u && d[y][x] > 3u)
-                h -= 46.0f;              /* an inner line of the drawing */
-            t[y][x] = (uint8_t)fm_clampf(h, 0.0f, 255.0f);
-        }
-    for (pass = 0; pass < 2; pass++) {   /* soften: a 3 by 3 average, twice */
-        for (y = 0; y < fw; y++)
-            for (x = 0; x < fw; x++) {
-                int32_t s = 0, dx, dy;
-                for (dy = -1; dy <= 1; dy++)
-                    for (dx = -1; dx <= 1; dx++)
-                        s += t[clamp(y + dy, 0, fw - 1)][clamp(x + dx, 0, fw - 1)];
-                d[y][x] = (uint8_t)(s / 9);
-            }
-        for (y = 0; y < fw; y++)
-            for (x = 0; x < fw; x++)
-                t[y][x] = d[y][x];
+    int32_t k, n, row;
+    for (k = 0; k < 256; k++) {
+        sc_cos[k] = fm_cosf((float)k * FM_TWO_PI / 256.0f);
+        sc_sin[k] = fm_sinf((float)k * FM_TWO_PI / 256.0f);
     }
-    for (y = 0; y < fw; y++)
-        for (x = 0; x < fw; x++)
-            fr_h[y][x] = pic[y * fw + x] == CREW_ART_KEY && t[y][x] > 10u ? 10u : t[y][x];
-    fr_for = set.friend;
+    for (n = 0; n < (int32_t)SCULPT_N; n++)
+        for (row = 0; row < (int32_t)SCULPT_ROWS; row++)
+            if (SCULPT_DATA[SCULPT_ROW[n][row]])
+                sc_foot[n] = row;
 }
 
-static float fr_height(float u, int32_t r0, int32_t r1, float fv)   /* 0..1 at column u between rows r0 and r1 */
+/* the line's slice of the friend: each piece's edge turned round the figure's upright axis, the nearest wins, into
+ * prof (screen pixels up) and tpix, lit by how each point faces the light; rb is the line's rainbow */
+static void sculpt_row(int32_t d, float g, float ca, float sa, float *prof, uint16_t rb)
 {
-    int32_t c0 = (int32_t)u, c1 = c0 + 1 < fw ? c0 + 1 : c0;
-    float fu = u - (float)c0;
-    float a = fr_h[r0][c0] + (fr_h[r0][c1] - fr_h[r0][c0]) * fu, b = fr_h[r1][c0] + (fr_h[r1][c1] - fr_h[r1][c0]) * fu;
-    return (a + (b - a) * fv) * (1.0f / 255.0f);
-}
-
-/* A friend sculpted in 3D (sculpt_art.h, LOOK 4 to 8): the line's slice of it, each piece's edge turned round the
- * figure's upright axis, the nearest wins, into prof (screen pixels up) and tpix, lit by how each point faces the
- * light (the surface's direction, kept with the sculpt). It turns all the way round. */
-#define SC_PX 92.0f                      /* screen pixels to a unit of the sculpt */
-#define SC_UP 0.62f                      /* of SC_PX: up for a unit toward you */
-#define SC_LIFT 0.25f                    /* units: the figure lifted off the ground, so its sides show */
-static float sc_cos[256], sc_sin[256];   /* a turn in 256 steps (the surface's directions; the edge's: SCULPT_ANG) */
-static int32_t sc_n = -1;                /* the sculpt drawn now: SCULPT_FOR's index, or -1 */
-static int32_t sc_foot[SCULPT_N];        /* each sculpt's lowest slice (found once) */
-#define SC_FOOT 6                        /* slices over which the figure's foot eases down into the ground */
-
-static uint16_t rgb565f(float r, float g, float b)
-{
-    return (uint16_t)((uint32_t)fm_clampf(r, 0.0f, 31.0f) << 11 | (uint32_t)fm_clampf(g, 0.0f, 63.0f) << 5 |
-                      (uint32_t)fm_clampf(b, 0.0f, 31.0f));
-}
-
-/* LOOK 7, a 1990s fantasy card: painted, a warm light from above and to the left, cool violet in the shade, a dark
- * ink line round the figure, the grain of the paper */
-static uint16_t card_paint(uint16_t c, float lam, float edge, int32_t x, int32_t y)
-{
-    float r = (float)(c >> 11), g = (float)(c >> 5 & 63u), b = (float)(c & 31u);
-    float lit = fm_clampf(lam, 0.0f, 1.0f), k = 0.42f + 0.7f * lit;
-    float shade = fm_clampf(0.35f - lam, 0.0f, 1.0f);   /* how deep in the shade: toward violet */
-    uint32_t h = (uint32_t)(x * 73856093) ^ (uint32_t)(y * 19349663);
-    float grain = 1.0f + ((float)((h >> 7) & 15u) - 7.5f) * 0.008f;
-    if (edge > 0.82f)                    /* the ink round the figure */
-        return rgb565f(5.0f, 7.0f, 4.0f);
-    r = (r * k * 1.04f) * (1.0f - 0.45f * shade) + 9.0f * shade;
-    g = (g * k * 0.98f) * (1.0f - 0.45f * shade) + 12.0f * shade;
-    b = (b * k * 0.82f) * (1.0f - 0.45f * shade) + 16.0f * shade;
-    return rgb565f(r * grain, g * grain, b * grain);
-}
-
-static void sculpt_row(int32_t d, float g, float ca, float sa, float *prof, uint16_t rb)   /* rb: the line's rainbow */
-{
-    float v = (float)(SCULPT_ROWS - 1) + 8.0f - g * ((float)(SCULPT_ROWS - 1) + 12.0f);
+    float v = (float)(SCULPT_ROWS - 1) + 8.0f - g * ((float)(SCULPT_ROWS - 1) + 42.0f);   /* (its own height) */
     const float unit = SCULPT_UNIT[sc_n], ur = unit * 127.0f / 255.0f;
-    int32_t row = (int32_t)(v + 0.5f), l, k;
+    int32_t row = (int32_t)(v + 0.5f), n, k;
+    const uint8_t *p;
     float sink = 1.0f;
     if (v < -0.5f || row < 0 || row >= (int32_t)SCULPT_ROWS)
         return;
-    if (sc_cos[0] == 0.0f) {
-        for (k = 0; k < 256; k++) {
-            sc_cos[k] = fm_cosf((float)k * FM_TWO_PI / 256.0f);
-            sc_sin[k] = fm_sinf((float)k * FM_TWO_PI / 256.0f);
-        }
-        for (l = 0; l < (int32_t)SCULPT_N; l++)
-            for (k = 0; k < (int32_t)(SCULPT_ROWS * SCULPT_LOOPS * SCULPT_ANG); k++)
-                if (SCULPT_R[l][k])
-                    sc_foot[l] = k / (int32_t)(SCULPT_LOOPS * SCULPT_ANG);
-    }
     if (sc_foot[sc_n] - row < SC_FOOT) { /* near its foot the figure eases down into the ground, so its front
                                             carries on into the landscape instead of standing on a wall */
         float u = fm_clampf((float)(sc_foot[sc_n] - row) / (float)SC_FOOT, 0.0f, 1.0f);
         sink = u * u * (3.0f - 2.0f * u);
     }
-    for (l = 0; l < (int32_t)SCULPT_LOOPS; l++) {
-        uint32_t at = ((uint32_t)row * SCULPT_LOOPS + (uint32_t)l) * SCULPT_ANG;
-        const uint8_t *r = &SCULPT_R[sc_n][at], *na = &SCULPT_NA[sc_n][at];
-        const int8_t *ny = &SCULPT_NY[sc_n][at];
-        const uint16_t *c = set.look == 7u ? &SCULPT_C2[sc_n][at] : &SCULPT_C[sc_n][at];   /* (LOOK 8: anime eyes) */
-        float cx = (float)SCULPT_CX[sc_n][row * (int32_t)SCULPT_LOOPS + l] * unit;
-        float cz = (float)SCULPT_CZ[sc_n][row * (int32_t)SCULPT_LOOPS + l] * unit;
-        float psx = 0.0f, pz = 0.0f;
-        if (!r[0] && !r[SCULPT_ANG / 4u] && !r[SCULPT_ANG / 2u])
-            continue;                    /* no piece here */
+    p = &SCULPT_DATA[SCULPT_ROW[sc_n][row]];
+    for (n = *p++; n > 0; n--, p += 2u + 3u * SCULPT_ANG) {
+        const uint8_t *pt = p + 2;
+        float cx = (float)(int8_t)p[0] * unit, cz = (float)(int8_t)p[1] * unit, psx = 0.0f, pz = 0.0f;
         for (k = 0; k <= (int32_t)SCULPT_ANG; k++) {
             int32_t kk = k % (int32_t)SCULPT_ANG, e = kk * 256 / (int32_t)SCULPT_ANG;
-            float x = cx + (float)r[kk] * ur * sc_cos[e], z = cz + (float)r[kk] * ur * sc_sin[e];
+            float r = (float)pt[kk * 3] * ur, x = cx + r * sc_cos[e], z = cz + r * sc_sin[e];
             float sx = 120.0f + (x * ca + z * sa) * SC_PX, sz = (z * ca - x * sa + SC_LIFT) * SC_PX * SC_UP * sink;
             if (k) {
                 int32_t lo = (int32_t)(psx < sx ? psx : sx), hi = (int32_t)(psx < sx ? sx : psx), cx2;
@@ -593,24 +455,16 @@ static void sculpt_row(int32_t d, float g, float ca, float sa, float *prof, uint
                     if (cx2 < 0 || cx2 >= 240 || zc < prof[cx2])
                         continue;
                     prof[cx2] = zc;
-                    {                    /* the light, from in front, above and to the left whichever way it faces */
-                        int32_t kc = t < 0.5f ? (k - 1) % (int32_t)SCULPT_ANG : kk;
-                        float up = (float)ny[kc] * (1.0f / 127.0f), flat = fm_sqrtf(fm_clampf(1.0f - up * up, 0.0f, 1.0f));
-                        float ox = sc_cos[na[kc]] * flat, oz = sc_sin[na[kc]] * flat;
-                        float nx = ox * ca + oz * sa, nz = oz * ca - ox * sa;
-                        float lam = -0.45f * nx + 0.89f * nz, key = -0.5f * nx + 0.55f * up + 0.67f * nz;
-                        uint16_t col = c[kc];
-                        if (set.look == 3u || set.look == 7u)   /* a painted toy: three tones of each colour */
-                            col = shade565(col, lam > 0.45f ? 1.0f : lam > -0.05f ? 0.78f : 0.55f);
-                        else if (set.look == 4u) /* a print: black shadows, every other line black in between */
-                            col = lam > 0.35f ? col : lam > -0.1f && !(d & 1) ? col : 0x0802u;
-                        else if (set.look == 5u) /* backlit: the colour on its edges, the eyes' whites still there */
-                            col = 1.0f - fm_fabsf(nz) > 0.28f ? col : shade565(col, col == 0xFFFFu ? 0.75f : 0.16f);
-                        else if (set.look == 8u) /* colourful shadows: its colour in the light, the rainbow in shade */
-                            col = lam > 0.15f ? shade565(col, 0.8f + 0.2f * lam) : shade565(rb, lam > -0.25f ? 0.85f : 0.6f);
-                        else if (set.look == 6u) /* a 1990s card */
-                            col = card_paint(col, key, 1.0f - fm_fabsf(nz) * flat, cx2, d);
-                        tpix[d][cx2] = col;
+                    {                    /* the light, from in front and to the left whichever way it faces: its colour
+                                            where the light falls, the line's rainbow in its shade */
+                        const uint8_t *q = &pt[(t < 0.5f ? (k - 1) % (int32_t)SCULPT_ANG : kk) * 3];
+                        float up = ((float)(q[2] & 15u) - 7.5f) * (1.0f / 7.5f);
+                        float flat = fm_sqrtf(fm_clampf(1.0f - up * up, 0.0f, 1.0f));
+                        float ox = sc_cos[q[1]] * flat, oz = sc_sin[q[1]] * flat;
+                        float nx = ox * ca + oz * sa, nz = oz * ca - ox * sa, lam = -0.45f * nx + 0.89f * nz;
+                        uint16_t col = SCULPT_PAL[sc_n][q[2] >> 4];
+                        tpix[d][cx2] = lam > 0.15f ? shade565(col, 0.8f + 0.2f * lam)
+                                                   : shade565(rb, lam > -0.25f ? 0.85f : 0.6f);
                     }
                 }
             }
@@ -620,107 +474,69 @@ static void sculpt_row(int32_t d, float g, float ca, float sa, float *prof, uint
     }
 }
 
-/* The screen: the friend standing on rainbow ground, drawn by the lines, turning slowly. Each line is one row of the
- * friend, pushed up where the friend comes toward you, and each carries a wave of the friend's table as a ripple
- * along it: the front line the first wave, the back line the last. The ripple grows while the friend plays. */
 static void terrain_geom(float pos)
 {
     static float prof[240];
-    const uint16_t *pic;
+    uint32_t now = plat_ms(), sounding = wt_sounding();
     int32_t d, x;
-    int sc, hi;
-    float ang, up;
     float base_pos = fm_clampf(CREW[set.friend].sound.shape0 + ((float)set.knob[0] / KNOB_STEPS - 0.5f) * 1.2f, 0.0f, 1.0f);
-    int rest;
-    float ca, sa;
-    nl = set.look >= 3u ? (ui.fine ? 96 : 64) : TL;
-    sc_n = -1;                           /* LOOK 4 to 7: the friend sculpted, if it has a sculpt */
-    for (x = 0; set.look >= 3u && x < (int32_t)SCULPT_N; x++)
-        if (SCULPT_FOR[x] == set.friend)
-            sc_n = x;
-    sc = sc_n >= 0;
-    up = sc ? 1.0f : FR_UP;
+    float level = fm_clampf(wt_level() * 3.0f, 0.0f, 1.0f);
+    float amp = 3.5f + 22.0f * level;    /* the ripple: it swells with the sound */
+    float ang = FM_TWO_PI * (float)(now % 9000u) * (1.0f / 9000.0f);   /* all the way round, every nine seconds */
+    float ca = fm_cosf(ang), sa = fm_sinf(ang);
+    float swell = (float)(now % 3200u) * (1.0f / 3200.0f), kick;
+    int hi, rest;
+    if (sc_cos[0] == 0.0f)
+        sculpt_init();
+    if (sounding & ~lv.sounding)         /* a new note: a jump rolls back through the lines */
+        lv.kick_at = now;
+    lv.sounding = sounding;
+    kick = (float)(now - lv.kick_at) * (1.0f / 650.0f);
+    nl = ui.fine ? 120 : 80;
     hi = pos >= 0.0f ? (int)((1.0f - pos) * (nl - 1) + 0.5f) : -1;
     rest = (int)((1.0f - base_pos) * (nl - 1) + 0.5f);
-    ang = sc ? FM_TWO_PI * (float)(plat_ms() % 9000u) * (1.0f / 9000.0f)   /* all the way round, every nine seconds */
-             : 0.7f * fm_sin_turns((float)(plat_ms() % 7000u) * (1.0f / 7000.0f));   /* 40 degrees each way */
-    ca = fm_cosf(ang);
-    sa = fm_sinf(ang);
-    float amp = 4.5f + 10.0f * fm_clampf(wt_level() * 3.0f, 0.0f, 1.0f);   /* the ripple: bigger while it plays */
-    float swell = (float)(plat_ms() % 3200u) * (1.0f / 3200.0f);   /* a slow swell rolling toward you */
-    if (fr_for != set.friend)
-        friend_puff();
-    pic = fr_pic;
+    sc_n = 0;
+    for (x = 0; x < (int32_t)SCULPT_N; x++)
+        if (SCULPT_FOR[x] == set.friend)
+            sc_n = x;
     for (d = 0; d < nl; d++) {
-        float z = (float)d / (nl - 1), g = 1.0f - z;
-        float v = (float)(fw - 1) + FR_FRONT - g * ((float)(fw - 1) + FR_FRONT + FR_BACK);
-        float base = 236.0f - g * 226.0f + 2.5f * fm_sin_turns(swell - g * 1.5f);   /* to the top of the screen */
+        float z = (float)d / (nl - 1), g = 1.0f - z, near = 0.0f, jump = 0.0f, a;
+        float base = 240.0f - g * 260.0f + (2.5f + 4.0f * level) * fm_sin_turns(swell - g * 1.5f);   /* past the top */
         float fp = (1.0f - z) * (WT_FRAMES - 1u), ff;
-        uint32_t f0 = (uint32_t)fp, back;
-        const int16_t *a, *b;
-        uint32_t c;
+        uint32_t f0 = (uint32_t)fp, back, c = rainbow_at(1.0f - z);   /* the front red, the back purple */
+        const int16_t *wa, *wb;
+        if (hi >= 0) {                   /* the line playing the wave now leaps the most */
+            float t = (float)(d - hi) * (1.0f / 4.0f);
+            near = 1.0f / (1.0f + t * t);
+        }
+        if (kick < 1.0f) {               /* the new note's jump, rolling from the front to the back */
+            float t = fm_fabsf(g - kick) * 10.0f;
+            jump = t < 1.0f ? 18.0f * (1.0f - t) * (1.0f - kick) : 0.0f;
+        }
+        a = amp * (1.0f + 1.6f * near * level);
         for (x = 0; x < 240; x++) {
             prof[x] = 0.0f;
-            tpix[d][x] = CREW_ART_KEY;
+            tpix[d][x] = NONE;
         }
-        if (sc)
-            sculpt_row(d, g, ca, sa, prof, c565(rainbow_at(1.0f - z)));
-        else if (v >= 0.0f && v <= (float)(fw - 1)) {   /* a row of the friend: both its sides, turned, the nearer wins */
-            int32_t r0 = (int32_t)v, r1 = r0 + 1 < fw ? r0 + 1 : r0, row = (int32_t)(v + 0.5f), side, k;
-            float fv = v - (float)r0;
-            for (side = 1; side >= -1; side -= 2) {
-                float psx = 0.0f, pz = 0.0f, pu = 0.0f;
-                int pin = 0;
-                for (k = 0; k <= FR_STEPS; k++) {
-                    float u = (float)k * (float)(fw - 1) / FR_STEPS, h = fr_height(u, r0, r1, fv);
-                    float zz = (float)side * h * FR_DEPTH, xx = u - (float)(fw - 1) * 0.5f;
-                    float sx = 120.0f + (xx * ca + zz * sa) * (fw <= (int32_t)CREW_ART_W ? FR_K : 190.0f / (float)fw), sz = zz * ca - xx * sa;
-                    int in = h > 0.04f;
-                    if (in && pin) {
-                        int32_t lo = (int32_t)(psx < sx ? psx : sx), hi2 = (int32_t)(psx < sx ? sx : psx), cx;
-                        for (cx = lo; cx <= hi2; cx++) {
-                            float t = sx != psx ? ((float)cx - psx) / (sx - psx) : 0.0f, zc;
-                            uint16_t col;
-                            if (cx < 0 || cx >= 240)
-                                continue;
-                            t = fm_clampf(t, 0.0f, 1.0f);
-                            zc = pz + (sz - pz) * t;
-                            if (zc < prof[cx])
-                                continue;
-                            prof[cx] = zc;
-                            col = pic[row * fw + (uint32_t)(pu + (u - pu) * t + 0.5f)];
-                            tpix[d][cx] = col == CREW_ART_KEY
-                                              ? CREW_ART_KEY
-                                              : shade565(col, 0.6f + 0.4f * fm_clampf(zc / FR_DEPTH, 0.0f, 1.0f));
-                        }
-                    }
-                    psx = sx;
-                    pz = sz;
-                    pu = u;
-                    pin = in;
-                }
-            }
-        }
+        sculpt_row(d, g, ca, sa, prof, c565(c));
         if (f0 >= WT_FRAMES - 1u)
             f0 = WT_FRAMES - 2u;
         ff = fp - (float)f0;
-        a = wt_frame(f0);
-        b = wt_frame(f0 + 1u);
-        for (x = LX0; x <= LX1; x++) {
-            float u = (float)(x - LX0) / (float)(LX1 - LX0), taper = fm_sin_turns(u * 0.5f);
+        wa = wt_frame(f0);
+        wb = wt_frame(f0 + 1u);
+        for (x = 0; x < 240; x++) {
+            float u = (float)x * (1.0f / 239.0f), taper = fm_sqrtf(fm_sin_turns(u * 0.5f));
             float si = (u + ui.flow + g * 0.35f) * WT_LEN, fr;   /* (each line a little on: the ripples roll) */
-            uint32_t j;
             int32_t jj = (int32_t)si;
+            uint32_t j = (uint32_t)jj % WT_LEN;
+            float s0, s1, w;
             fr = si - (float)jj;
-            j = (uint32_t)jj % WT_LEN;
-            {
-                float sa2 = a[j] + (a[j + 1u] - a[j]) * fr, sb = b[j] + (b[j + 1u] - b[j]) * fr;
-                float w = (sa2 + (sb - sa2) * ff) * (1.0f / 32768.0f);
-                ty[d][x] = (int16_t)(base - prof[x] * up - (w * 0.8f + 0.25f) * amp * fm_sqrtf(taper));
-            }
+            s0 = wa[j] + (wa[j + 1u] - wa[j]) * fr;
+            s1 = wb[j] + (wb[j + 1u] - wb[j]) * fr;
+            w = (s0 + (s1 - s0) * ff) * (1.0f / 32768.0f);
+            ty[d][x] = (int16_t)(base - prof[x] - ((w * 0.8f + 0.25f) * a + jump) * taper);
         }
-        c = set.look == 6u ? earth_at(1.0f - z) : rainbow_at(1.0f - z);   /* the front red, the back purple */
-        back = rgb_mix(c, set.look == 6u ? 0x16120Eu : 0x120A24u, 0.6f + 0.25f * g);
+        back = rgb_mix(c, 0x120A24u, 0.6f + 0.25f * g);
         tfill[d] = c565(back);
         if (d == hi)                     /* the wave playing now: white */
             tcol[d] = 0xFFFFu;
@@ -733,17 +549,14 @@ static void terrain_geom(float pos)
 
 static void terrain_draw(int32_t top_y)   /* from row top_y down (the band above it, when it shows) */
 {
-    int32_t y0, x, d, y, th = set.look >= 3u ? 1 : set.look ? 2 : 1;   /* the lines' thickness */
+    int32_t y0, x, d, y;
+    uint16_t under = swap16(tfill[0]);   /* (no sky: the back line's dark, in case a ripple dips below the top) */
     for (y0 = top_y; y0 < 240; y0 += 56) {
         int32_t h = 240 - y0 < 56 ? 240 - y0 : 56, r;
         cv_begin(240, (uint32_t)h, 0);
-        for (r = 0; r < h; r++) {        /* the sky: night purple, lighter toward the ground (LOOK 7: dusk) */
-            uint16_t c = swap16(c565(set.look == 6u ? rgb_mix(0x161A3Au, 0xC07A48u, fm_clampf((float)(y0 + r) / 64.0f, 0.0f, 1.0f))
-                                                    : rgb_mix(0x0E0820u, 0x3A1E5Au, (float)(y0 + r) / 240.0f)));
-            for (x = 0; x < 240; x++)
-                cv_px[r * 240 + x] = c;
-        }
-        for (x = LX0; x <= LX1; x++) {   /* each column, front to back: what is higher than all in front shows */
+        for (r = 0; r < h * 240; r++)
+            cv_px[r] = under;
+        for (x = 0; x < 240; x++) {      /* each column, front to back: what is higher than all in front shows */
             int32_t top = 240;
             for (d = nl - 1; d >= 0; d--) {
                 y = ty[d][x];
@@ -751,22 +564,11 @@ static void terrain_draw(int32_t top_y)   /* from row top_y down (the band above
                     continue;
                 {
                     int32_t a = y < y0 ? y0 : y, b = top > y0 + h ? y0 + h : top, yy;
-                    uint16_t p = tpix[d][x], lc, fc;
-                    int on = p != CREW_ART_KEY;
-                    if (set.look == 0) {         /* rainbow lines, the friend's colours between */
-                        lc = tcol[d];
-                        fc = on ? p : tfill[d];
-                    } else {                     /* the lines masked by the friend: its colours inside its shape */
-                        lc = on && tcol[d] != 0xFFFFu ? p : tcol[d];
-                        fc = !on ? tfill[d] : set.look == 2u ? shade565(p, 0.45f)
-                           : set.look == 6u ? shade565(p, 0.82f)              /* (6: painted, nearly solid) */
-                           : set.look == 8u ? tfill[d]                         /* (8: the rainbow's dark, as in 1) */
-                           : set.look >= 3u ? shade565(p, 0.3f) : tfill[d];   /* (3 to 5: its colours, faintly) */
-                    }
-                    lc = swap16(lc);             /* (the canvas holds them swapped) */
-                    fc = swap16(fc);
+                    uint16_t p = tpix[d][x];
+                    uint16_t lc = swap16(p != NONE && tcol[d] != 0xFFFFu ? p : tcol[d]);   /* (swapped: the canvas) */
+                    uint16_t fc = swap16(tfill[d]);
                     for (yy = a; yy < b; yy++)
-                        cv_px[(yy - y0) * 240 + x] = yy - y < th ? lc : fc;
+                        cv_px[(yy - y0) * 240 + x] = yy == y ? lc : fc;
                 }
                 top = y;
             }
@@ -899,7 +701,16 @@ void app_frame(void)
     if (!wt_ready())
         return;
     pos = wt_pos();
-    ui.flow += pos >= 0.0f ? 0.009f : 0.003f;    /* the hills drift, faster while something plays */
+    {                                    /* the hills drift, faster while something plays, and faster for higher notes */
+        float sp = 0.003f;
+        uint32_t v;
+        for (v = 0; v < WT_VOICES && pos >= 0.0f; v++)
+            if (wt_voice_note(v) >= 0) {
+                int32_t nn = wt_voice_note(v) - 60;
+                sp = 0.008f * fm_clampf(1.0f + (float)nn * (1.0f / 24.0f), 0.4f, 3.0f);
+            }
+        ui.flow += sp;
+    }
     if (ui.flow >= 1.0f)
         ui.flow -= 1.0f;
     terrain_geom(pos);
@@ -934,8 +745,8 @@ int app_expect(const char *what, int *got)
         *got = set.octave;
     else if (!strcmp(what, "dirty"))
         *got = set_dirty;
-    else if (!strcmp(what, "look"))
-        *got = set.look;
+    else if (!strcmp(what, "lines"))
+        *got = ui.fine ? 120 : 80;
     else if (!strcmp(what, "cores"))
         *got = plat_cpu2_on() ? 2 : 1;
     else if (!strcmp(what, "voices"))

@@ -9,6 +9,7 @@ words = "words.tsv"
 cpu2 = true                            # the second core: four of the eight voices
 cpu2_fallback = true                   # a failure of it: one core until power-off, not a restart
 mmio_skip = ["dsp/"]
+app_end = 0xCE000                      # a bigger slot (823,228 B): the fourteen friends modelled in 3D
 ble = false
 companion = true
 # the site

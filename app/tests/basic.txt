@@ -40,19 +40,14 @@ key 0 down
 wait 300
 shot queen_playing.png
 key 0 up
-expect look 0
-tap FX
+expect lines 80
+tap EDIT
 wait 30
-expect look 1
-shot queen_look2.png
-tap FX
+expect lines 120
+shot queen_120.png
+tap EDIT
 wait 30
-expect look 2
-shot queen_look3.png
-tap FX
-wait 30
-expect look 3
-shot queen_look4.png
+expect lines 80
 tap SAVE
 wait 30
 expect dirty 0
@@ -61,7 +56,6 @@ wait 2000
 expect friend 5
 expect octave 1
 expect knob0 22
-expect look 3
 turn PRESET 4
 wait 100
 expect friend 9

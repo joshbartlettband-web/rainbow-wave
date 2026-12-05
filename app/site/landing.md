@@ -10,11 +10,10 @@ shows the friend's whole wave as a rainbow landscape, and the part that's playin
 This is version {{VERSION}}, an early one: it hasn't been tried on many FM-1s yet. You install it at your own risk, and
 the installer can put M-VAVE's own firmware back.
 
-This build is a try. The friend stands in the middle of the screen, drawn by the rainbow lines, and turns slowly. FX
-switches between nine looks. In the last six, Ducky and Boombox are modelled in 3D and spin all the way round:
-shaded like a painted toy, like a print with black shadows, backlit, painted like a 1990s fantasy card on an earthen
-dusk, with anime eyes for fun, or with the rainbow in their shadows. EDIT switches those between 64 and 96 lines, and
-holding HOME shows how fast each one draws.
+This build is a try. All fourteen friends are modelled in 3D and spin all the way round, standing in the rainbow
+lines: their own colors where the light falls, the rainbow in their shadows. The lines fill the screen and answer
+the notes: they swell with the sound, jump with every new note and run faster for higher ones. EDIT switches between
+80 and 120 lines, and holding HOME shows how fast it draws.
 
 - [Try it in the browser](emu/). It runs the same code as the FM-1, so you don't need one.
 - [Install](install/) it from Chrome or Edge, with the FM-1 connected by USB.
