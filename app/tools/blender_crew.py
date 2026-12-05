@@ -1367,10 +1367,12 @@ def donut():
                             for a, c in ((0.5, SKY), (1.6, YELLOW), (2.6, WHITE), (3.6, LIME), (5.0, SKY), (5.8, YELLOW))])
     parts = [ring((0, -0.10, -0.04), 0.40, 0.24, (189, 129, 65), to=(0, 0, 1)),
              ring((0, -0.08, 0.04), 0.40, 0.21, icing, to=(0, 0, 1))]
-    parts += whites([(-0.18, -0.30, 0.24), (0.18, -0.30, 0.24)], 0.08, 0.05)
-    parts += cheeks((-0.34, 0.34), -0.38, 0.22, r=0.05)
-    parts.append(blob((0, -0.46, 0.25), (0.05, 0.015, 0.02), INK))
-    sing_at((0, -0.44, 0.25), 0.07)                          # (its mouth, to sing with)
+    # the face on the flat front of the ring below the hole, where the dough faces straight out (on the ring's inner
+    # slope, nearer the hole, the eyes would be pulled into slants on the screen)
+    parts += whites([(-0.17, -0.42, 0.25), (0.17, -0.42, 0.25)], 0.08, 0.05)
+    parts += cheeks((-0.32, 0.32), -0.50, 0.23, r=0.05)
+    parts.append(blob((0, -0.56, 0.25), (0.05, 0.015, 0.02), INK))
+    sing_at((0, -0.54, 0.25), 0.07)                          # (its mouth, to sing with)
     return parts
 
 
