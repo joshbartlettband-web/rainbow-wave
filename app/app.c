@@ -873,7 +873,7 @@ static void terrain_geom(float pos)
         wa = wt_frame(f0);
         wb = wt_frame(f0 + 1u);
         for (x = 0; x < 240; x++) {
-            float u = (float)x * (1.0f / 239.0f), taper = fm_sqrtf(fm_sin_turns(u * 0.5f)), uw = u, si, fr, w, y;
+            float u = (float)x * (1.0f / 239.0f), taper = fm_sqrtf(fm_sin_turns(u * 0.5f)), uw = u, si, fr, w, y, calm;
             int32_t jj;
             uint32_t j;
             if (e_lofi == 1u)            /* CRUSH: the ripples in steps */
@@ -907,7 +907,9 @@ static void terrain_geom(float pos)
                 if (e_drive == 2u)       /* FUZZ: and fizzing */
                     w += (float)((int32_t)(((uint32_t)x * 2654435761u ^ (uint32_t)d * 40503u ^ (now / 50u) * 97u) >> 28) - 8) * 0.03f;
             }
-            y = base - prof[x] - (w * 0.8f + 0.25f) * a * taper;
+            calm = 1.0f - 0.88f * fm_clampf(prof[x] * (1.0f / 14.0f), 0.0f, 1.0f);   /* (over the friend the lines
+                                            keep still, or its eyes and face break into bands; off it, the full ripple) */
+            y = base - prof[x] - (w * 0.8f + 0.25f) * a * taper * calm;
             if (e_lofi == 1u)
                 y = (float)(((int32_t)y + 512) / 4 * 4 - 512);
             ty[d][x] = (int16_t)y;
@@ -949,7 +951,8 @@ static void terrain_draw(int32_t top_y)   /* from row top_y down (the band above
                 {
                     int32_t a = y < y0 ? y0 : y, b = top > y0 + h ? y0 + h : top, yy;
                     uint16_t p = tpix[d][x];
-                    uint16_t lc = swap16(p != NONE && tcol[d] != 0xFFFFu ? p : tcol[d]);   /* (swapped: the canvas) */
+                    uint16_t lc = swap16(p != NONE ? p : tcol[d]);   /* (swapped: the canvas; the friend in front of
+                                                                        the white line too) */
                     uint16_t fc = swap16(set.fill == 4u && p != NONE ? p : tfill[d]);   /* (SOLID: the friend solid too) */
                     for (yy = a; yy < b; yy++)
                         cv_px[(yy - y0) * 240 + x] = yy == y ? lc : fc;
