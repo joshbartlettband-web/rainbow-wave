@@ -17,6 +17,7 @@
 #define WAVE_VERSION "0.1"
 #define SET_MAGIC 0x52575631u            /* "RWV1" */
 #define KNOB_STEPS 32
+#define BAND_MS 2500u                    /* how long the band shows a new friend's name */
 #define LOOKS 4u                         /* 0 rainbow lines, the friend's colours between; 1 the lines take the
                                             friend's colours inside its shape; 2 the same, its colours dimmed between;
                                             3 as 1, the friend in high fantasy */
@@ -132,6 +133,8 @@ static struct {
     uint32_t played_at;                  /* the last key: the idle sparkle waits a while after it */
     uint32_t frames, fps, fps_at;
     float flow;                          /* the landscape's drift */
+    uint32_t band_until;                 /* the band shows the name (or a message) until then, then gets out of the way */
+    uint8_t band_shown;
     uint8_t redraw_band;
 } ui;
 
@@ -170,6 +173,7 @@ void app_say(const char *a, const char *b)
         ui.msg[1][i] = b[i];
     ui.msg[1][i] = 0;
     ui.msg_until = plat_ms() + 1300u;
+    ui.band_until = ui.msg_until;
     ui.redraw_band = 1;
     if (ann_on()) {
         t[0] = 0;
@@ -213,6 +217,7 @@ static void friend_set(int32_t d)
     wt_build(&CREW[f].sound);            /* (notes stop: the new friend starts quiet) */
     ui.redraw_band = 1;
     ui.msg_until = 0;
+    ui.band_until = plat_ms() + BAND_MS;
     if (ann_on())
         ann_say(CREW[f].name, 0, ANN_NOW);
 }
@@ -274,6 +279,7 @@ static void input(void)
             ui.msg[0][0] = 'L', ui.msg[0][1] = 'O', ui.msg[0][2] = 'O', ui.msg[0][3] = 'K', ui.msg[0][4] = 0;
             ui.msg[1][0] = (char)('1' + set.look), ui.msg[1][1] = 0;
             ui.msg_until = plat_ms() + 1300u;
+            ui.band_until = ui.msg_until;
             ui.redraw_band = 1;
         }
     }
@@ -368,9 +374,8 @@ static void lights(void)
 /* ------------------------------------------------------------------ screen --- */
 #define BAND_H 56
 #define TL 32                            /* the landscape's lines, back (0) to front (TL - 1) */
-#define TOP BAND_H
 #define FW FANTASY_ART_W                 /* the larger of the two pictures' canvases */
-#define FR_K 3.0f                        /* screen pixels to one of the friend's picture pixels */
+#define FR_K 3.3f                        /* screen pixels to one of the friend's picture pixels */
 #define FR_DEPTH 13.0f                   /* how thick the friend is at its thickest, in picture pixels */
 #define FR_UP 2.2f                       /* screen pixels up for each picture pixel toward you */
 #define FR_FRONT 7.0f                    /* flat ground in front of the friend, and behind it, in picture rows */
@@ -497,7 +502,7 @@ static void terrain_geom(float pos)
     for (d = 0; d < TL; d++) {
         float z = (float)d / (TL - 1), g = 1.0f - z;
         float v = (float)(fw - 1) + FR_FRONT - g * ((float)(fw - 1) + FR_FRONT + FR_BACK);
-        float base = 236.0f - g * 150.0f;
+        float base = 236.0f - g * 196.0f;   /* the whole screen: the band only shows for a moment */
         float fp = (1.0f - z) * (WT_FRAMES - 1u), ff;
         uint32_t f0 = (uint32_t)fp, back;
         const int16_t *a, *b;
@@ -572,14 +577,14 @@ static void terrain_geom(float pos)
     }
 }
 
-static void terrain_draw(void)
+static void terrain_draw(int32_t top_y)   /* from row top_y down (the band above it, when it shows) */
 {
     int32_t y0, x, d, y, th = set.look ? 2 : 1;   /* the lines' thickness */
-    for (y0 = TOP; y0 < 240; y0 += 56) {
+    for (y0 = top_y; y0 < 240; y0 += 56) {
         int32_t h = 240 - y0 < 56 ? 240 - y0 : 56, r;
         cv_begin(240, (uint32_t)h, 0);
         for (r = 0; r < h; r++) {        /* the sky: night purple, lighter toward the ground */
-            uint16_t c = swap16(c565(rgb_mix(0x0E0820u, 0x3A1E5Au, (float)(y0 + r - TOP) / (240.0f - TOP))));
+            uint16_t c = swap16(c565(rgb_mix(0x0E0820u, 0x3A1E5Au, (float)(y0 + r) / 240.0f)));
             for (x = 0; x < 240; x++)
                 cv_px[r * 240 + x] = c;
         }
@@ -705,6 +710,7 @@ void app_ui_init(void)
     ui.played_at = plat_ms();
     ui.fps_at = plat_ms();
     ui.redraw_band = 1;
+    ui.band_until = plat_ms() + 1600u + BAND_MS;   /* (after the lights' roll) */
     if (!c2_runs && !set.one_core)       /* it did not answer at the start: say so once */
         app_say("ONE CORE", "");
 }
@@ -725,9 +731,13 @@ void app_frame(void)
         msg_shown = ui.msg_until;
         ui.redraw_band = 1;
     }
-    if (ui.redraw_band || (ui.btn >> B_HOME & 1u && now - ui.fps_at < 20u)) {
-        ui.redraw_band = 0;
-        band_draw();
+    {                                    /* the band: the name for a moment, a message, or HOME held; else the lines */
+        uint8_t on = (ui.btn >> B_HOME & 1u) || now < ui.band_until;
+        if (on && (ui.redraw_band || !ui.band_shown || (ui.btn >> B_HOME & 1u && now - ui.fps_at < 20u))) {
+            ui.redraw_band = 0;
+            band_draw();
+        }
+        ui.band_shown = on;
     }
     if (!wt_ready())
         return;
@@ -736,7 +746,7 @@ void app_frame(void)
     if (ui.flow >= 1.0f)
         ui.flow -= 1.0f;
     terrain_geom(pos);
-    terrain_draw();
+    terrain_draw(ui.band_shown ? BAND_H : 0);
     ui.frames++;
     if (now - ui.fps_at >= 1000u) {
         ui.fps = ui.frames * 1000u / (now - ui.fps_at);
