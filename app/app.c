@@ -18,10 +18,12 @@
 #define SET_MAGIC 0x52575631u            /* "RWV1" */
 #define KNOB_STEPS 32
 #define BAND_MS 2500u                    /* how long the band shows a new friend's name */
-#define LOOKS 6u                         /* 0 rainbow lines, the friend's colours between; 1 the lines take the
+#define LOOKS 7u                         /* 0 rainbow lines, the friend's colours between; 1 the lines take the
                                             friend's colours inside its shape; 2 the same, its colours dimmed between;
                                             3, 4, 5 as 1, finer, Ducky sculpted in 3D and shaded three ways: a painted
-                                            toy, a print (black shadows), backlit (light on its edges) */
+                                            toy, a print (black shadows), backlit (light on its edges); 6 a 1990s
+                                            fantasy card: painted, earthen ground and a dusk sky; Ducky and Boombox
+                                            sculpted */
 typedef struct {
     uint32_t magic;
     uint8_t friend;
@@ -419,6 +421,16 @@ static uint32_t rainbow_at(float u)      /* 0 red .. 1 purple */
     return rgb_mix(RAINBOW[i], RAINBOW[i + 1u], p - (float)i);
 }
 
+static const uint32_t EARTH[5] = {0x7A4A26u, 0x8A6A34u, 0x5E7A3Eu, 0x4E6A86u, 0x6A5A8Eu};
+static uint32_t earth_at(float u)        /* LOOK 7's ground, a painted dusk: 0 umber in front .. 1 violet hills */
+{
+    float p = fm_clampf(u, 0.0f, 1.0f) * 4.0f;
+    uint32_t i = (uint32_t)p;
+    if (i >= 4u)
+        return EARTH[4];
+    return rgb_mix(EARTH[i], EARTH[i + 1u], p - (float)i);
+}
+
 static uint16_t shade565(uint16_t c, float f)
 {
     uint32_t r = (uint32_t)((float)(c >> 11) * f), g = (uint32_t)((float)(c >> 5 & 63u) * f),
@@ -500,36 +512,63 @@ static float fr_height(float u, int32_t r0, int32_t r1, float fv)   /* 0..1 at c
     return (a + (b - a) * fv) * (1.0f / 255.0f);
 }
 
-/* A friend sculpted in 3D (sculpt_art.h, LOOK 4): the line's slice of it, each piece's edge turned round the
- * figure's upright axis, the nearest wins, into prof (screen pixels up) and tpix. It turns all the way round. */
+/* A friend sculpted in 3D (sculpt_art.h, LOOK 4 to 7): the line's slice of it, each piece's edge turned round the
+ * figure's upright axis, the nearest wins, into prof (screen pixels up) and tpix, lit by how each point faces the
+ * light (the surface's direction, kept with the sculpt). It turns all the way round. */
 #define SC_PX 92.0f                      /* screen pixels to a unit of the sculpt */
 #define SC_UP 0.62f                      /* of SC_PX: up for a unit toward you */
 #define SC_LIFT 0.25f                    /* units: the figure lifted off the ground, so its sides show */
-static float sc_cos[SCULPT_ANG], sc_sin[SCULPT_ANG];
+static float sc_cos[256], sc_sin[256];   /* a turn in 256 steps (the surface's directions; the edge's: SCULPT_ANG) */
+static int32_t sc_n = -1;                /* the sculpt drawn now: SCULPT_FOR's index, or -1 */
+
+static uint16_t rgb565f(float r, float g, float b)
+{
+    return (uint16_t)((uint32_t)fm_clampf(r, 0.0f, 31.0f) << 11 | (uint32_t)fm_clampf(g, 0.0f, 63.0f) << 5 |
+                      (uint32_t)fm_clampf(b, 0.0f, 31.0f));
+}
+
+/* LOOK 7, a 1990s fantasy card: painted, a warm light from above and to the left, cool violet in the shade, a dark
+ * ink line round the figure, the grain of the paper */
+static uint16_t card_paint(uint16_t c, float lam, float edge, int32_t x, int32_t y)
+{
+    float r = (float)(c >> 11), g = (float)(c >> 5 & 63u), b = (float)(c & 31u);
+    float lit = fm_clampf(lam, 0.0f, 1.0f), k = 0.42f + 0.7f * lit;
+    float shade = fm_clampf(0.35f - lam, 0.0f, 1.0f);   /* how deep in the shade: toward violet */
+    uint32_t h = (uint32_t)(x * 73856093) ^ (uint32_t)(y * 19349663);
+    float grain = 1.0f + ((float)((h >> 7) & 15u) - 7.5f) * 0.008f;
+    if (edge > 0.82f)                    /* the ink round the figure */
+        return rgb565f(5.0f, 7.0f, 4.0f);
+    r = (r * k * 1.04f) * (1.0f - 0.45f * shade) + 9.0f * shade;
+    g = (g * k * 0.98f) * (1.0f - 0.45f * shade) + 12.0f * shade;
+    b = (b * k * 0.82f) * (1.0f - 0.45f * shade) + 16.0f * shade;
+    return rgb565f(r * grain, g * grain, b * grain);
+}
+
 static void sculpt_row(int32_t d, float g, float ca, float sa, float *prof)
 {
     float v = (float)(SCULPT_ROWS - 1) + 8.0f - g * ((float)(SCULPT_ROWS - 1) + 12.0f);
-    const float ur = SCULPT_UNIT * 127.0f / 255.0f;
+    const float unit = SCULPT_UNIT[sc_n], ur = unit * 127.0f / 255.0f;
     int32_t row = (int32_t)(v + 0.5f), l, k;
     if (v < -0.5f || row < 0 || row >= (int32_t)SCULPT_ROWS)
         return;
     if (sc_cos[0] == 0.0f)
-        for (k = 0; k < (int32_t)SCULPT_ANG; k++) {
-            sc_cos[k] = fm_cosf((float)k * FM_TWO_PI / (float)SCULPT_ANG);
-            sc_sin[k] = fm_sinf((float)k * FM_TWO_PI / (float)SCULPT_ANG);
+        for (k = 0; k < 256; k++) {
+            sc_cos[k] = fm_cosf((float)k * FM_TWO_PI / 256.0f);
+            sc_sin[k] = fm_sinf((float)k * FM_TWO_PI / 256.0f);
         }
     for (l = 0; l < (int32_t)SCULPT_LOOPS; l++) {
         uint32_t at = ((uint32_t)row * SCULPT_LOOPS + (uint32_t)l) * SCULPT_ANG;
-        const uint8_t *r = &SCULPT_R[at];
-        const uint16_t *c = &SCULPT_C[at];
-        float cx = (float)SCULPT_CX[row * (int32_t)SCULPT_LOOPS + l] * SCULPT_UNIT;
-        float cz = (float)SCULPT_CZ[row * (int32_t)SCULPT_LOOPS + l] * SCULPT_UNIT;
+        const uint8_t *r = &SCULPT_R[sc_n][at], *na = &SCULPT_NA[sc_n][at];
+        const int8_t *ny = &SCULPT_NY[sc_n][at];
+        const uint16_t *c = &SCULPT_C[sc_n][at];
+        float cx = (float)SCULPT_CX[sc_n][row * (int32_t)SCULPT_LOOPS + l] * unit;
+        float cz = (float)SCULPT_CZ[sc_n][row * (int32_t)SCULPT_LOOPS + l] * unit;
         float psx = 0.0f, pz = 0.0f;
         if (!r[0] && !r[SCULPT_ANG / 4u] && !r[SCULPT_ANG / 2u])
-            continue;                    /* no second piece here */
+            continue;                    /* no piece here */
         for (k = 0; k <= (int32_t)SCULPT_ANG; k++) {
-            int32_t kk = k % (int32_t)SCULPT_ANG;
-            float x = cx + (float)r[kk] * ur * sc_cos[kk], z = cz + (float)r[kk] * ur * sc_sin[kk];
+            int32_t kk = k % (int32_t)SCULPT_ANG, e = kk * 256 / (int32_t)SCULPT_ANG;
+            float x = cx + (float)r[kk] * ur * sc_cos[e], z = cz + (float)r[kk] * ur * sc_sin[e];
             float sx = 120.0f + (x * ca + z * sa) * SC_PX, sz = (z * ca - x * sa + SC_LIFT) * SC_PX * SC_UP;
             if (k) {
                 int32_t lo = (int32_t)(psx < sx ? psx : sx), hi = (int32_t)(psx < sx ? sx : psx), cx2;
@@ -539,17 +578,21 @@ static void sculpt_row(int32_t d, float g, float ca, float sa, float *prof)
                     if (cx2 < 0 || cx2 >= 240 || zc < prof[cx2])
                         continue;
                     prof[cx2] = zc;
-                    {                    /* the light, from in front and to the left whichever way the friend faces */
+                    {                    /* the light, from in front, above and to the left whichever way it faces */
                         int32_t kc = t < 0.5f ? (k - 1) % (int32_t)SCULPT_ANG : kk;
-                        float nx = sc_cos[kc] * ca + sc_sin[kc] * sa, nz = sc_sin[kc] * ca - sc_cos[kc] * sa;
-                        float lam = -0.45f * nx + 0.89f * nz;
+                        float up = (float)ny[kc] * (1.0f / 127.0f), flat = fm_sqrtf(fm_clampf(1.0f - up * up, 0.0f, 1.0f));
+                        float ox = sc_cos[na[kc]] * flat, oz = sc_sin[na[kc]] * flat;
+                        float nx = ox * ca + oz * sa, nz = oz * ca - ox * sa;
+                        float lam = -0.45f * nx + 0.89f * nz, key = -0.5f * nx + 0.55f * up + 0.67f * nz;
                         uint16_t col = c[kc];
                         if (set.look == 3u)      /* a painted toy: three tones of each colour */
                             col = shade565(col, lam > 0.45f ? 1.0f : lam > -0.05f ? 0.78f : 0.55f);
                         else if (set.look == 4u) /* a print: black shadows, every other line black in between */
                             col = lam > 0.35f ? col : lam > -0.1f && !(d & 1) ? col : 0x0802u;
-                        else                     /* backlit: the colour on its edges, the eyes' whites still there */
+                        else if (set.look == 5u) /* backlit: the colour on its edges, the eyes' whites still there */
                             col = 1.0f - fm_fabsf(nz) > 0.28f ? col : shade565(col, col == 0xFFFFu ? 0.75f : 0.16f);
+                        else                     /* a 1990s card */
+                            col = card_paint(col, key, 1.0f - fm_fabsf(nz) * flat, cx2, d);
                         tpix[d][cx2] = col;
                     }
                 }
@@ -568,12 +611,18 @@ static void terrain_geom(float pos)
     static float prof[240];
     const uint16_t *pic;
     int32_t d, x;
-    int sc = set.look >= 3u && set.friend == SCULPT_FOR, hi;   /* LOOK 4 to 6's Ducky: sculpted */
-    float ang, up = sc ? 1.0f : FR_UP;
+    int sc, hi;
+    float ang, up;
     float base_pos = fm_clampf(CREW[set.friend].sound.shape0 + ((float)set.knob[0] / KNOB_STEPS - 0.5f) * 1.2f, 0.0f, 1.0f);
     int rest;
     float ca, sa;
     nl = set.look >= 3u ? (ui.fine ? 96 : 64) : TL;
+    sc_n = -1;                           /* LOOK 4 to 7: the friend sculpted, if it has a sculpt */
+    for (x = 0; set.look >= 3u && x < (int32_t)SCULPT_N; x++)
+        if (SCULPT_FOR[x] == set.friend)
+            sc_n = x;
+    sc = sc_n >= 0;
+    up = sc ? 1.0f : FR_UP;
     hi = pos >= 0.0f ? (int)((1.0f - pos) * (nl - 1) + 0.5f) : -1;
     rest = (int)((1.0f - base_pos) * (nl - 1) + 0.5f);
     ang = sc ? FM_TWO_PI * (float)(plat_ms() % 9000u) * (1.0f / 9000.0f)   /* all the way round, every nine seconds */
@@ -652,8 +701,8 @@ static void terrain_geom(float pos)
                 ty[d][x] = (int16_t)(base - prof[x] * up - (w * 0.8f + 0.25f) * amp * fm_sqrtf(taper));
             }
         }
-        c = rainbow_at(1.0f - z);        /* the front red, the back purple */
-        back = rgb_mix(c, 0x120A24u, 0.6f + 0.25f * g);
+        c = set.look == 6u ? earth_at(1.0f - z) : rainbow_at(1.0f - z);   /* the front red, the back purple */
+        back = rgb_mix(c, set.look == 6u ? 0x16120Eu : 0x120A24u, 0.6f + 0.25f * g);
         tfill[d] = c565(back);
         if (d == hi)                     /* the wave playing now: white */
             tcol[d] = 0xFFFFu;
@@ -670,8 +719,9 @@ static void terrain_draw(int32_t top_y)   /* from row top_y down (the band above
     for (y0 = top_y; y0 < 240; y0 += 56) {
         int32_t h = 240 - y0 < 56 ? 240 - y0 : 56, r;
         cv_begin(240, (uint32_t)h, 0);
-        for (r = 0; r < h; r++) {        /* the sky: night purple, lighter toward the ground */
-            uint16_t c = swap16(c565(rgb_mix(0x0E0820u, 0x3A1E5Au, (float)(y0 + r) / 240.0f)));
+        for (r = 0; r < h; r++) {        /* the sky: night purple, lighter toward the ground (LOOK 7: dusk) */
+            uint16_t c = swap16(c565(set.look == 6u ? rgb_mix(0x161A3Au, 0xC07A48u, fm_clampf((float)(y0 + r) / 64.0f, 0.0f, 1.0f))
+                                                    : rgb_mix(0x0E0820u, 0x3A1E5Au, (float)(y0 + r) / 240.0f)));
             for (x = 0; x < 240; x++)
                 cv_px[r * 240 + x] = c;
         }
@@ -691,6 +741,7 @@ static void terrain_draw(int32_t top_y)   /* from row top_y down (the band above
                     } else {                     /* the lines masked by the friend: its colours inside its shape */
                         lc = on && tcol[d] != 0xFFFFu ? p : tcol[d];
                         fc = !on ? tfill[d] : set.look == 2u ? shade565(p, 0.45f)
+                           : set.look == 6u ? shade565(p, 0.82f)              /* (6: painted, nearly solid) */
                            : set.look >= 3u ? shade565(p, 0.3f) : tfill[d];   /* (3 to 5: its colours, faintly) */
                     }
                     lc = swap16(lc);             /* (the canvas holds them swapped) */

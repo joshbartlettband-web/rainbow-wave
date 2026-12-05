@@ -25,7 +25,7 @@ import numpy as np
 from PIL import Image
 
 APP = Path(__file__).resolve().parents[1]
-ROWS, ANG, LOOPS = 96, 96, 2           # LOOPS: pieces a slice can hold (the neck and the tail)
+ROWS, ANG, LOOPS = 80, 80, 3           # LOOPS: pieces a slice can hold (Ducky's neck and tail, Boombox's handle)
 PAL = {"velvet": (10, 6, 16), "yellow": (255, 218, 41), "amber": (238, 165, 24), "orange": (255, 133, 32),
        "rust": (213, 89, 24), "white": (255, 255, 255), "pink": (255, 137, 197), "ink": (49, 24, 57),
        "pupil": (24, 20, 32)}                 # Ducky's own colours (its picture's), the velvet, white for the eyes
@@ -144,6 +144,7 @@ def slices(f, paint=None):
     gx, gz = np.meshgrid(grid, grid)
     r = np.zeros((ROWS, LOOPS, ANG))
     cols = np.zeros((ROWS, LOOPS, ANG, 3))
+    nrm = np.zeros((ROWS, LOOPS, ANG, 3))
     cen = np.zeros((ROWS, LOOPS, 2))
     phis = np.arange(ANG) * 2 * math.pi / ANG
     ts = np.linspace(0, 1.2, 241)
@@ -161,8 +162,61 @@ def slices(f, paint=None):
                 r[i, l, k] = ts[out[0]] if len(out) else ts[-1]
             pts = np.stack([cx + np.cos(phis) * r[i, l], np.full(ANG, y), cz + np.sin(phis) * r[i, l]], -1)
             _, part = f(pts)
-            cols[i, l] = (paint or paint_by_hand)(pts, part, normal(f, pts))
-    return ys, cen, r, cols
+            nrm[i, l] = normal(f, pts)
+            cols[i, l] = (paint or paint_by_hand)(pts, part, nrm[i, l])
+    return ys, cen, r, cols, nrm
+
+
+# ---------------------------------------------------------------- Boombox ---
+def rbox(p, c, b, rr):
+    q = np.abs(p - c) - b + rr
+    return np.linalg.norm(np.maximum(q, 0), axis=-1) + np.minimum(q.max(-1), 0) - rr
+
+
+BX_EYE = ((-0.38, -0.33, 0.22), (0.38, -0.33, 0.22))
+BX_EYE_R = 0.22
+B_BODY, B_EYE, B_HANDLE, B_KEYS = range(4)
+
+
+def boombox(p):
+    """Boombox, its speakers its eyes, facing you (+z) at the start"""
+    body = rbox(p, V(0, -0.30, 0), V(0.78, 0.44, 0.30), 0.10)
+    eye = np.minimum(sphere(p, V(*BX_EYE[0]), BX_EYE_R), sphere(p, V(*BX_EYE[1]), BX_EYE_R))
+    handle = np.minimum(np.minimum(capsule(p, V(-0.52, 0.10, 0), V(-0.52, 0.50, 0), 0.06),
+                                   capsule(p, V(0.52, 0.10, 0), V(0.52, 0.50, 0), 0.06)),
+                        capsule(p, V(-0.52, 0.50, 0), V(0.52, 0.50, 0), 0.06))
+    keys = rbox(p, V(0, 0.17, 0.05), V(0.30, 0.06, 0.10), 0.02)
+    parts = np.stack([body, eye, handle, keys], -1)
+    return parts.min(-1), parts.argmin(-1)
+
+
+def paint_boombox(p, part, n):
+    """Boombox's own colours: pink, grey handle and speaker rims, four coloured keys; the speakers white eyes with
+    big pupils and a glint; a smile between them; a grille of holes on the back"""
+    x, y, z = p[..., 0], p[..., 1], p[..., 2]
+    col = np.zeros(p.shape[:-1] + (3,))
+    col[:] = (238, 64, 148)
+    col[(part == B_BODY) & (y > -0.02)] = (255, 137, 197)            # the lighter band along the top
+    col[(part == B_BODY) & (y < -0.66)] = (222, 93, 164)
+    col[part == B_HANDLE] = (98, 97, 123)
+    keys = [(255, 218, 41), (106, 230, 197), (255, 133, 32), (148, 206, 255)]
+    for k, c in enumerate(keys):
+        col[(part == B_KEYS) & (x >= -0.30 + k * 0.15) & (x < -0.15 + k * 0.15)] = c
+    col[(part == B_KEYS) & (np.abs(((x + 0.30) / 0.15) % 1 - 0.0) < 0.12)] = (49, 24, 57)
+    for ex, ey, ez in BX_EYE:
+        d = np.hypot(x - ex, y - ey)
+        col[(part == B_BODY) & (z > 0.2) & (d < BX_EYE_R + 0.07)] = (98, 97, 123)   # the speaker's rim
+        e = np.stack([x - ex, y - ey, z - ez], -1)
+        e /= np.linalg.norm(e, axis=-1, keepdims=True) + 1e-9
+        eye = (part == B_EYE) & (np.sign(x) == np.sign(ex))
+        col[eye] = (255, 255, 255)
+        col[eye & (e[..., 2] > 0.93)] = (24, 20, 32)
+        col[eye & ((e * V(-0.35, 0.40, 0.85)).sum(-1) > 0.97)] = (255, 255, 255)
+    smile = (part == B_BODY) & (z > 0.25) & (np.abs(x) < 0.13) & (np.abs(y - (-0.60 + 2.2 * x * x)) < 0.025)
+    col[smile] = (49, 24, 57)
+    grille = (part == B_BODY) & (z < -0.25) & (np.sin(x * 40) > 0.6) & (np.sin(y * 40) > 0.6)
+    col[grille] = (150, 30, 90)
+    return col
 
 
 # ---------------------------------------------------- from a turnaround ---
@@ -278,56 +332,69 @@ class Turnaround:
         return out
 
 
+FRIENDS = [(0, "DUCKY", ducky_by_hand, paint_by_hand), (13, "BOOMBOX", boombox, paint_boombox)]
+
+
 def main():
-    ys, cen, r, cols = slices(ducky_by_hand)       # (a turnaround: t = Turnaround(sheet); slices(t, t.paint))
-    rmax = max(float(np.abs(cen).max() + r.max()), 1e-3)
-    hdr = ["/* Made by tools/sculpt_art.py: do not edit. A friend sculpted in 3D, kept as horizontal slices (a try): each",
-           " * slice's centre (SCULPT_CX, _CZ, of SCULPT_UNIT) and, round it, its edge's distance (SCULPT_R) and colour. */",
+    made = [(f, name) + slices(shape, paint) for f, name, shape, paint in FRIENDS]
+    n = len(made)
+    hdr = ["/* Made by tools/sculpt_art.py: do not edit. Friends sculpted in 3D, kept as horizontal slices (a try): for",
+           " * each slice and piece its centre (CX, CZ, in steps of the friend's UNIT) and, round it at each angle, its edge's",
+           " * distance (R, in steps of UNIT * 127 / 255; 0: no piece), colour (C) and the surface's direction there:",
+           " * round the upright axis (NA, 256 to a turn, from +x toward +z) and up or down (NY, -127 down .. 127 up). */",
            "#pragma once", "#include <stdint.h>", f"#define SCULPT_ROWS {ROWS}", f"#define SCULPT_ANG {ANG}",
-           f"#define SCULPT_LOOPS {LOOPS}",
-           "#define SCULPT_FOR 0u                    /* Ducky */",
-           f"#define SCULPT_UNIT {rmax / 127:.6f}f          /* a CX, CZ step; an R step is SCULPT_UNIT * 127 / 255 */"]
-    cx = np.round(cen[..., 0] / rmax * 127).astype(int)
-    cz = np.round(cen[..., 1] / rmax * 127).astype(int)
-    rr = np.round(r / rmax * 255).clip(0, 255).astype(int)
-    hdr.append("static const int8_t SCULPT_CX[SCULPT_ROWS * SCULPT_LOOPS] = {" + ",".join(map(str, cx.ravel())) + "};")
-    hdr.append("static const int8_t SCULPT_CZ[SCULPT_ROWS * SCULPT_LOOPS] = {" + ",".join(map(str, cz.ravel())) + "};")
-    hdr.append("static const uint8_t SCULPT_R[SCULPT_ROWS * SCULPT_LOOPS * SCULPT_ANG] = {   /* 0: no piece */")
-    for i in range(ROWS):
-        for l in range(LOOPS):
-            hdr.append("    " + ",".join(map(str, rr[i, l])) + ",")
-    hdr.append("};")
-    hdr.append("static const uint16_t SCULPT_C[SCULPT_ROWS * SCULPT_LOOPS * SCULPT_ANG] = {")
-    for i in range(ROWS):
-        for l in range(LOOPS):
-            c = cols[i, l].astype(int)
-            v = [(a >> 3) << 11 | (b >> 2) << 5 | (cc >> 3) for a, b, cc in c]
-            hdr.append("    " + ",".join(f"0x{x:04X}" for x in v) + ",")
-    hdr.append("};")
+           f"#define SCULPT_LOOPS {LOOPS}", f"#define SCULPT_N {n}",
+           "static const uint8_t SCULPT_FOR[SCULPT_N] = {" + ", ".join(str(m[0]) for m in made) + "};   /* " +
+           ", ".join(m[1].title() for m in made) + " */"]
+    units, arrays = [], {"CX": [], "CZ": [], "R": [], "C": [], "NA": [], "NY": []}
+    for f, name, ys, cen, r, cols, nrm in made:
+        rmax = max(float(np.abs(cen).max() + r.max()), 1e-3)
+        units.append(rmax / 127)
+        arrays["CX"].append(np.round(cen[..., 0] / rmax * 127).astype(int).ravel())
+        arrays["CZ"].append(np.round(cen[..., 1] / rmax * 127).astype(int).ravel())
+        arrays["R"].append(np.round(r / rmax * 255).clip(0, 255).astype(int).reshape(-1, ANG))
+        c = cols.astype(int).reshape(-1, ANG, 3)
+        arrays["C"].append((c[..., 0] >> 3) << 11 | (c[..., 1] >> 2) << 5 | (c[..., 2] >> 3))
+        na = np.round(np.arctan2(nrm[..., 2], nrm[..., 0]) / (2 * math.pi) * 256).astype(int) % 256
+        arrays["NA"].append(na.reshape(-1, ANG))
+        arrays["NY"].append(np.round(nrm[..., 1] * 127).clip(-127, 127).astype(int).reshape(-1, ANG))
+    hdr.append("static const float SCULPT_UNIT[SCULPT_N] = {" + ", ".join(f"{u:.6f}f" for u in units) + "};")
+    kinds = {"CX": ("int8_t", "[SCULPT_N][SCULPT_ROWS * SCULPT_LOOPS]"), "CZ": ("int8_t", "[SCULPT_N][SCULPT_ROWS * SCULPT_LOOPS]"),
+             "R": ("uint8_t", "[SCULPT_N][SCULPT_ROWS * SCULPT_LOOPS * SCULPT_ANG]"),
+             "C": ("uint16_t", "[SCULPT_N][SCULPT_ROWS * SCULPT_LOOPS * SCULPT_ANG]"),
+             "NA": ("uint8_t", "[SCULPT_N][SCULPT_ROWS * SCULPT_LOOPS * SCULPT_ANG]"),
+             "NY": ("int8_t", "[SCULPT_N][SCULPT_ROWS * SCULPT_LOOPS * SCULPT_ANG]")}
+    for key, (typ, dims) in kinds.items():
+        hdr.append(f"static const {typ} SCULPT_{key}{dims} = {{")
+        for a in arrays[key]:
+            rows = a if a.ndim == 2 else a.reshape(1, -1)
+            hdr.append("    {")
+            for row in rows:
+                hdr.append("        " + ",".join((f"0x{v:04X}" if key == "C" else str(v)) for v in row) + ",")
+            hdr.append("    },")
+        hdr.append("};")
     (APP / "sculpt_art.h").write_text("\n".join(hdr) + "\n")
-    # a preview: the sculpt from the front and from four sides, the plain way (no lines)
-    views = []
-    for ang in (0, 45, 90, 135, 180, 270):
-        im = np.zeros((ROWS, 200, 3), dtype=np.uint8)
-        a = math.radians(ang)
-        for i in range(ROWS):
-            zb = np.full(200, -9.0)
-            for l in range(LOOPS):
-                for k in range(ANG):
-                    ph = k * 2 * math.pi / ANG
-                    x = cen[i, l, 0] + math.cos(ph) * r[i, l, k]
-                    z = cen[i, l, 1] + math.sin(ph) * r[i, l, k]
-                    X = x * math.cos(a) + z * math.sin(a)
-                    Z = -x * math.sin(a) + z * math.cos(a)
-                    sx = int(100 + X * 95)
-                    for s in (sx - 1, sx, sx + 1):
-                        if 0 <= s < 200 and r[i, l, k] > 0 and Z > zb[s]:
-                            zb[s] = Z
-                            im[i, s] = cols[i, l, k]
-        views.append(Image.fromarray(im).resize((400, ROWS * 2), Image.NEAREST))
-    sheet = Image.new("RGB", (len(views) * 408, ROWS * 2 + 8))
-    for k, v in enumerate(views):
-        sheet.paste(v, (k * 408, 4))
+    # a preview: each friend from six sides, the plain way (no lines)
+    sheet = Image.new("RGB", (6 * 408, n * (ROWS * 2 + 8)))
+    for j, (f, name, ys, cen, r, cols, nrm) in enumerate(made):
+        for v, ang in enumerate((0, 45, 90, 135, 180, 270)):
+            im = np.zeros((ROWS, 200, 3), dtype=np.uint8)
+            a = math.radians(ang)
+            for i in range(ROWS):
+                zb = np.full(200, -9.0)
+                for l in range(LOOPS):
+                    for k in range(ANG):
+                        ph = k * 2 * math.pi / ANG
+                        x = cen[i, l, 0] + math.cos(ph) * r[i, l, k]
+                        z = cen[i, l, 1] + math.sin(ph) * r[i, l, k]
+                        X = x * math.cos(a) + z * math.sin(a)
+                        Z = -x * math.sin(a) + z * math.cos(a)
+                        sx = int(100 + X * 95)
+                        for s_ in (sx - 1, sx, sx + 1):
+                            if 0 <= s_ < 200 and r[i, l, k] > 0 and Z > zb[s_]:
+                                zb[s_] = Z
+                                im[i, s_] = cols[i, l, k]
+            sheet.paste(Image.fromarray(im).resize((400, ROWS * 2), Image.NEAREST), (v * 408, j * (ROWS * 2 + 8) + 4))
     (APP / "build").mkdir(exist_ok=True)
     sheet.save(APP / "build" / "sculpt_preview.png")
     print("wrote app/sculpt_art.h and app/build/sculpt_preview.png")
