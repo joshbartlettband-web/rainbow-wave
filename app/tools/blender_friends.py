@@ -2,9 +2,10 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """Rainbow Wave: the friends modelled in 3D in Blender, from their icons, for the screen to slice and spin (a try).
 
-Each friend is built from smooth, finely divided parts in its icon's own colours (Ducky: body, head, upswept tail, a
-two-part bill, wings, pink cheeks, big eyes with whites, pupils and a glint; Boombox: a bevelled box, its handle, four
-keys, rimmed speakers that are its eyes, a smile). The parts are fused into one surface (a voxel remesh, then
+Each friend is built from smooth, finely divided parts in its icon's own shapes and colours (Ducky: body, head, upswept
+tail, a two-part bill, wings, pink cheeks; Boombox: a bevelled box, its handle, four keys, rimmed speakers that are its
+eyes, a smile). The eyes are the icons' made bigger: glossy black, a bright glint and a small one. A second set of
+colours paints them as anime eyes for LOOK 8 (an iris, sparkles, lashes), just for fun. The parts are fused into one surface (a voxel remesh, then
 smoothed, so the joins round off), and that surface is sliced into what the screen draws: for each of SCULPT_ROWS
 heights, each piece's centre and, at each angle round it, the edge's distance, colour (the nearest part's) and the
 surface's direction (sculpt_art.write: app/sculpt_art.h). Cycles renders a turntable of each to look at first.
@@ -41,36 +42,42 @@ def B(x, y, z):
 
 # ------------------------------------------------------------- the parts ---
 class Part:
-    """a coloured part: a Blender object and its colour (an RGB, or a function of the screen's x, y, z)"""
+    """a coloured part: a Blender object, its colour (an RGB, or a function of the screen's x, y, z), and its colour
+    for LOOK 8's anime eyes (the same unless given)"""
 
-    def __init__(self, obj, colour):
-        self.obj, self.colour = obj, colour
+    def __init__(self, obj, colour, anime=None):
+        self.obj, self.colour, self.anime = obj, colour, anime or colour
 
-    def rgb(self, p):
-        return self.colour(*p) if callable(self.colour) else self.colour
+    def rgb(self, p, anime=False):
+        c = self.anime if anime else self.colour
+        return c(*p) if callable(c) else c
 
 
-def material(rgb):
+def material(rgb, rough=0.45):
     m = bpy.data.materials.new("c%02x%02x%02x" % rgb)
     m.use_nodes = True                     # (Blender 5 still wants it; 6 drops it)
     bsdf = m.node_tree.nodes["Principled BSDF"]
     bsdf.inputs["Base Color"].default_value = [(c / 255) ** 2.2 for c in rgb] + [1.0]
-    bsdf.inputs["Roughness"].default_value = 0.45
+    bsdf.inputs["Roughness"].default_value = rough
     return m
 
 
-def blob(c, r, colour, rot=0.0, show=None):
+def shown(colour, c):
+    return colour if not callable(colour) else colour(*c)
+
+
+def blob(c, r, colour, rot=0.0, show=None, anime=None, rough=0.45):
     """an ellipsoid at c with radii r (screen axes), turned rot radians round the screen's z (toward you)"""
     bpy.ops.mesh.primitive_uv_sphere_add(segments=64, ring_count=32, location=B(*c))
     o = bpy.context.object
     o.scale = (r[0], r[2], r[1])
     o.rotation_euler = (0.0, rot, 0.0)
     bpy.ops.object.shade_smooth()
-    o.data.materials.append(material(show or (colour if not callable(colour) else colour(*c))))
-    return Part(o, colour)
+    o.data.materials.append(material(show or shown(colour, c), rough))
+    return Part(o, colour, anime)
 
 
-def box(c, half, bevel, colour, show=None):
+def box(c, half, bevel, colour, show=None, anime=None):
     bpy.ops.mesh.primitive_cube_add(location=B(*c))
     o = bpy.context.object
     o.scale = (half[0], half[2], half[1])
@@ -78,8 +85,8 @@ def box(c, half, bevel, colour, show=None):
     m = o.modifiers.new("bevel", "BEVEL")
     m.width, m.segments = bevel, 6
     bpy.ops.object.shade_smooth()
-    o.data.materials.append(material(show or (colour if not callable(colour) else colour(*c))))
-    return Part(o, colour)
+    o.data.materials.append(material(show or shown(colour, c)))
+    return Part(o, colour, anime)
 
 
 def rod(a, b, r, colour):
@@ -95,15 +102,51 @@ def rod(a, b, r, colour):
     return Part(o, colour)
 
 
-def eye(c, r, gaze, pupil_r, white=(255, 255, 255), dark=(24, 20, 32)):
-    """an eye: a white ball, a dark pupil on it looking along gaze, a glint"""
-    g = np.array(gaze, float)
-    g /= np.linalg.norm(g)
-    gl = g + np.array([0.25, 0.45, 0.0])
-    gl /= np.linalg.norm(gl)
-    return [blob(c, (r, r, r), white),
-            blob(tuple(np.array(c) + g * (r - pupil_r * 0.55)), (pupil_r, pupil_r, pupil_r), dark),
-            blob(tuple(np.array(c) + gl * (r + 0.004)), (r * 0.2, r * 0.2, r * 0.2), white)]
+def unit(v):
+    v = np.array(v, float)
+    return v / np.linalg.norm(v)
+
+
+BLACK, WHITE, IRIS_TOP, IRIS_LOW = (16, 14, 22), (255, 255, 255), (40, 30, 120), (90, 200, 255)
+
+
+def eye(c, r, gaze):
+    """an eye like the icons': a big glossy black ball, a bright glint up and to the left, a small one below. For LOOK
+    8 it is painted as an anime eye: a dark rim, an iris fading from violet at the top to sky blue below, a big pupil,
+    two sparkles"""
+    g, c = unit(gaze), np.array(c, float)
+    side = unit(np.cross([0, 1, 0], g)) if abs(g[1]) < 0.9 else np.array([1.0, 0, 0])
+    up = unit(np.cross(g, side))
+    hi1, hi2 = unit(g + 0.55 * up - 0.45 * side), unit(g - 0.45 * up + 0.4 * side)
+
+    def anime(x, y, z):
+        e = unit(np.array([x, y, z]) - c)
+        if e @ hi1 > 0.965 or e @ hi2 > 0.99:
+            return WHITE
+        t = e @ g
+        if t > 0.93:
+            return BLACK                       # the pupil
+        if t > 0.55:                           # the iris, darker at the top
+            u = np.clip(0.5 - 0.6 * (e @ up), 0, 1)
+            return tuple(int(a + (b - a) * u) for a, b in zip(IRIS_TOP, IRIS_LOW))
+        return (20, 16, 50)
+    ball = blob(tuple(c), (r, r, r), BLACK, show=BLACK, anime=anime, rough=0.08)
+    glint = blob(tuple(c + hi1 * (r * 0.92)), (r * 0.24,) * 3, WHITE, anime=WHITE)
+    glint2 = blob(tuple(c + hi2 * (r * 0.97)), (r * 0.1,) * 3, WHITE, anime=WHITE)
+    return [ball, glint, glint2], (c, r, g, up)
+
+
+def lashed(colour, eyes):
+    """a colour with LOOK 8's lashes: a dark sweep just above each eye, flicking out at the far side"""
+    def f(x, y, z):
+        p = np.array([x, y, z])
+        for c, r, g, up in eyes:
+            v = p - c
+            d = np.linalg.norm(v)
+            if r * 1.0 < d < r * 1.32 and (v @ up) > r * 0.35 and (v @ g) > -r * 0.2:
+                return BLACK
+        return colour(x, y, z) if callable(colour) else colour
+    return f
 
 
 # ----------------------------------------------------------- the friends ---
@@ -111,19 +154,24 @@ YELLOW, AMBER, ORANGE, RUST, PINK = (255, 218, 41), (238, 165, 24), (255, 133, 3
 
 
 def ducky():
-    """Ducky, from its icon (facing left), with eye whites"""
+    """Ducky, from its icon (facing left): the head sits right on the body, no neck"""
     def body_c(x, y, z):
         return AMBER if y < -0.60 else YELLOW
-    parts = [blob((0.12, -0.36, 0), (0.62, 0.40, 0.46), body_c, show=YELLOW),
-             blob((0.64, -0.14, 0), (0.18, 0.28, 0.17), YELLOW, rot=-0.6),      # the tail, swept up and back
-             blob((-0.18, 0.02, 0), (0.24, 0.22, 0.24), YELLOW),                  # the neck
-             blob((-0.26, 0.30, 0), (0.33, 0.33, 0.33), YELLOW),                  # the head
-             blob((-0.60, 0.22, 0), (0.25, 0.07, 0.17), ORANGE),                  # the bill
-             blob((-0.56, 0.15, 0), (0.19, 0.05, 0.13), RUST)]
+    hc, hr = np.array([-0.24, 0.24, 0.0]), 0.33
+    parts, eyes = [], []
+    for s in (1, -1):
+        d = unit([-0.55, 0.38, s * 0.74])
+        ps, e = eye(tuple(hc + d * (hr - 0.035)), 0.10, d)
+        parts += ps
+        eyes.append(e)
+    parts += [blob((0.12, -0.36, 0), (0.62, 0.40, 0.46), body_c, show=YELLOW),
+              blob((0.64, -0.14, 0), (0.18, 0.28, 0.17), YELLOW, rot=-0.6),     # the tail, swept up and back
+              blob(tuple(hc), (hr, hr, hr), YELLOW, anime=lashed(YELLOW, eyes)),  # the head
+              blob((-0.58, 0.18, 0), (0.25, 0.07, 0.17), ORANGE),                 # the bill
+              blob((-0.54, 0.11, 0), (0.19, 0.05, 0.13), RUST)]
     for s in (1, -1):
         parts.append(blob((0.24, -0.26, s * 0.42), (0.36, 0.20, 0.09), AMBER, rot=-0.25))   # the wings
-        parts.append(blob((-0.38, 0.23, s * 0.29), (0.06, 0.06, 0.03), PINK))                # the cheeks
-        parts += eye((-0.40, 0.42, s * 0.20), 0.12, (-0.62, 0.05, s * 0.78), 0.075)
+        parts.append(blob((-0.36, 0.17, s * 0.27), (0.06, 0.06, 0.03), PINK))                # the cheeks
     return parts
 
 
@@ -134,11 +182,15 @@ def boombox():
             return (150, 30, 90)                  # the grille on its back
         return (255, 137, 197) if y > -0.02 else (222, 93, 164) if y < -0.66 else (238, 64, 148)
     grey = (98, 97, 123)
-    parts = [box((0, -0.30, 0), (0.78, 0.44, 0.30), 0.10, body_c, show=(238, 64, 148))]
+    parts, eyes = [], []
     for s in (1, -1):
         parts.append(rod((s * 0.38, -0.33, 0.26), (s * 0.38, -0.33, 0.33), 0.27, grey))      # the speaker's rim
-        parts += eye((s * 0.38, -0.33, 0.24), 0.22, (0, 0, 1), 0.12)
+        ps, e = eye((s * 0.38, -0.33, 0.22), 0.21, (0, 0, 1))
+        parts += ps
+        eyes.append(e)
         parts.append(rod((s * 0.52, 0.06, 0), (s * 0.52, 0.50, 0), 0.06, grey))              # the handle's posts
+    parts.insert(0, box((0, -0.30, 0), (0.78, 0.44, 0.30), 0.10, body_c, show=(238, 64, 148),
+                        anime=lashed(body_c, [(c, r * 1.3, g, up) for c, r, g, up in eyes])))
     parts.append(rod((-0.52, 0.50, 0), (0.52, 0.50, 0), 0.06, grey))
     for k, c in enumerate([(255, 218, 41), (106, 230, 197), (255, 133, 32), (148, 206, 255)]):
         parts.append(box((-0.225 + 0.15 * k, 0.17, 0.05), (0.06, 0.06, 0.10), 0.015, c))
@@ -201,7 +253,8 @@ def fuse(parts):
         o.select_set(True)
     bpy.context.view_layer.objects.active = dup[0]
     bpy.ops.object.convert(target="MESH")
-    bpy.ops.object.join()
+    bpy.ops.object.transform_apply(location=False, rotation=True, scale=True)   # (the remesh's size is the joined
+    bpy.ops.object.join()                                                      #  object's own: keep it at 1)
     skin = bpy.context.object
     m = skin.modifiers.new("remesh", "REMESH")
     m.mode, m.voxel_size = "VOXEL", 0.012
@@ -252,6 +305,7 @@ def slice_model(parts):
     grid = np.linspace(-1.0, 1.0, n)
     r = np.zeros((ROWS, LOOPS, ANG))
     cols = np.zeros((ROWS, LOOPS, ANG, 3))
+    cols2 = np.zeros((ROWS, LOOPS, ANG, 3))      # LOOK 8's: the anime eyes
     nrm = np.zeros((ROWS, LOOPS, ANG, 3))
     cen = np.zeros((ROWS, LOOPS, 2))
     phis = np.arange(ANG) * 2 * math.pi / ANG
@@ -281,7 +335,8 @@ def slice_model(parts):
                     if f[0] is not None and f[3] < best - 1e-4:
                         best, owner = f[3], q
                 cols[i, l, k] = parts[owner].rgb((pt.x, pt.y, pt.z))
-    return ys, cen, r, cols, nrm
+                cols2[i, l, k] = parts[owner].rgb((pt.x, pt.y, pt.z), anime=True)
+    return ys, cen, r, cols, nrm, cols2
 
 
 def main():

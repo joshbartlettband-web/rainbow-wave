@@ -343,19 +343,21 @@ def main():
 
 
 def write(made, preview=None):
-    """app/sculpt_art.h from the friends' slices: [(friend, NAME, ys, cen, r, cols, nrm)], each array as slices()
-    gives them; and a preview sheet of each from six sides"""
+    """app/sculpt_art.h from the friends' slices: [(friend, NAME, ys, cen, r, cols, nrm[, cols2])], each array as
+    slices() gives them (cols2: LOOK 8's colours, the anime eyes; cols if not given); and a preview sheet of each"""
+    made = [m if len(m) > 7 else tuple(m) + (m[5],) for m in made]
     n = len(made)
     hdr = ["/* Made by tools/sculpt_art.py: do not edit. Friends sculpted in 3D, kept as horizontal slices (a try): for",
            " * each slice and piece its centre (CX, CZ, in steps of the friend's UNIT) and, round it at each angle, its edge's",
-           " * distance (R, in steps of UNIT * 127 / 255; 0: no piece), colour (C) and the surface's direction there:",
+           " * distance (R, in steps of UNIT * 127 / 255; 0: no piece), colour (C; C2 LOOK 8's, the anime eyes) and the",
+           " * surface's direction there:",
            " * round the upright axis (NA, 256 to a turn, from +x toward +z) and up or down (NY, -127 down .. 127 up). */",
            "#pragma once", "#include <stdint.h>", f"#define SCULPT_ROWS {ROWS}", f"#define SCULPT_ANG {ANG}",
            f"#define SCULPT_LOOPS {LOOPS}", f"#define SCULPT_N {n}",
            "static const uint8_t SCULPT_FOR[SCULPT_N] = {" + ", ".join(str(m[0]) for m in made) + "};   /* " +
            ", ".join(m[1].title() for m in made) + " */"]
-    units, arrays = [], {"CX": [], "CZ": [], "R": [], "C": [], "NA": [], "NY": []}
-    for f, name, ys, cen, r, cols, nrm in made:
+    units, arrays = [], {"CX": [], "CZ": [], "R": [], "C": [], "C2": [], "NA": [], "NY": []}
+    for f, name, ys, cen, r, cols, nrm, cols2 in made:
         rmax = max(float(np.abs(cen).max() + r.max()), 1e-3)
         units.append(rmax / 127)
         arrays["CX"].append(np.round(cen[..., 0] / rmax * 127).astype(int).ravel())
@@ -363,6 +365,8 @@ def write(made, preview=None):
         arrays["R"].append(np.round(r / rmax * 255).clip(0, 255).astype(int).reshape(-1, ANG))
         c = cols.astype(int).reshape(-1, ANG, 3)
         arrays["C"].append((c[..., 0] >> 3) << 11 | (c[..., 1] >> 2) << 5 | (c[..., 2] >> 3))
+        c = cols2.astype(int).reshape(-1, ANG, 3)
+        arrays["C2"].append((c[..., 0] >> 3) << 11 | (c[..., 1] >> 2) << 5 | (c[..., 2] >> 3))
         na = np.round(np.arctan2(nrm[..., 2], nrm[..., 0]) / (2 * math.pi) * 256).astype(int) % 256
         arrays["NA"].append(na.reshape(-1, ANG))
         arrays["NY"].append(np.round(nrm[..., 1] * 127).clip(-127, 127).astype(int).reshape(-1, ANG))
@@ -370,6 +374,7 @@ def write(made, preview=None):
     kinds = {"CX": ("int8_t", "[SCULPT_N][SCULPT_ROWS * SCULPT_LOOPS]"), "CZ": ("int8_t", "[SCULPT_N][SCULPT_ROWS * SCULPT_LOOPS]"),
              "R": ("uint8_t", "[SCULPT_N][SCULPT_ROWS * SCULPT_LOOPS * SCULPT_ANG]"),
              "C": ("uint16_t", "[SCULPT_N][SCULPT_ROWS * SCULPT_LOOPS * SCULPT_ANG]"),
+             "C2": ("uint16_t", "[SCULPT_N][SCULPT_ROWS * SCULPT_LOOPS * SCULPT_ANG]"),
              "NA": ("uint8_t", "[SCULPT_N][SCULPT_ROWS * SCULPT_LOOPS * SCULPT_ANG]"),
              "NY": ("int8_t", "[SCULPT_N][SCULPT_ROWS * SCULPT_LOOPS * SCULPT_ANG]")}
     for key, (typ, dims) in kinds.items():
@@ -378,13 +383,13 @@ def write(made, preview=None):
             rows = a if a.ndim == 2 else a.reshape(1, -1)
             hdr.append("    {")
             for row in rows:
-                hdr.append("        " + ",".join((f"0x{v:04X}" if key == "C" else str(v)) for v in row) + ",")
+                hdr.append("        " + ",".join((f"0x{v:04X}" if key in ("C", "C2") else str(v)) for v in row) + ",")
             hdr.append("    },")
         hdr.append("};")
     (APP / "sculpt_art.h").write_text("\n".join(hdr) + "\n")
     # a preview: each friend from six sides, the plain way (no lines)
     sheet = Image.new("RGB", (6 * 408, n * (ROWS * 2 + 8)))
-    for j, (f, name, ys, cen, r, cols, nrm) in enumerate(made):
+    for j, (f, name, ys, cen, r, cols, nrm, cols2) in enumerate(made):
         for v, ang in enumerate((0, 45, 90, 135, 180, 270)):
             im = np.zeros((ROWS, 200, 3), dtype=np.uint8)
             a = math.radians(ang)

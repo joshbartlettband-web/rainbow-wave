@@ -18,12 +18,12 @@
 #define SET_MAGIC 0x52575631u            /* "RWV1" */
 #define KNOB_STEPS 32
 #define BAND_MS 2500u                    /* how long the band shows a new friend's name */
-#define LOOKS 7u                         /* 0 rainbow lines, the friend's colours between; 1 the lines take the
+#define LOOKS 8u                         /* 0 rainbow lines, the friend's colours between; 1 the lines take the
                                             friend's colours inside its shape; 2 the same, its colours dimmed between;
                                             3, 4, 5 as 1, finer, Ducky sculpted in 3D and shaded three ways: a painted
                                             toy, a print (black shadows), backlit (light on its edges); 6 a 1990s
-                                            fantasy card: painted, earthen ground and a dusk sky; Ducky and Boombox
-                                            sculpted */
+                                            fantasy card: painted, earthen ground and a dusk sky; 7 as 3, with anime
+                                            eyes, for fun. Ducky and Boombox modelled in 3D (tools/blender_friends.py) */
 typedef struct {
     uint32_t magic;
     uint8_t friend;
@@ -512,7 +512,7 @@ static float fr_height(float u, int32_t r0, int32_t r1, float fv)   /* 0..1 at c
     return (a + (b - a) * fv) * (1.0f / 255.0f);
 }
 
-/* A friend sculpted in 3D (sculpt_art.h, LOOK 4 to 7): the line's slice of it, each piece's edge turned round the
+/* A friend sculpted in 3D (sculpt_art.h, LOOK 4 to 8): the line's slice of it, each piece's edge turned round the
  * figure's upright axis, the nearest wins, into prof (screen pixels up) and tpix, lit by how each point faces the
  * light (the surface's direction, kept with the sculpt). It turns all the way round. */
 #define SC_PX 92.0f                      /* screen pixels to a unit of the sculpt */
@@ -560,7 +560,7 @@ static void sculpt_row(int32_t d, float g, float ca, float sa, float *prof)
         uint32_t at = ((uint32_t)row * SCULPT_LOOPS + (uint32_t)l) * SCULPT_ANG;
         const uint8_t *r = &SCULPT_R[sc_n][at], *na = &SCULPT_NA[sc_n][at];
         const int8_t *ny = &SCULPT_NY[sc_n][at];
-        const uint16_t *c = &SCULPT_C[sc_n][at];
+        const uint16_t *c = set.look == 7u ? &SCULPT_C2[sc_n][at] : &SCULPT_C[sc_n][at];   /* (LOOK 8: anime eyes) */
         float cx = (float)SCULPT_CX[sc_n][row * (int32_t)SCULPT_LOOPS + l] * unit;
         float cz = (float)SCULPT_CZ[sc_n][row * (int32_t)SCULPT_LOOPS + l] * unit;
         float psx = 0.0f, pz = 0.0f;
@@ -585,13 +585,13 @@ static void sculpt_row(int32_t d, float g, float ca, float sa, float *prof)
                         float nx = ox * ca + oz * sa, nz = oz * ca - ox * sa;
                         float lam = -0.45f * nx + 0.89f * nz, key = -0.5f * nx + 0.55f * up + 0.67f * nz;
                         uint16_t col = c[kc];
-                        if (set.look == 3u)      /* a painted toy: three tones of each colour */
+                        if (set.look == 3u || set.look == 7u)   /* a painted toy: three tones of each colour */
                             col = shade565(col, lam > 0.45f ? 1.0f : lam > -0.05f ? 0.78f : 0.55f);
                         else if (set.look == 4u) /* a print: black shadows, every other line black in between */
                             col = lam > 0.35f ? col : lam > -0.1f && !(d & 1) ? col : 0x0802u;
                         else if (set.look == 5u) /* backlit: the colour on its edges, the eyes' whites still there */
                             col = 1.0f - fm_fabsf(nz) > 0.28f ? col : shade565(col, col == 0xFFFFu ? 0.75f : 0.16f);
-                        else                     /* a 1990s card */
+                        else if (set.look == 6u) /* a 1990s card */
                             col = card_paint(col, key, 1.0f - fm_fabsf(nz) * flat, cx2, d);
                         tpix[d][cx2] = col;
                     }
