@@ -17,6 +17,9 @@ ROWS heights and each of up to LOOPS pieces in it (the neck and the tail, say), 
 ANG angles round it, how far its edge is and what colour is there.
 
     python3 app/tools/sculpt_art.py     (from the top; writes app/sculpt_art.h and app/build/sculpt_preview.png)
+
+app/sculpt_art.h now comes from tools/blender_friends.py (the friends modelled in Blender), which uses this tool's
+pieces() and write(). Running this one instead writes the signed-distance sculpts.
 """
 import math
 from pathlib import Path
@@ -336,7 +339,12 @@ FRIENDS = [(0, "DUCKY", ducky_by_hand, paint_by_hand), (13, "BOOMBOX", boombox, 
 
 
 def main():
-    made = [(f, name) + slices(shape, paint) for f, name, shape, paint in FRIENDS]
+    write([(f, name) + slices(shape, paint) for f, name, shape, paint in FRIENDS])
+
+
+def write(made, preview=None):
+    """app/sculpt_art.h from the friends' slices: [(friend, NAME, ys, cen, r, cols, nrm)], each array as slices()
+    gives them; and a preview sheet of each from six sides"""
     n = len(made)
     hdr = ["/* Made by tools/sculpt_art.py: do not edit. Friends sculpted in 3D, kept as horizontal slices (a try): for",
            " * each slice and piece its centre (CX, CZ, in steps of the friend's UNIT) and, round it at each angle, its edge's",
@@ -396,8 +404,9 @@ def main():
                                 im[i, s_] = cols[i, l, k]
             sheet.paste(Image.fromarray(im).resize((400, ROWS * 2), Image.NEAREST), (v * 408, j * (ROWS * 2 + 8) + 4))
     (APP / "build").mkdir(exist_ok=True)
-    sheet.save(APP / "build" / "sculpt_preview.png")
-    print("wrote app/sculpt_art.h and app/build/sculpt_preview.png")
+    out = preview or APP / "build" / "sculpt_preview.png"
+    sheet.save(out)
+    print(f"wrote app/sculpt_art.h and {out}")
 
 
 if __name__ == "__main__":
