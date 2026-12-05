@@ -520,6 +520,8 @@ static float fr_height(float u, int32_t r0, int32_t r1, float fv)   /* 0..1 at c
 #define SC_LIFT 0.25f                    /* units: the figure lifted off the ground, so its sides show */
 static float sc_cos[256], sc_sin[256];   /* a turn in 256 steps (the surface's directions; the edge's: SCULPT_ANG) */
 static int32_t sc_n = -1;                /* the sculpt drawn now: SCULPT_FOR's index, or -1 */
+static int32_t sc_foot[SCULPT_N];        /* each sculpt's lowest slice (found once) */
+#define SC_FOOT 6                        /* slices over which the figure's foot eases down into the ground */
 
 static uint16_t rgb565f(float r, float g, float b)
 {
@@ -549,13 +551,24 @@ static void sculpt_row(int32_t d, float g, float ca, float sa, float *prof)
     float v = (float)(SCULPT_ROWS - 1) + 8.0f - g * ((float)(SCULPT_ROWS - 1) + 12.0f);
     const float unit = SCULPT_UNIT[sc_n], ur = unit * 127.0f / 255.0f;
     int32_t row = (int32_t)(v + 0.5f), l, k;
+    float sink = 1.0f;
     if (v < -0.5f || row < 0 || row >= (int32_t)SCULPT_ROWS)
         return;
-    if (sc_cos[0] == 0.0f)
+    if (sc_cos[0] == 0.0f) {
         for (k = 0; k < 256; k++) {
             sc_cos[k] = fm_cosf((float)k * FM_TWO_PI / 256.0f);
             sc_sin[k] = fm_sinf((float)k * FM_TWO_PI / 256.0f);
         }
+        for (l = 0; l < (int32_t)SCULPT_N; l++)
+            for (k = 0; k < (int32_t)(SCULPT_ROWS * SCULPT_LOOPS * SCULPT_ANG); k++)
+                if (SCULPT_R[l][k])
+                    sc_foot[l] = k / (int32_t)(SCULPT_LOOPS * SCULPT_ANG);
+    }
+    if (sc_foot[sc_n] - row < SC_FOOT) { /* near its foot the figure eases down into the ground, so its front
+                                            carries on into the landscape instead of standing on a wall */
+        float u = fm_clampf((float)(sc_foot[sc_n] - row) / (float)SC_FOOT, 0.0f, 1.0f);
+        sink = u * u * (3.0f - 2.0f * u);
+    }
     for (l = 0; l < (int32_t)SCULPT_LOOPS; l++) {
         uint32_t at = ((uint32_t)row * SCULPT_LOOPS + (uint32_t)l) * SCULPT_ANG;
         const uint8_t *r = &SCULPT_R[sc_n][at], *na = &SCULPT_NA[sc_n][at];
@@ -569,7 +582,7 @@ static void sculpt_row(int32_t d, float g, float ca, float sa, float *prof)
         for (k = 0; k <= (int32_t)SCULPT_ANG; k++) {
             int32_t kk = k % (int32_t)SCULPT_ANG, e = kk * 256 / (int32_t)SCULPT_ANG;
             float x = cx + (float)r[kk] * ur * sc_cos[e], z = cz + (float)r[kk] * ur * sc_sin[e];
-            float sx = 120.0f + (x * ca + z * sa) * SC_PX, sz = (z * ca - x * sa + SC_LIFT) * SC_PX * SC_UP;
+            float sx = 120.0f + (x * ca + z * sa) * SC_PX, sz = (z * ca - x * sa + SC_LIFT) * SC_PX * SC_UP * sink;
             if (k) {
                 int32_t lo = (int32_t)(psx < sx ? psx : sx), hi = (int32_t)(psx < sx ? sx : psx), cx2;
                 for (cx2 = lo; cx2 <= hi; cx2++) {

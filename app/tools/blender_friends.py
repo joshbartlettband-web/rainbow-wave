@@ -196,7 +196,7 @@ def boombox():
         parts.append(box((-0.225 + 0.15 * k, 0.17, 0.05), (0.06, 0.06, 0.10), 0.015, c))
     for i in range(9):                            # the smile
         x = -0.13 + 0.26 * i / 8
-        parts.append(blob((x, -0.60 + 2.2 * x * x, 0.31), (0.03, 0.03, 0.03), (49, 24, 57)))
+        parts.append(blob((x, -0.55 + 2.2 * x * x, 0.285), (0.03, 0.03, 0.03), (49, 24, 57)))   # (flush)
     return parts
 
 
