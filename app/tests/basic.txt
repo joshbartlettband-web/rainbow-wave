@@ -23,6 +23,47 @@ wait 600
 wavstop
 expect peak_db_min -30
 key 7 up
+tap FX
+tap ENV
+tap EDIT
+tap SEL
+tap SEL
+tap LFO
+tap GLO
+tap GLO
+wait 30
+expect fx0 1
+expect fx1 2
+expect fx2 1
+expect fx3 1
+expect fx4 1
+expect fx5 2
+key 7 down
+wait 900
+shot ducky_pedals.png
+wav pedals.wav
+wait 1200
+wavstop
+expect peak_db_min -30
+key 7 up
+wait 400
+tap FX
+tap FX
+tap ENV
+tap ENV
+tap EDIT
+tap EDIT
+tap SEL
+tap LFO
+tap LFO
+tap GLO
+wait 600
+expect fx0 0
+expect fx1 0
+expect fx2 0
+expect fx3 0
+expect fx4 0
+expect fx5 0
 key 11 up
 key 14 up
 wait 1500
@@ -41,12 +82,19 @@ wait 300
 shot queen_playing.png
 key 0 up
 expect lines 80
+press HOME
+wait 30
 tap EDIT
 wait 30
+release HOME
 expect lines 120
+expect fx4 0
 shot queen_120.png
+press HOME
+wait 30
 tap EDIT
 wait 30
+release HOME
 expect lines 80
 tap SAVE
 wait 30

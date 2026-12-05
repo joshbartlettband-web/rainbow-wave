@@ -9,6 +9,7 @@
  * voices (Album's way: fm1-base's plat_cpu2_*). */
 #include "fastmath.h"
 #include "wt.h"
+#include "fx.h"
 #include "crew.h"
 #include "crew_art.h"
 #include "sculpt_art.h"
@@ -73,7 +74,11 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
     wt_end(lr, n, gain_now);
 }
 
-void app_panic(void) { wt_panic(); }
+void app_panic(void)
+{
+    wt_panic();
+    fx_panic();
+}
 
 /* --------------------------------------------------------------- settings --- */
 static void settings_defaults(void)
@@ -282,9 +287,17 @@ static void input(void)
             }
         } else if (k == B_HOME) {
             ui.redraw_band = 1;
-        } else if (k == B_EDIT) {        /* 80 lines or 120 (not spoken: a try, so no new words file yet) */
+        } else if (k == B_EDIT && (btn >> B_HOME & 1u)) {   /* HOME held and EDIT: 80 lines or 120 */
             ui.fine ^= 1u;
             band_note("LINES", ui.fine ? "120" : "80");
+        } else {                         /* the top row: the pedalboard (fx.h), each a first flavour, a second, off */
+            static const uint8_t PEDAL[NB] = {[B_FX] = FX_ECHO + 1, [B_SEL] = FX_MOD + 1, [B_ENV] = FX_DRIVE + 1,
+                                              [B_LFO] = FX_WOBBLE + 1, [B_EDIT] = FX_VERB + 1, [B_GLO] = FX_LOFI + 1};
+            if (PEDAL[k]) {              /* (not spoken: a try, so no new words file yet) */
+                uint32_t pd = PEDAL[k] - 1u, was = fx_get(pd), f = (was + 1u) % 3u;
+                fx_set(pd, f);
+                band_note(fx_name(pd, f ? f : was), f ? "" : "OFF");
+            }
         }
     }
     if ((ui.btn ^ btn) >> B_HOME & 1u)   /* HOME let go: the band as it was */
@@ -312,7 +325,8 @@ void app_input_only(void) { input(); }
 
 /* ----------------------------------------------------------------- lights --- */
 /* At the start the light rolls along the keys, left to right and back, a tail behind it, and round the buttons.
- * Then: the keys held lit, the notes still ringing half lit, OCT- or OCT+
+ * Then: the keys held lit, the notes still ringing half lit, each pedal on the top row lit for its first flavour
+ * and blinking for its second, OCT- or OCT+
  * lit while the octave is moved, SAVE lit while there is something to keep. After half a minute with nothing
  * played, a slow wave of light rolls across the keys now and then. */
 #define BOOT_MS 1600u
@@ -357,6 +371,13 @@ static void lights(void)
                 if (fm_fabsf(p - (float)k) < 1.5f)
                     mid |= 1u << k;
         }
+    }
+    {                                    /* the pedals: lit, or blinking for the second flavour */
+        static const uint8_t PB[FX_SLOTS] = {B_FX, B_SEL, B_ENV, B_LFO, B_EDIT, B_GLO};
+        uint32_t pd;
+        for (pd = 0; pd < FX_SLOTS; pd++)
+            if (fx_get(pd) == 1u || (fx_get(pd) == 2u && (now / 250u) % 2u == 0u))
+                b_lit |= 1u << PB[pd];
     }
     if (set.octave < 0)
         b_lit |= 1u << B_OCTDN;
@@ -745,6 +766,8 @@ int app_expect(const char *what, int *got)
         *got = set.octave;
     else if (!strcmp(what, "dirty"))
         *got = set_dirty;
+    else if (!strncmp(what, "fx", 2))   /* fxN: pedal N's flavour */
+        *got = (int)fx_get((uint32_t)atoi(what + 2));
     else if (!strcmp(what, "lines"))
         *got = ui.fine ? 120 : 80;
     else if (!strcmp(what, "cores"))

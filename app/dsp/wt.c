@@ -10,6 +10,7 @@
  * voices each into their own buffer (one on each core, app.c); wt_end mixes them. Nothing the two halves write is
  * shared. */
 #include "wt.h"
+#include "fx.h"
 #include "plat.h"
 #include "fastmath.h"
 
@@ -320,17 +321,23 @@ void wt_drop_b(void)
 
 void wt_end(int32_t *lr, uint32_t n, float gain)
 {
+    static float bl[BLOCK_MAX], br[BLOCK_MAX];
     uint32_t i;
     float g = gain * 8388607.0f / 1.2f, pk = 0.0f;
     if (n > blk_n)
         n = blk_n;
-    for (i = 0; i < n; i++) {            /* the halves a little apart, then a soft ceiling: tanh */
-        float l = (buf_a[i] * 0.58f + buf_b[i] * 0.42f) * (0.22f / 32768.0f);
-        float r = (buf_a[i] * 0.42f + buf_b[i] * 0.58f) * (0.22f / 32768.0f);
-        if (fm_fabsf(l) > pk)
-            pk = fm_fabsf(l);
-        lr[2 * i] = (int32_t)(fm_tanhf(l * 1.2f) * g);
-        lr[2 * i + 1] = (int32_t)(fm_tanhf(r * 1.2f) * g);
+    if (n > BLOCK_MAX)
+        n = BLOCK_MAX;
+    for (i = 0; i < n; i++) {            /* the halves a little apart */
+        bl[i] = (buf_a[i] * 0.58f + buf_b[i] * 0.42f) * (0.22f / 32768.0f);
+        br[i] = (buf_a[i] * 0.42f + buf_b[i] * 0.58f) * (0.22f / 32768.0f);
+    }
+    fx_block(bl, br, n);                 /* the pedalboard (fx.c) */
+    for (i = 0; i < n; i++) {            /* then a soft ceiling: tanh */
+        if (fm_fabsf(bl[i]) > pk)
+            pk = fm_fabsf(bl[i]);
+        lr[2 * i] = (int32_t)(fm_tanhf(bl[i] * 1.2f) * g);
+        lr[2 * i + 1] = (int32_t)(fm_tanhf(br[i] * 1.2f) * g);
     }
     lvl_smooth += (fm_minf(pk, 1.0f) - lvl_smooth) * 0.2f;
 }

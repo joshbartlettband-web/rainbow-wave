@@ -12,8 +12,14 @@ the installer can put M-VAVE's own firmware back.
 
 This build is a try. All fourteen friends are modelled in 3D and spin all the way round, standing in the rainbow
 lines: their own colors where the light falls, the rainbow in their shadows. The lines fill the screen and answer
-the notes: they swell with the sound, jump with every new note and run faster for higher ones. EDIT switches between
-80 and 120 lines, and holding HOME shows how fast it draws.
+the notes: they swell with the sound, jump with every new note and run faster for higher ones. HOME held with EDIT
+switches between 80 and 120 lines, and holding HOME shows how fast it draws.
+
+The top row of buttons is a pedalboard. Each button is a pedal with two flavors: a tap turns on the first (the
+button lit), the next tap the second (the button blinking), the next turns it off, and all six can be on at once.
+FX: ECHO, a dark tape echo, or PING PONG. SEL: CHORUS or JET, a slow flanger. ENV: DRIVE, a valve amp turned up, or
+FUZZ. LFO: TREMOLO or VIBRATO. EDIT: REVERSE, a reverb played backwards, or HALL. GLO: CRUSH, a toy computer, or
+RADIO.
 
 - [Try it in the browser](emu/). It runs the same code as the FM-1, so you don't need one.
 - [Install](install/) it from Chrome or Edge, with the FM-1 connected by USB.
