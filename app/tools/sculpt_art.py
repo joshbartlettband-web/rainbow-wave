@@ -4,13 +4,13 @@
 
 Two ways to make the sculpt:
 
-  from a turnaround (Ducky now): a model sheet of the friend from four sides (tools/sculpt/NAME_turnaround.png, made
+  from a turnaround (none in use now): a model sheet of the friend from four sides (tools/sculpt/NAME_turnaround.png, made
   with Gemini: side facing right, front / side facing left, back, two by two on black). The shape is what the side
   and the front outlines agree on, each slice of it rounded (squarish ovals, so a beak survives) and then smoothed; the paint is each view laid
   back onto the surfaces that face it, so the big eyes sit where the sheet draws them.
 
-  by hand (ducky_by_hand): smooth shapes (signed distances: ellipsoids, spheres, capsules, melted together) painted
-  in flat 1970s velvet colours.
+  by hand (Ducky now: ducky_by_hand): smooth shapes (signed distances: ellipsoids, spheres, capsules, melted
+  together) painted in the friend's own flat colours, with big eyes that have whites.
 
 The screen adds the light as the friend turns: colour where it falls, black velvet in shadow. The screen draws the friend one horizontal slice per line, so the sculpt is kept as slices: for each of
 ROWS heights and each of up to LOOPS pieces in it (the neck and the tail, say), the piece's centre and, at each of
@@ -26,8 +26,10 @@ from PIL import Image
 
 APP = Path(__file__).resolve().parents[1]
 ROWS, ANG, LOOPS = 96, 96, 2           # LOOPS: pieces a slice can hold (the neck and the tail)
-PAL = {"velvet": (10, 6, 16), "yellow": (255, 226, 30), "orange": (255, 122, 26), "red": (255, 46, 46),
-       "white": (255, 255, 255), "pink": (255, 60, 170), "blue": (40, 90, 255), "green": (60, 230, 90)}
+PAL = {"velvet": (10, 6, 16), "yellow": (255, 218, 41), "amber": (238, 165, 24), "orange": (255, 133, 32),
+       "rust": (213, 89, 24), "white": (255, 255, 255), "pink": (255, 137, 197), "ink": (49, 24, 57),
+       "pupil": (24, 20, 32)}                 # Ducky's own colours (its picture's), the velvet, white for the eyes
+EYE_X, EYE_Y, EYE_Z, EYE_R = -0.40, 0.41, 0.20, 0.12   # the eyes: big, bulging a little from the head (z: either side)
 
 
 # ------------------------------------------------------------- the shapes ---
@@ -64,7 +66,7 @@ def ducky_by_hand(p):
     beak = ellipsoid(p, V(-0.62, 0.20, 0), V(0.26, 0.085, 0.17))
     wing = np.minimum(ellipsoid(p, V(0.22, -0.28, 0.40), V(0.40, 0.22, 0.11)),
                       ellipsoid(p, V(0.22, -0.28, -0.40), V(0.40, 0.22, 0.11)))
-    eye = np.minimum(sphere(p, V(-0.40, 0.40, 0.21), 0.075), sphere(p, V(-0.40, 0.40, -0.21), 0.075))
+    eye = np.minimum(sphere(p, V(EYE_X, EYE_Y, EYE_Z), EYE_R), sphere(p, V(EYE_X, EYE_Y, -EYE_Z), EYE_R))
     trunk = smin(smin(body, tail, 0.18), head, 0.16)
     parts = np.stack([trunk, beak, wing, eye], -1)
     d = smin(trunk, beak, 0.04)
@@ -83,28 +85,36 @@ def normal(f, p):
 
 
 def paint_by_hand(p, part, n):
-    """the 1970s velvet paint: flat colours, black between them (the screen adds the light and the black shadows)"""
-    out = np.zeros(p.shape[:-1] + (3,))
+    """Ducky's own flat colours, the way its picture has them; the eyes white with big pupils looking ahead, a glint,
+    and a brow over each (the screen adds the light and the shade as Ducky turns)"""
     x, y, z = p[..., 0], p[..., 1], p[..., 2]
-    col = np.where((part == TRUNK)[..., None], PAL["yellow"], PAL["yellow"])
-    belly = (part == TRUNK) & (y < -0.52)
-    col = np.where(belly[..., None], PAL["orange"], col)
-    col = np.where((part == BEAK)[..., None], PAL["orange"], col)
-    col = np.where((part == WING)[..., None], PAL["orange"], col)
-    feather = (part == WING) & (np.sin((x - 0.22) * 34 + np.abs(y + 0.28) * 10) > 0.55)
-    col = np.where(feather[..., None], PAL["yellow"], col)
-    tailf = (part == TRUNK) & (x > 0.55) & (np.sin(y * 40) > 0.6)
-    col = np.where(tailf[..., None], PAL["orange"], col)
-    col = np.where((part == EYE)[..., None], PAL["white"], col)
-    pupil = (part == EYE) & (np.abs(z) > 0.255)
-    col = np.where(pupil[..., None], PAL["velvet"], col)
-    cheek = (part == TRUNK) & (np.hypot(x + 0.36, y - 0.22) < 0.07) & (np.abs(z) > 0.2)
-    col = np.where(cheek[..., None], PAL["pink"], col)
-    out[:] = col
-    edge = (part == BEAK) & (np.abs(y - 0.20) < 0.014)      # the beak's line
-    belly_line = (part == TRUNK) & (np.abs(y + 0.52) < 0.018)
-    out[edge | belly_line] = PAL["velvet"]   # (the light and its black shadows: the screen, as the friend turns)
-    return out
+    col = np.zeros(p.shape[:-1] + (3,))
+    col[:] = PAL["yellow"]
+    col[(part == TRUNK) & (y < -0.56)] = PAL["amber"]                  # the underside, a shade deeper
+    col[part == BEAK] = PAL["orange"]
+    col[(part == BEAK) & (y < 0.20)] = PAL["rust"]                      # the lower bill
+    col[part == WING] = PAL["amber"]
+    tips = (part == WING) & (np.sin((x - 0.22) * 22) > 0.7) & (y < -0.30)   # three feather tips
+    col[tips] = PAL["rust"]
+    tail = (part == TRUNK) & (x > 0.6) & (y > -0.1)
+    col[tail] = PAL["amber"]
+    cheek = (part == TRUNK) & (np.hypot(x + 0.38, y - 0.24) < 0.075) & (np.abs(z) > 0.18)
+    col[cheek] = PAL["pink"]
+    s = np.sign(z)
+    e = np.stack([x - EYE_X, y - EYE_Y, z - s * EYE_Z], -1)
+    e /= np.linalg.norm(e, axis=-1, keepdims=True) + 1e-9
+    gaze = np.stack([np.full_like(x, -0.62), np.full_like(x, 0.06), s * 0.78], -1)
+    gaze /= np.linalg.norm(gaze, axis=-1, keepdims=True)
+    glint = np.stack([np.full_like(x, -0.45), np.full_like(x, 0.42), s * 0.79], -1)
+    glint /= np.linalg.norm(glint, axis=-1, keepdims=True)
+    eye = part == EYE
+    col[eye] = PAL["white"]
+    col[eye & ((e * gaze).sum(-1) > 0.74)] = PAL["pupil"]
+    col[eye & ((e * glint).sum(-1) > 0.975)] = PAL["white"]
+    rim = (part != EYE) & (np.abs(np.hypot(np.hypot(x - EYE_X, y - EYE_Y), np.abs(z) - EYE_Z) - EYE_R - 0.02) < 0.018)
+    col[rim & (y > EYE_Y + 0.03)] = PAL["ink"]                          # the brows: a line over each eye
+    col[(part == BEAK) & (np.abs(y - 0.20) < 0.012)] = PAL["ink"]       # the bill's line
+    return col
 
 
 def pieces(inside):
@@ -269,8 +279,7 @@ class Turnaround:
 
 
 def main():
-    t = Turnaround(APP / "tools" / "sculpt" / "ducky_turnaround.png")
-    ys, cen, r, cols = slices(t, t.paint)
+    ys, cen, r, cols = slices(ducky_by_hand)       # (a turnaround: t = Turnaround(sheet); slices(t, t.paint))
     rmax = max(float(np.abs(cen).max() + r.max()), 1e-3)
     hdr = ["/* Made by tools/sculpt_art.py: do not edit. A friend sculpted in 3D, kept as horizontal slices (a try): each",
            " * slice's centre (SCULPT_CX, _CZ, of SCULPT_UNIT) and, round it, its edge's distance (SCULPT_R) and colour. */",

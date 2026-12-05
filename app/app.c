@@ -11,8 +11,6 @@
 #include "wt.h"
 #include "crew.h"
 #include "crew_art.h"
-#include "fantasy_art.h"
-#include "velvet_art.h"
 #include "sculpt_art.h"
 #include "kidfont.h"
 
@@ -20,9 +18,10 @@
 #define SET_MAGIC 0x52575631u            /* "RWV1" */
 #define KNOB_STEPS 32
 #define BAND_MS 2500u                    /* how long the band shows a new friend's name */
-#define LOOKS 4u                         /* 0 rainbow lines, the friend's colours between; 1 the lines take the
+#define LOOKS 6u                         /* 0 rainbow lines, the friend's colours between; 1 the lines take the
                                             friend's colours inside its shape; 2 the same, its colours dimmed between;
-                                            3 as 1, the friend in high fantasy */
+                                            3, 4, 5 as 1, finer, Ducky sculpted in 3D and shaded three ways: a painted
+                                            toy, a print (black shadows), backlit (light on its edges) */
 typedef struct {
     uint32_t magic;
     uint8_t friend;
@@ -137,6 +136,7 @@ static struct {
     float flow;                          /* the landscape's drift */
     uint32_t band_until;                 /* the band shows the name (or a message) until then, then gets out of the way */
     uint8_t band_shown;
+    uint8_t fine;                        /* EDIT: LOOK 4 to 6 in 96 lines, not 64 (not kept: a try) */
     uint8_t redraw_band;
 } ui;
 
@@ -209,6 +209,20 @@ static uint32_t rgb_mix(uint32_t a, uint32_t b, float t)   /* a toward b */
     return r;
 }
 
+static void band_note(const char *a, const char *b)   /* a word on the band for a moment, not spoken (a try's) */
+{
+    uint32_t i;
+    for (i = 0; i < 23u && a[i]; i++)
+        ui.msg[0][i] = a[i];
+    ui.msg[0][i] = 0;
+    for (i = 0; i < 23u && b[i]; i++)
+        ui.msg[1][i] = b[i];
+    ui.msg[1][i] = 0;
+    ui.msg_until = plat_ms() + 1300u;
+    ui.band_until = ui.msg_until;
+    ui.redraw_band = 1;
+}
+
 static void friend_set(int32_t d)
 {
     int32_t f = ((int32_t)set.friend + d) % (int32_t)CREW_N;
@@ -276,13 +290,13 @@ static void input(void)
         } else if (k == B_HOME) {
             ui.redraw_band = 1;
         } else if (k == B_FX) {          /* the next look (not spoken: a try, so no new words file yet) */
+            char n[2] = {(char)('1' + (set.look + 1u) % LOOKS), 0};
             set.look = (uint8_t)((set.look + 1u) % LOOKS);
             set_dirty = 1;
-            ui.msg[0][0] = 'L', ui.msg[0][1] = 'O', ui.msg[0][2] = 'O', ui.msg[0][3] = 'K', ui.msg[0][4] = 0;
-            ui.msg[1][0] = (char)('1' + set.look), ui.msg[1][1] = 0;
-            ui.msg_until = plat_ms() + 1300u;
-            ui.band_until = ui.msg_until;
-            ui.redraw_band = 1;
+            band_note("LOOK", n);
+        } else if (k == B_EDIT) {        /* 64 lines or 96, in LOOK 4 to 6 */
+            ui.fine ^= 1u;
+            band_note("LINES", ui.fine ? "96" : "64");
         }
     }
     if ((ui.btn ^ btn) >> B_HOME & 1u)   /* HOME let go: the band as it was */
@@ -376,8 +390,8 @@ static void lights(void)
 /* ------------------------------------------------------------------ screen --- */
 #define BAND_H 56
 #define TL 32                            /* the landscape's lines, back (0) to front (nl - 1) */
-#define TLMAX 96                         /* LOOK 4 draws more of them, finer */
-#define FW VELVET_ART_W                  /* the largest of the pictures' canvases */
+#define TLMAX 96                         /* LOOK 4 to 6 draw more of them, finer: 64, or 96 (EDIT) */
+#define FW CREW_ART_W
 #define FR_K 3.3f                        /* screen pixels to one of the friend's picture pixels */
 #define FR_DEPTH 13.0f                   /* how thick the friend is at its thickest, in picture pixels */
 #define FR_UP 2.2f                       /* screen pixels up for each picture pixel toward you */
@@ -423,15 +437,8 @@ static void friend_puff(void)
     static uint8_t d[FW][FW], t[FW][FW];
     const uint16_t *pic;
     int32_t x, y, m = 1, pass;
-    fw = set.look == 3u ? FANTASY_ART_W : CREW_ART_W;   /* LOOK 4: the friend in high fantasy (fantasy_art.h), */
-    fr_pic = set.look == 3u ? FANTASY_ART[set.friend] : CREW_ART[set.friend];
-    if (set.look == 3u)                  /* or a velvet poster figure, for the friends that have one (velvet_art.h) */
-        for (x = 0; x < (int32_t)VELVET_N; x++)
-            if (VELVET_FOR[x] == set.friend) {
-                fw = VELVET_ART_W;
-                fr_pic = VELVET_ART[x];
-            }
-    pic = fr_pic;
+    fw = CREW_ART_W;
+    fr_pic = pic = CREW_ART[set.friend];
     for (y = 0; y < fw; y++)
         for (x = 0; x < fw; x++)
             d[y][x] = pic[y * fw + x] != CREW_ART_KEY ? 255u : 0u;
@@ -482,7 +489,7 @@ static void friend_puff(void)
     for (y = 0; y < fw; y++)
         for (x = 0; x < fw; x++)
             fr_h[y][x] = pic[y * fw + x] == CREW_ART_KEY && t[y][x] > 10u ? 10u : t[y][x];
-    fr_for = set.friend + (set.look == 3u ? 100 : 0);
+    fr_for = set.friend;
 }
 
 static float fr_height(float u, int32_t r0, int32_t r1, float fv)   /* 0..1 at column u between rows r0 and r1 */
@@ -532,12 +539,18 @@ static void sculpt_row(int32_t d, float g, float ca, float sa, float *prof)
                     if (cx2 < 0 || cx2 >= 240 || zc < prof[cx2])
                         continue;
                     prof[cx2] = zc;
-                    {                    /* the light from in front and to the left, whichever way the friend faces:
-                                            colour where it falls, the velvet in shadow */
+                    {                    /* the light, from in front and to the left whichever way the friend faces */
                         int32_t kc = t < 0.5f ? (k - 1) % (int32_t)SCULPT_ANG : kk;
                         float nx = sc_cos[kc] * ca + sc_sin[kc] * sa, nz = sc_sin[kc] * ca - sc_cos[kc] * sa;
                         float lam = -0.45f * nx + 0.89f * nz;
-                        tpix[d][cx2] = lam < -0.15f ? 0x0802u : shade565(c[kc], 0.72f + 0.28f * lam);
+                        uint16_t col = c[kc];
+                        if (set.look == 3u)      /* a painted toy: three tones of each colour */
+                            col = shade565(col, lam > 0.45f ? 1.0f : lam > -0.05f ? 0.78f : 0.55f);
+                        else if (set.look == 4u) /* a print: black shadows, every other line black in between */
+                            col = lam > 0.35f ? col : lam > -0.1f && !(d & 1) ? col : 0x0802u;
+                        else                     /* backlit: the colour on its edges, the eyes' whites still there */
+                            col = 1.0f - fm_fabsf(nz) > 0.28f ? col : shade565(col, col == 0xFFFFu ? 0.75f : 0.16f);
+                        tpix[d][cx2] = col;
                     }
                 }
             }
@@ -555,12 +568,12 @@ static void terrain_geom(float pos)
     static float prof[240];
     const uint16_t *pic;
     int32_t d, x;
-    int sc = set.look == 3u && set.friend == SCULPT_FOR, hi;   /* LOOK 4's Ducky: sculpted */
+    int sc = set.look >= 3u && set.friend == SCULPT_FOR, hi;   /* LOOK 4 to 6's Ducky: sculpted */
     float ang, up = sc ? 1.0f : FR_UP;
     float base_pos = fm_clampf(CREW[set.friend].sound.shape0 + ((float)set.knob[0] / KNOB_STEPS - 0.5f) * 1.2f, 0.0f, 1.0f);
     int rest;
     float ca, sa;
-    nl = set.look == 3u ? TLMAX : TL;
+    nl = set.look >= 3u ? (ui.fine ? 96 : 64) : TL;
     hi = pos >= 0.0f ? (int)((1.0f - pos) * (nl - 1) + 0.5f) : -1;
     rest = (int)((1.0f - base_pos) * (nl - 1) + 0.5f);
     ang = sc ? FM_TWO_PI * (float)(plat_ms() % 9000u) * (1.0f / 9000.0f)   /* all the way round, every nine seconds */
@@ -568,7 +581,7 @@ static void terrain_geom(float pos)
     ca = fm_cosf(ang);
     sa = fm_sinf(ang);
     float amp = 2.5f + 5.5f * fm_clampf(wt_level() * 3.0f, 0.0f, 1.0f);
-    if (fr_for != set.friend + (set.look == 3u ? 100 : 0))
+    if (fr_for != set.friend)
         friend_puff();
     pic = fr_pic;
     for (d = 0; d < nl; d++) {
@@ -653,7 +666,7 @@ static void terrain_geom(float pos)
 
 static void terrain_draw(int32_t top_y)   /* from row top_y down (the band above it, when it shows) */
 {
-    int32_t y0, x, d, y, th = set.look == 3u ? 1 : set.look ? 2 : 1;   /* the lines' thickness */
+    int32_t y0, x, d, y, th = set.look >= 3u ? 1 : set.look ? 2 : 1;   /* the lines' thickness */
     for (y0 = top_y; y0 < 240; y0 += 56) {
         int32_t h = 240 - y0 < 56 ? 240 - y0 : 56, r;
         cv_begin(240, (uint32_t)h, 0);
@@ -678,7 +691,7 @@ static void terrain_draw(int32_t top_y)   /* from row top_y down (the band above
                     } else {                     /* the lines masked by the friend: its colours inside its shape */
                         lc = on && tcol[d] != 0xFFFFu ? p : tcol[d];
                         fc = !on ? tfill[d] : set.look == 2u ? shade565(p, 0.45f)
-                           : set.look == 3u ? shade565(p, 0.28f) : tfill[d];   /* (3: its colours glow faintly) */
+                           : set.look >= 3u ? shade565(p, 0.3f) : tfill[d];   /* (3 to 5: its colours, faintly) */
                     }
                     lc = swap16(lc);             /* (the canvas holds them swapped) */
                     fc = swap16(fc);

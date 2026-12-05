@@ -11,8 +11,9 @@ This is version {{VERSION}}, an early one: it hasn't been tried on many FM-1s ye
 the installer can put M-VAVE's own firmware back.
 
 This build is a try. The friend stands in the middle of the screen, drawn by the rainbow lines, and turns slowly. FX
-switches between four looks; the fourth dresses the friends for high fantasy, with Kitty in a wizard's hat and Peacock
-as a phoenix. Holding HOME shows how fast each look draws.
+switches between six looks. In the last three, Ducky is sculpted in 3D and spins all the way round: shaded like a
+painted toy, like a print with black shadows, or backlit. EDIT switches those between 64 and 96 lines, and holding
+HOME shows how fast each one draws.
 
 - [Try it in the browser](emu/). It runs the same code as the FM-1, so you don't need one.
 - [Install](install/) it from Chrome or Edge, with the FM-1 connected by USB.
