@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <!-- Boombox's dragon, for Rainbow Wave's velvet look: black velvet poster colours, ink between them.
+       Drawn by hand as paths (app/tools/velvet_art.py turns it into the screen's picture). -->
+  <rect width="256" height="256" fill="#000000"/>
+  <g stroke="#0A0610" stroke-width="5" stroke-linejoin="round" stroke-linecap="round">
+    <!-- the far wing -->
+    <path d="M118,104 L86,38 L44,14 L50,44 L28,66 L54,78 L58,104 L84,100 L104,124 Z" fill="#8A2EFF"/>
+    <path d="M118,104 L44,14 M110,108 L28,66 M106,116 L58,104" fill="none" stroke="#1EE6FF" stroke-width="3"/>
+    <!-- the tail, curling round the front -->
+    <path d="M182,214 C214,226 242,206 238,176 C236,158 222,150 210,156" fill="none" stroke="#0A0610" stroke-width="30"/>
+    <path d="M182,214 C214,226 242,206 238,176 C236,158 222,150 210,156" fill="none" stroke="#2EE65A" stroke-width="20"/>
+    <path d="M212,156 L196,138 L222,140 L206,166 Z" fill="#FF8A1E"/>
+    <!-- the body and the near wing -->
+    <ellipse cx="152" cy="180" rx="50" ry="46" fill="#2EE65A"/>
+    <path d="M150,106 L176,40 L216,8 L224,40 L240,70 L226,94 L214,86 L206,112 L190,102 L180,128 L158,130 Z" fill="#E020E0"/>
+    <path d="M152,110 L216,8 M160,116 L240,70 M168,122 L206,112" fill="none" stroke="#1EE6FF" stroke-width="3"/>
+    <!-- the neck -->
+    <path d="M142,156 C130,120 104,112 98,82" fill="none" stroke="#0A0610" stroke-width="40"/>
+    <path d="M142,156 C130,120 104,112 98,82" fill="none" stroke="#2EE65A" stroke-width="30"/>
+    <!-- the belly's plates -->
+    <path d="M118,150 C108,170 112,206 136,222 C152,214 160,186 150,160 C140,146 126,142 118,150 Z" fill="#FFF02E"/>
+    <path d="M114,166 L152,166 M112,182 L156,182 M116,198 L156,198 M124,212 L150,212" fill="none" stroke-width="3"/>
+    <path d="M116,134 L104,118 L124,124 M106,110 L92,96 L112,100" fill="#FF8A1E"/>
+    <!-- the legs -->
+    <path d="M176,196 C200,196 208,222 192,236 L160,238 C170,226 170,210 176,196 Z" fill="#1FA84A"/>
+    <path d="M160,238 L150,246 M170,238 L164,248 M180,238 L180,248" fill="none" stroke="#FFFFFF" stroke-width="4"/>
+    <path d="M126,170 C110,182 100,196 98,210 L110,212 C114,198 124,190 134,184 Z" fill="#1FA84A"/>
+    <path d="M98,210 L90,218 M104,212 L100,222 M110,212 L112,222" fill="none" stroke="#FFFFFF" stroke-width="4"/>
+    <!-- the horns -->
+    <path d="M106,56 L132,24 L114,62 Z" fill="#FFFFFF"/>
+    <path d="M96,52 L108,18 L94,56 Z" fill="#FFFFFF"/>
+    <!-- the head, the jaw open -->
+    <path d="M90,94 L62,96 L56,88 L94,86 Z" fill="#2EE65A"/>
+    <path d="M94,86 L58,86 L60,92 L92,92 Z" fill="#FF2E3A"/>
+    <path d="M118,70 L112,90 L92,86 L56,80 L50,70 L68,60 L92,50 L104,54 Z" fill="#2EE65A"/>
+    <path d="M58,80 L62,86 L66,80 M70,82 L74,88 L78,82" fill="#FFFFFF" stroke-width="2"/>
+    <path d="M80,58 L96,54 L94,62 Z" fill="#FF8A1E"/>
+    <ellipse cx="88" cy="66" rx="7" ry="5" fill="#FFF02E"/>
+    <path d="M88,61 L88,71" fill="none" stroke="#FF2E3A" stroke-width="3"/>
+    <!-- fire -->
+    <path d="M56,84 C40,70 30,92 14,74 C20,96 4,96 2,112 C18,104 24,118 40,104 C38,96 50,94 56,88 Z" fill="#FF2E3A"/>
+    <path d="M54,86 C42,80 34,96 22,88 C26,100 16,104 14,108 C26,104 32,108 42,100 C42,94 50,92 54,88 Z" fill="#FF8A1E" stroke-width="2"/>
+    <path d="M52,86 C44,86 38,96 32,94 C34,100 40,98 46,94 Z" fill="#FFF02E" stroke-width="2"/>
+  </g>
+</svg>

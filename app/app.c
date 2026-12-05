@@ -12,6 +12,7 @@
 #include "crew.h"
 #include "crew_art.h"
 #include "fantasy_art.h"
+#include "velvet_art.h"
 #include "kidfont.h"
 
 #define WAVE_VERSION "0.1"
@@ -374,7 +375,7 @@ static void lights(void)
 /* ------------------------------------------------------------------ screen --- */
 #define BAND_H 56
 #define TL 32                            /* the landscape's lines, back (0) to front (TL - 1) */
-#define FW FANTASY_ART_W                 /* the larger of the two pictures' canvases */
+#define FW VELVET_ART_W                  /* the largest of the pictures' canvases */
 #define FR_K 3.3f                        /* screen pixels to one of the friend's picture pixels */
 #define FR_DEPTH 13.0f                   /* how thick the friend is at its thickest, in picture pixels */
 #define FR_UP 2.2f                       /* screen pixels up for each picture pixel toward you */
@@ -419,8 +420,15 @@ static void friend_puff(void)
     static uint8_t d[FW][FW], t[FW][FW];
     const uint16_t *pic;
     int32_t x, y, m = 1, pass;
-    fw = set.look == 3u ? FANTASY_ART_W : CREW_ART_W;   /* LOOK 4: the friend in high fantasy (fantasy_art.h) */
-    fr_pic = pic = set.look == 3u ? FANTASY_ART[set.friend] : CREW_ART[set.friend];
+    fw = set.look == 3u ? FANTASY_ART_W : CREW_ART_W;   /* LOOK 4: the friend in high fantasy (fantasy_art.h), */
+    fr_pic = set.look == 3u ? FANTASY_ART[set.friend] : CREW_ART[set.friend];
+    if (set.look == 3u)                  /* or a velvet poster figure, for the friends that have one (velvet_art.h) */
+        for (x = 0; x < (int32_t)VELVET_N; x++)
+            if (VELVET_FOR[x] == set.friend) {
+                fw = VELVET_ART_W;
+                fr_pic = VELVET_ART[x];
+            }
+    pic = fr_pic;
     for (y = 0; y < fw; y++)
         for (x = 0; x < fw; x++)
             d[y][x] = pic[y * fw + x] != CREW_ART_KEY ? 255u : 0u;
@@ -520,7 +528,7 @@ static void terrain_geom(float pos)
                 for (k = 0; k <= FR_STEPS; k++) {
                     float u = (float)k * (float)(fw - 1) / FR_STEPS, h = fr_height(u, r0, r1, fv);
                     float zz = (float)side * h * FR_DEPTH, xx = u - (float)(fw - 1) * 0.5f;
-                    float sx = 120.0f + (xx * ca + zz * sa) * FR_K, sz = zz * ca - xx * sa;
+                    float sx = 120.0f + (xx * ca + zz * sa) * (fw <= (int32_t)CREW_ART_W ? FR_K : 190.0f / (float)fw), sz = zz * ca - xx * sa;
                     int in = h > 0.04f;
                     if (in && pin) {
                         int32_t lo = (int32_t)(psx < sx ? psx : sx), hi2 = (int32_t)(psx < sx ? sx : psx), cx;
