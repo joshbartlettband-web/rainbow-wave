@@ -251,9 +251,17 @@ static void octave_step(int32_t d)
     app_say("OCTAVE", t);
 }
 
+/* the top row: the pedalboard (fx.h). A tap (acted on when it is let go) turns a pedal's first flavour on, the next its
+ * second, the next off; held, the knobs K1..K4 turn its four settings instead of the friend's */
+static const uint8_t PEDAL[NB] = {[B_FX] = FX_ECHO + 1, [B_SEL] = FX_MOD + 1, [B_ENV] = FX_DRIVE + 1,
+                                  [B_LFO] = FX_WOBBLE + 1, [B_EDIT] = FX_VERB + 1, [B_GLO] = FX_LOFI + 1};
+static uint8_t fxv[FX_SLOTS][4] = {{16, 16, 16, 16}, {16, 16, 16, 16}, {16, 16, 16, 16},
+                                   {16, 16, 16, 16}, {16, 16, 16, 16}, {16, 16, 16, 16}};   /* 0..KNOB_STEPS */
+static uint32_t pedal_used;              /* a pedal button whose hold turned its settings (no tap when let go) */
+
 static void input(void)
 {
-    uint32_t keys, btn = plat_buttons(), k;
+    uint32_t keys, btn = plat_buttons(), k, held = 0;
     int32_t e;
     touch_poll();
     keys = touch_keys();
@@ -290,14 +298,19 @@ static void input(void)
         } else if (k == B_EDIT && (btn >> B_HOME & 1u)) {   /* HOME held and EDIT: 80 lines or 120 */
             ui.fine ^= 1u;
             band_note("LINES", ui.fine ? "120" : "80");
-        } else {                         /* the top row: the pedalboard (fx.h), each a first flavour, a second, off */
-            static const uint8_t PEDAL[NB] = {[B_FX] = FX_ECHO + 1, [B_SEL] = FX_MOD + 1, [B_ENV] = FX_DRIVE + 1,
-                                              [B_LFO] = FX_WOBBLE + 1, [B_EDIT] = FX_VERB + 1, [B_GLO] = FX_LOFI + 1};
-            if (PEDAL[k]) {              /* (not spoken: a try, so no new words file yet) */
-                uint32_t pd = PEDAL[k] - 1u, was = fx_get(pd), f = (was + 1u) % 3u;
-                fx_set(pd, f);
-                band_note(fx_name(pd, f ? f : was), f ? "" : "OFF");
-            }
+            pedal_used |= bit;
+        } else if (PEDAL[k]) {
+            pedal_used &= ~bit;          /* pressed: a tap, unless the knobs are turned before it is let go */
+        }
+    }
+    for (k = 0; k < NB; k++) {           /* a pedal let go after a tap: its next flavour (not spoken: a try) */
+        uint32_t bit = 1u << k;
+        if (PEDAL[k] && (btn & bit))
+            held = held ? held : (uint32_t)PEDAL[k];
+        if (PEDAL[k] && !(btn & bit) && (ui.btn & bit) && !(pedal_used & bit)) {
+            uint32_t pd = PEDAL[k] - 1u, was = fx_get(pd), f = (was + 1u) % 3u;
+            fx_set(pd, f);
+            band_note(fx_name(pd, f ? f : was), f ? "" : "OFF");
         }
     }
     if ((ui.btn ^ btn) >> B_HOME & 1u)   /* HOME let go: the band as it was */
@@ -307,6 +320,18 @@ static void input(void)
             continue;
         if (k == EN_PRESET || k == EN_SELECT) {
             friend_set(e > 0 ? 1 : -1);
+        } else if (k >= EN_K1 && held) { /* a pedal held: its settings (and it on, if it was off) */
+            uint32_t i = k - EN_K1, pd = held - 1u, b;
+            char t[8];
+            fxv[pd][i] = (uint8_t)clamp((int32_t)fxv[pd][i] + e, 0, KNOB_STEPS);
+            fx_param(pd, i, (float)fxv[pd][i] / KNOB_STEPS);
+            if (!fx_get(pd))
+                fx_set(pd, 1);
+            for (b = 0; b < NB; b++)
+                if (PEDAL[b] == held)
+                    pedal_used |= 1u << b;
+            int_text((int32_t)fxv[pd][i], t);
+            band_note(fx_param_name(pd, fx_get(pd), i), t);
         } else if (k >= EN_K1) {
             uint32_t i = k - EN_K1;
             char t[8];
@@ -766,6 +791,8 @@ int app_expect(const char *what, int *got)
         *got = set.octave;
     else if (!strcmp(what, "dirty"))
         *got = set_dirty;
+    else if (!strncmp(what, "fxv", 3))  /* fxvNK: pedal N's setting K */
+        *got = fxv[(what[3] - '0') % FX_SLOTS][(what[4] - '0') & 3];
     else if (!strncmp(what, "fx", 2))   /* fxN: pedal N's flavour */
         *got = (int)fx_get((uint32_t)atoi(what + 2));
     else if (!strcmp(what, "lines"))

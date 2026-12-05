@@ -19,7 +19,8 @@ The top row of buttons is a pedalboard. Each button is a pedal with two flavors:
 button lit), the next tap the second (the button blinking), the next turns it off, and all six can be on at once.
 FX: ECHO, a dark tape echo, or PING PONG. SEL: CHORUS or JET, a slow flanger. ENV: DRIVE, a valve amp turned up, or
 FUZZ. LFO: TREMOLO or VIBRATO. EDIT: REVERSE, a reverb played backwards, or HALL. GLO: CRUSH, a toy computer, or
-RADIO.
+RADIO. Hold a pedal's button and KNOB 1 to 4 turn its settings, from ECHO's TIME, REPEATS, TONE and MIX to CRUSH's
+RATE, BITS, NOISE and MIX.
 
 - [Try it in the browser](emu/). It runs the same code as the FM-1, so you don't need one.
 - [Install](install/) it from Chrome or Edge, with the FM-1 connected by USB.

@@ -64,6 +64,31 @@ expect fx2 0
 expect fx3 0
 expect fx4 0
 expect fx5 0
+press FX
+wait 30
+turn K1 6
+turn K2 -4
+wait 30
+release FX
+wait 30
+expect fx0 1
+expect fxv00 22
+expect fxv01 12
+key 7 down
+wait 300
+key 7 up
+wav echo_set.wav
+wait 900
+wavstop
+expect peak_db_min -40
+press FX
+wait 30
+release FX
+wait 30
+expect fx0 2
+tap FX
+wait 30
+expect fx0 0
 key 11 up
 key 14 up
 wait 1500
