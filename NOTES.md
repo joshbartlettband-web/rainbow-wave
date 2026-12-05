@@ -45,6 +45,11 @@ pattern on a big flat face (Fire Truck's stripe, the bus's) can look wrong there
 - The engine (`app/dsp/wt.c`): 16 waves a table, each at five widths so high notes stay clean. Velocity and the key
   move a note along the table. The voice pedals (bottom row: WARP, UNISON, GLIDE, FILTER) and the sub (ALGORITHM)
   live there; the pedalboard (top row) is `app/dsp/fx.c`. Every pedal also changes the picture, in `terrain_geom`.
+- The faces: blinking eyes and a singing mouth are patches of color written beside each friend's slices
+  (`SCULPT_FX` in sculpt_art.h: eyes shut, mouth a little open, mouth wide), worked out in blender_friends.py
+  (`face_fx`). Eyes are parts made by `eye()` and its kin; a mouth is wherever `smile()`, `mouth()`, `grin()` or
+  `sing_at()` put one. `app.c` lays a patch over the unpacked friend and keeps what it covered (`sc_keep`, 1,024
+  bytes in the pool) to put back. A new friend's mouth needs a `sing_at()` if nothing else records one.
 - HOME held turns K1, K2 and K3 into the colors (8 palettes, `PALETTE`), the fill (5) and the table (OWN, VOWELS,
   PICTURE). A change to `settings_t` needs a new `SET_MAGIC`, or old saved settings load wrong.
 - The host simulator's scripts (`app/tests/*.txt`) can wait, press keys, turn knobs, tap buttons, check values, take

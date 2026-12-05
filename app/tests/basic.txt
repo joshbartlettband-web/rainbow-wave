@@ -8,10 +8,12 @@ wait 1600
 expect booting 0
 expect cores 2
 expect friend 0
+expect mouth 0
 shot ducky.png
 key 7 down
 wait 120
 expect voices 1
+expect mouth 2
 shot ducky_playing.png
 leds
 key 11 down
@@ -227,3 +229,5 @@ expect bg 6
 expect fill 4
 expect table 2
 shot colors_fire_solid.png
+wait 3000
+expect mouth 0

@@ -15,7 +15,7 @@ import numpy as np
 from blender_friends import (BLACK, BLUE, BROWN, CREAM, DBLUE, DGREEN, DPURPLE, GREEN, INK, LILAC,
                              LIGHTPINK, LIME, MIDBROWN, ORANGE, PINK, PURPLE, RED, ROSE, RUST, SILVER, SKY, TAN,
                              TEAL, WHITE, YELLOW, AMBER, blob, box, duck_shape, eye, eye_white, eyes, painted,
-                             ring, rod, smile, unit, B, finish, place)
+                             ring, rod, smile, unit, B, finish, place, sing_at, as_eye)
 import bpy
 
 # more of the icons' colours
@@ -34,6 +34,7 @@ def whites(cs, r, pupil, spread=0.2, up=0.0):
 def mouth(c, w, h, colour=INK, tongue=ROSE, teeth=0):
     """an open mouth on a face toward you: a dark half-moon, a tongue at its bottom, and teeth hanging from its top"""
     x, y, z = c
+    sing_at((x, y + h * 0.4, z), w)
     parts = [blob((x, y, z), (w, h, 0.05), colour)]
     if tongue:
         parts.append(blob((x, y - h * 0.45, z + 0.02), (w * 0.55, h * 0.4, 0.04), tongue))
@@ -50,8 +51,8 @@ def iris(c, r, gaze, pupil, colour, white=WHITE):
     up = unit(np.cross(g, side))
     pc = c + g * (r - pupil * 0.6)
     hi = unit(g + 0.55 * up - 0.45 * side)
-    return [blob(tuple(c), (r, r, r), white), blob(tuple(pc), (pupil,) * 3, colour, rough=0.08),
-            blob(tuple(pc + hi * (pupil * 0.95)), (pupil * 0.3,) * 3, WHITE)]
+    return as_eye([blob(tuple(c), (r, r, r), white), blob(tuple(pc), (pupil,) * 3, colour, rough=0.08),
+                   blob(tuple(pc + hi * (pupil * 0.95)), (pupil * 0.3,) * 3, WHITE)])
 
 
 def prism(c, r, depth, colour, ang=0.0, sides=3, to=(0, 0, 1)):
@@ -185,6 +186,7 @@ def ghost():
     parts += eyes([(-0.22, 0.14, 0.33), (0.10, 0.14, 0.34)], 0.09)
     parts += [blob((-0.06, -0.14, 0.34), (0.07, 0.08, 0.04), INK), blob((-0.06, -0.14, 0.37), (0.05, 0.06, 0.03), RED)]
     parts += cheeks((-0.36, 0.24), -0.02, 0.32)
+    sing_at((-0.06, -0.10, 0.34), 0.08)                          # (its mouth, to sing with)
     return parts
 
 
@@ -202,6 +204,7 @@ def spider():
     parts += whites([(-0.15, -0.10, 0.32), (0.15, -0.10, 0.32)], 0.11, 0.07)
     parts += cheeks((-0.28, 0.28), -0.30, 0.30)
     parts.append(blob((0, -0.36, 0.35), (0.07, 0.02, 0.03), INK))
+    sing_at((0, -0.34, 0.33), 0.08)                          # (its mouth, to sing with)
     return parts
 
 
@@ -232,6 +235,7 @@ def frog():
         parts.append(blob((s * 0.48, -0.70, 0.12), (0.18, 0.06, 0.16), DGREEN))
     parts += cheeks((-0.45, 0.45), -0.12, 0.36)
     parts.append(rod((-0.30, -0.10, 0.42), (0.30, -0.10, 0.42), 0.015, INK))
+    sing_at((0, -0.08, 0.40), 0.22)                          # (its mouth, to sing with)
     return parts
 
 
@@ -266,6 +270,8 @@ def rainbow():
             parts.append(blob((s * 0.57 + dx, dy, 0.04), (r, r, r * 0.9), WHITE))
         parts += cross((s * 0.57 - 0.07, -0.46, 0.20), 0.03) + cross((s * 0.57 + 0.07, -0.46, 0.20), 0.03)
         parts.append(blob((s * 0.57, -0.55, 0.19), (0.025, 0.02, 0.02), ROSE))
+    sing_at((0.57, -0.53, 0.19), 0.04)
+    sing_at((-0.57, -0.53, 0.19), 0.04)                          # (its mouth, to sing with)
     return parts
 
 
@@ -293,6 +299,7 @@ def fox():
         parts.append(rod((s * 0.37, 0.34, 0.08), (s * 0.55, 0.64, 0.06), 0.09, RUST, r2=0.01))
         parts.append(blob((s * 0.30, -0.16, 0.16), (0.20, 0.14, 0.18), WHITE))           # the cheek ruffs, tucked in
         parts += eye_white((s * 0.22, 0.12, 0.34), 0.10, (s * 0.2, 0, 1), 0.065)
+    sing_at((0, -0.40, 0.40), 0.07)                          # (its mouth, to sing with)
     return parts
 
 
@@ -310,6 +317,7 @@ def chick():
               rod((0, -0.02, 0.34), (0, -0.04, 0.50), 0.07, ORANGE, r2=0.005)]
     parts += whites([(-0.18, 0.12, 0.31), (0.18, 0.12, 0.31)], 0.10, 0.065)
     parts += cheeks((-0.32, 0.32), -0.04, 0.29)
+    sing_at((0, -0.03, 0.46), 0.06, front=0.0)                          # (its mouth, to sing with)
     return parts
 
 
@@ -369,6 +377,7 @@ def penguin():
         parts.append(blob((s * 0.20, -0.76, 0.12), (0.16, 0.05, 0.14), ORANGE))
         parts += eye((s * 0.16, 0.22, 0.36), 0.08, (s * 0.25, 0.05, 1))
     parts += cheeks((-0.30, 0.30), 0.06, 0.34)
+    sing_at((0, 0.08, 0.50), 0.06, front=0.0)                          # (its mouth, to sing with)
     return parts
 
 
@@ -381,6 +390,7 @@ def owl():
         parts.append(rod((s * 0.34, 0.40, 0), (s * 0.48, 0.68, 0), 0.13, MIDBROWN, r2=0.01))
         parts.append(blob((s * 0.48, -0.25, 0.05), (0.14, 0.40, 0.22), BROWN))
         parts += iris((s * 0.22, 0.18, 0.30), 0.17, (s * 0.1, 0, 1), 0.10, BLACK, white=CREAM)
+    sing_at((0, 0.0, 0.46), 0.05, front=0.0)                          # (its mouth, to sing with)
     return parts
 
 
@@ -395,6 +405,7 @@ def bee():
     parts += whites([(-0.50, -0.14, 0.30), (-0.28, -0.14, 0.32)], 0.08, 0.05)
     parts += cheeks((-0.60,), -0.30, 0.26)
     parts.append(blob((-0.40, -0.34, 0.35), (0.05, 0.015, 0.02), INK))
+    sing_at((-0.40, -0.32, 0.34), 0.07)                          # (its mouth, to sing with)
     return parts
 
 
@@ -432,6 +443,7 @@ def dino():
     for sz in (1, -1):
         parts.append(blob((-0.10, -0.70, sz * 0.18), (0.16, 0.08, 0.12), DGREEN))
         parts += eye_white((-0.22, 0.32, sz * 0.24), 0.12, (-0.4, 0.05, sz), 0.075)
+    sing_at((-0.40, 0.10, 0.16), 0.18)                          # (its mouth, to sing with)
     return parts
 
 
@@ -448,6 +460,7 @@ def whale():
         parts += eye_white((-0.40, -0.10, s * 0.27), 0.10, (-0.3, 0.05, s * 1), 0.06)
         parts.append(blob((-0.32, -0.22, s * 0.32), (0.06, 0.04, 0.03), PINK))
         parts.append(blob((-0.12, -0.48, s * 0.30), (0.16, 0.05, 0.10), DBLUE, axis=(0, 0, 1), ang=0.3))
+    sing_at((-0.66, -0.26, 0), 0.12, n=(-1, 0, 0), front=0.0)                          # (its mouth, to sing with)
     return parts
 
 
@@ -476,6 +489,7 @@ def fish():
     for s in (1, -1):
         parts += eye_white((-0.36, 0.0, s * 0.18), 0.10, (-0.35, 0.05, s), 0.07)
         parts.append(blob((-0.34, -0.16, s * 0.20), (0.05, 0.04, 0.03), PINK))
+    sing_at((-0.58, -0.14, 0), 0.06, n=(-1, 0, 0), front=0.0)                          # (its mouth, to sing with)
     return parts
 
 
@@ -491,6 +505,7 @@ def turtle():
     for sz in (1, -1):
         parts += eye_white((-0.64, -0.08, sz * 0.10), 0.07, (-0.6, 0.05, sz), 0.04)
     parts.append(rod((-0.72, -0.20, -0.06), (-0.72, -0.20, 0.06), 0.008, INK))
+    sing_at((-0.72, -0.19, 0), 0.06, n=(-1, 0, 0), front=0.0)                          # (its mouth, to sing with)
     return parts
 
 
@@ -521,6 +536,7 @@ def cupcake():
     parts.append(blob((0, 0.46, 0), (0.09, 0.09, 0.09), RED))
     parts += whites([(-0.14, -0.40, 0.33), (0.14, -0.40, 0.33)], 0.10, 0.065)
     parts.append(blob((0, -0.58, 0.36), (0.05, 0.015, 0.02), INK))
+    sing_at((0, -0.56, 0.36), 0.07)                          # (its mouth, to sing with)
     return parts
 
 
@@ -578,6 +594,7 @@ def trex():
         parts.append(rod((-0.15, -0.20, sz * 0.18), (-0.30, -0.24, sz * 0.22), 0.04, ORANGE))
         parts.append(blob((0.05, -0.70, sz * 0.18), (0.13, 0.10, 0.12), RUST))
         parts += eye_white((-0.06, 0.44, sz * 0.20), 0.11, (-0.3, 0.05, sz), 0.07)
+    sing_at((-0.52, 0.18, 0), 0.16, n=(-1, 0, 0), front=-0.08)                          # (its mouth, to sing with)
     return parts
 
 
@@ -596,12 +613,14 @@ def bat():
         parts.append(rod((s * 0.06, -0.24, 0.31), (s * 0.06, -0.32, 0.30), 0.025, WHITE, r2=0.004))
         parts += eye_white((s * 0.14, 0.04, 0.28), 0.09, (s * 0.15, 0, 1), 0.055)
     parts += cheeks((-0.26, 0.26), -0.10, 0.26)
+    sing_at((0, -0.22, 0.31), 0.09)                          # (its mouth, to sing with)
     return parts
 
 
 def grin(cx, cy, z, width, colour=INK, r=0.018, n=7, depth=None):
     """a little smile drawn as a row of beads round a face toward you (cleaner than paint on a curve)"""
     out = []
+    sing_at((cx, cy, z if depth is None else depth(cx)), width)
     for i in range(n):
         x = cx - width + 2 * width * i / (n - 1)
         out.append(blob((x, cy + 0.9 * (x - cx) ** 2 / width, z if depth is None else depth(x)), (r, r, r), colour))
@@ -683,6 +702,7 @@ def beatbot():
     for s in (1, -1):
         parts += eye((s * 0.17, 0.12, 0.20), 0.05, (s * 0.1, 0, 1))
     parts.append(rod((-0.06, 0.04, 0.22), (0.06, 0.04, 0.22), 0.01, DGREEN))
+    sing_at((0, 0.05, 0.21), 0.07)                          # (its mouth, to sing with)
     return parts
 
 
@@ -708,6 +728,7 @@ def bongo():
     parts += whites([(-0.37, -0.22, 0.30), (-0.13, -0.22, 0.30)], 0.08, 0.05)
     parts += cheeks((-0.48, -0.02), -0.34, 0.31, r=0.05)
     parts.append(blob((-0.25, -0.40, 0.32), (0.05, 0.015, 0.02), INK))
+    sing_at((-0.25, -0.38, 0.31), 0.07)                          # (its mouth, to sing with)
     return parts
 
 
@@ -724,6 +745,7 @@ def monkey():
         parts.append(rod((s * 0.66, -0.40, 0), (s * 0.72, -0.40, 0), 0.28, (255, 178, 24), r2=0.06))
         parts.append(blob((s * 0.70, -0.40, 0), (0.04, 0.09, 0.09), RUST))
         parts += eye_white((s * 0.13, 0.14, 0.32), 0.09, (s * 0.15, 0, 1), 0.055)
+    sing_at((0, -0.10, 0.34), 0.08)                          # (its mouth, to sing with)
     return parts
 
 
@@ -1009,6 +1031,7 @@ def morningglory():
               rod((-0.10, -0.30, -0.05), (-0.36, 0.0, -0.05), 0.025, DGREEN), rod((0.0, -0.45, -0.05), (0.26, -0.30, -0.05), 0.025, DGREEN)]
     for x, y in ((-0.48, 0.50), (-0.52, -0.30), (-0.08, -0.58)):
         parts.append(blob((x, y, -0.05), (0.15, 0.14, 0.03), painted(GREEN, (lambda xx, yy, zz, x=x: abs(xx - x) < 0.01, DGREEN))))
+    sing_at((0.18, 0.37, 0.10), 0.05)                          # (its mouth, to sing with)
     return parts
 
 
@@ -1024,6 +1047,7 @@ def alleycat():
         for k in (0, 1):
             parts.append(rod((s * 0.26, 0.06 - 0.05 * k, 0.28), (s * 0.66, 0.10 - 0.10 * k, 0.16), 0.012, INK))
         parts += eye_white((s * 0.16, 0.24, 0.30), 0.09, (s * 0.15, 0, 1), 0.06)
+    sing_at((0, 0.04, 0.33), 0.06)                          # (its mouth, to sing with)
     return parts
 
 
@@ -1054,6 +1078,7 @@ def squirrel():
     for s in (1, -1):
         parts.append(rod((-0.12 + s * 0.16, 0.36, 0), (-0.12 + s * 0.22, 0.58, 0), 0.08, ORANGE, r2=0.01))
         parts += eye_white((-0.12 + s * 0.12, 0.20, 0.22), 0.08, (s * 0.15, 0, 1), 0.05)
+    sing_at((-0.12, 0.03, 0.25), 0.06)                          # (its mouth, to sing with)
     return parts
 
 
@@ -1161,6 +1186,7 @@ def sheep():
         parts.append(blob((s * 0.30, -0.02, 0.14), (0.13, 0.06, 0.06), SLATE))
         parts.append(rod((s * 0.18, -0.46, 0), (s * 0.18, -0.78, 0), 0.06, SLATE))
         parts += eye_white((s * 0.11, -0.06, 0.38), 0.08, (s * 0.15, 0, 1), 0.05)
+    sing_at((0, -0.31, 0.40), 0.06)                          # (its mouth, to sing with)
     return parts
 
 
@@ -1175,6 +1201,7 @@ def shark():
         parts += eye_white((-0.40, -0.16, sz * 0.18), 0.09, (-0.3, 0.05, sz), 0.055)
         parts.append(blob((-0.36, -0.30, sz * 0.22), (0.05, 0.035, 0.02), PINK))
         parts.append(blob((0.02, -0.44, sz * 0.26), (0.16, 0.05, 0.10), BLUE, axis=(0, 0, 1), ang=0.4))
+    sing_at((-0.62, -0.34, 0), 0.10, n=(-1, 0, 0), front=0.0)                          # (its mouth, to sing with)
     return parts
 
 
@@ -1215,6 +1242,7 @@ def seahorse():
     for sz in (1, -1):
         parts += eye_white((-0.12, 0.42, sz * 0.15), 0.08, (-0.3, 0.05, sz), 0.05)
         parts.append(blob((-0.16, 0.28, sz * 0.17), (0.04, 0.03, 0.02), PINK))
+    sing_at((-0.66, 0.42, 0), 0.05, n=(-1, 0, 0), front=0.0)                          # (its mouth, to sing with)
     return parts
 
 
@@ -1329,6 +1357,7 @@ def pizza():
     for cx, cy in ((-0.38, 0.28), (0.30, 0.28), (0.0, -0.10)):
         parts.append(blob((cx, cy, 0.10), (0.10, 0.10, 0.03), RED))
     parts += whites([(-0.12, 0.08, 0.11), (0.12, 0.08, 0.11)], 0.08, 0.05)
+    sing_at((0, -0.06, 0.11), 0.08)                          # (its mouth, to sing with)
     return parts
 
 
@@ -1341,6 +1370,7 @@ def donut():
     parts += whites([(-0.18, -0.30, 0.24), (0.18, -0.30, 0.24)], 0.08, 0.05)
     parts += cheeks((-0.34, 0.34), -0.38, 0.22, r=0.05)
     parts.append(blob((0, -0.46, 0.25), (0.05, 0.015, 0.02), INK))
+    sing_at((0, -0.44, 0.25), 0.07)                          # (its mouth, to sing with)
     return parts
 
 
@@ -1359,6 +1389,7 @@ def banana():
     parts += eyes([(-0.08, 0.10, 0.18), (0.10, 0.08, 0.18)], 0.05)
     parts += cheeks((-0.16, 0.18), -0.04, 0.17, r=0.04)
     parts.append(blob((0.01, -0.04, 0.19), (0.04, 0.012, 0.015), INK))
+    sing_at((0.01, -0.02, 0.19), 0.05)                          # (its mouth, to sing with)
     return parts
 
 

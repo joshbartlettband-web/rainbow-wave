@@ -44,7 +44,7 @@ class Part:
     """a coloured part: a Blender object and its colour (an RGB, or a function of the screen's x, y, z)"""
 
     def __init__(self, obj, colour):
-        self.obj, self.colour = obj, colour
+        self.obj, self.colour, self.eye = obj, colour, False
 
     def rgb(self, p):
         return self.colour(*p) if callable(self.colour) else self.colour
@@ -119,6 +119,27 @@ def ring(c, big, small, colour, to=(0, 1, 0)):
 
 
 BLACK, WHITE, INK = (16, 14, 22), (255, 255, 255), (49, 24, 57)
+DARK, TONGUE = (24, 20, 32), (238, 64, 148)              # an open mouth: inside, and its tongue
+
+# The face's moving parts. Eyes are parts made by eye() and the like (Part.eye); to blink, the screen paints each of
+# their points the colour of the part nearest it that is not an eye: the lid. Mouths are spots recorded while a friend
+# is built (sing_at; smile(), and blender_crew.py's mouth() and grin() record their own): to sing, the screen paints
+# an open mouth there, a little or wide. Both are colours only, worked out here and written beside the slices.
+MOUTHS = []                                              # this friend's: (centre, half-width, facing, how far back)
+NO_BLINK = {"BOOMBOX"}                                   # (its eyes are its speakers)
+NO_SING = {"PUMPKIN"}                                    # (its grin is carved)
+
+
+def sing_at(c, w, n=(0, 0, 1), front=-0.15):
+    """a mouth at c (on or just inside the face), w wide each side of it, facing n; points further back along n than
+    front are never part of it"""
+    MOUTHS.append((np.array(c, float), float(w), unit(n), float(front)))
+
+
+def as_eye(parts):
+    for p in parts:
+        p.eye = True
+    return parts
 
 
 def eye(c, r, gaze):
@@ -127,9 +148,9 @@ def eye(c, r, gaze):
     side = unit(np.cross([0, 1, 0], g)) if abs(g[1]) < 0.9 else np.array([1.0, 0, 0])
     up = unit(np.cross(g, side))
     hi1, hi2 = unit(g + 0.55 * up - 0.45 * side), unit(g - 0.45 * up + 0.4 * side)
-    return [blob(tuple(c), (r, r, r), BLACK, rough=0.08),
-            blob(tuple(c + hi1 * (r * 0.92)), (r * 0.24,) * 3, WHITE),
-            blob(tuple(c + hi2 * (r * 0.97)), (r * 0.1,) * 3, WHITE)]
+    return as_eye([blob(tuple(c), (r, r, r), BLACK, rough=0.08),
+                   blob(tuple(c + hi1 * (r * 0.92)), (r * 0.24,) * 3, WHITE),
+                   blob(tuple(c + hi2 * (r * 0.97)), (r * 0.1,) * 3, WHITE)])
 
 
 def eye_white(c, r, gaze, pupil):
@@ -139,8 +160,8 @@ def eye_white(c, r, gaze, pupil):
     up = unit(np.cross(g, side))
     pc = c + g * (r - pupil * 0.6)
     hi = unit(g + 0.55 * up - 0.45 * side)
-    return [blob(tuple(c), (r, r, r), WHITE), blob(tuple(pc), (pupil,) * 3, BLACK, rough=0.08),
-            blob(tuple(pc + hi * (pupil * 0.95)), (pupil * 0.3,) * 3, WHITE)]
+    return as_eye([blob(tuple(c), (r, r, r), WHITE), blob(tuple(pc), (pupil,) * 3, BLACK, rough=0.08),
+                   blob(tuple(pc + hi * (pupil * 0.95)), (pupil * 0.3,) * 3, WHITE)])
 
 
 def eyes(cs, r, spread=0.25):
@@ -163,7 +184,8 @@ def painted(base, *rules):
 
 def smile(cx, cy, z, width, colour=INK):
     """a test for a little smile painted at (cx, cy) on a face toward you: a gentle curve, its ends rising by
-    0.45 of its half-width"""
+    0.45 of its half-width. It is the friend's mouth, to sing with"""
+    sing_at((cx, cy, z), width)
     return lambda x, y, zz: zz > z and abs(x - cx) < width and abs(y - (cy + 0.45 * (x - cx) ** 2 / width)) < 0.022
 
 
@@ -190,6 +212,7 @@ def duck_shape(body, wing, bill, lower, cheek, with_eyes=True):
               blob(tuple(hc), (hr, hr, hr), body),                                       # the head
               blob((-0.58, 0.18, 0), (0.25, 0.07, 0.17), bill),                           # the bill
               blob((-0.54, 0.11, 0), (0.19, 0.05, 0.13), lower)]
+    sing_at((-0.68, 0.15, 0), 0.13, n=(-1, 0, 0), front=0.0)   # (the bill opens at its tip)
     for s in (1, -1):
         parts.append(blob((0.24, -0.26, s * 0.42), (0.36, 0.20, 0.09), wing, axis=(0, 0, 1), ang=0.25))
         parts.append(blob((-0.36, 0.17, s * 0.27), (0.06, 0.06, 0.03), cheek))
@@ -257,6 +280,7 @@ def wobble():
     for s in (1, -1):
         parts.append(blob((s * 0.38, -0.25, 0.40), (0.08, 0.05, 0.04), PINK))
     parts += eyes([(-0.2, -0.10, 0.44), (0.2, -0.10, 0.44)], 0.12)
+    sing_at((0, -0.36, 0.45), 0.13)                          # (its mouth, to sing with)
     return parts
 
 
@@ -294,6 +318,7 @@ def queen():
         parts.append(blob((s * 0.30, -0.42, -0.05), (0.26, 0.26, 0.05), lower(s)))
     parts += [rod((0.45, -0.55, 0.12), (0.65, 0.25, 0.12), 0.02, SILVER), blob((0.67, 0.33, 0.12), (0.09, 0.09, 0.03), GOLD)]
     parts += eyes([(-0.07, 0.27, 0.12), (0.07, 0.27, 0.12)], 0.06, spread=0.35)
+    sing_at((0, 0.18, 0.13), 0.05)                          # (its mouth, to sing with)
     return parts
 
 
@@ -321,6 +346,7 @@ def peacock():
         parts.append(rod((s * 0.08, -0.6, 0.05), (s * 0.08, -0.74, 0.05), 0.025, TAN))
         parts.append(blob((s * 0.08, -0.75, 0.1), (0.05, 0.02, 0.07), TAN))
     parts += eyes([(-0.06, 0.15, 0.19), (0.06, 0.15, 0.19)], 0.045, spread=0.4)
+    sing_at((0, 0.085, 0.27), 0.035, front=0.0)                          # (its mouth, to sing with)
     return parts
 
 
@@ -355,6 +381,7 @@ def unicorn():
     for (x, y), col in zip(path, [RED, ORANGE, YELLOW, GREEN, BLUE, PURPLE, PURPLE]):
         parts.append(blob((x, y, 0), (0.15, 0.17, 0.17), col))       # (overlapping: one crest, not beads)
     parts += [p for s in (1, -1) for p in eye((-0.12, 0.24, s * 0.21), 0.07, (-0.5, 0.05, s * 0.85))]
+    sing_at((-0.56, 0.02, 0), 0.12, n=(-1, 0, 0), front=0.0)                          # (its mouth, to sing with)
     return parts
 
 
@@ -421,6 +448,7 @@ def boombox():
     for i in range(9):                            # the smile
         x = -0.13 + 0.26 * i / 8
         parts.append(blob((x, -0.55 + 2.2 * x * x, 0.285), (0.03, 0.03, 0.03), INK))
+    sing_at((0, -0.48, 0.29), 0.13)                          # (its mouth, to sing with)
     return parts
 
 
@@ -784,6 +812,8 @@ def slice_model(parts):
     cols = np.zeros((ROWS, LOOPS, ANG, 3))
     nrm = np.zeros((ROWS, LOOPS, ANG, 3))
     cen = np.zeros((ROWS, LOOPS, 2))
+    eye = np.zeros((ROWS, LOOPS, ANG), bool)
+    lids = np.zeros((ROWS, LOOPS, ANG, 3))
     phis = np.arange(ANG) * 2 * math.pi / ANG
     for i, y in enumerate(ys):
         inside = np.zeros((n, n), bool)            # [z, x]
@@ -806,22 +836,68 @@ def slice_model(parts):
                 r[i, l, k] = (pt - Vector((cx, y, cz))).length
                 nrm[i, l, k] = nn.x, nn.y, nn.z
                 best, owner = 9.0, 0
+                near = []
                 for q, t in enumerate(trees):        # the part nearest this point of the skin gives its colour
                     f = t.find_nearest(pt)
-                    if f[0] is not None and f[3] < best - 1e-4:
-                        best, owner = f[3], q
+                    if f[0] is not None:
+                        near.append((f[3], q))
+                        if f[3] < best - 1e-4:
+                            best, owner = f[3], q
                 cols[i, l, k] = parts[owner].rgb((pt.x, pt.y, pt.z))
-    return ys, cen, r, cols, nrm
+                if parts[owner].eye:                 # an eye: its lid, the nearest part that is not one
+                    lid = min(((dd, q) for dd, q in near if not parts[q].eye), default=(0, owner))[1]
+                    eye[i, l, k] = True
+                    lids[i, l, k] = parts[lid].rgb((pt.x, pt.y, pt.z))
+    return ys, cen, r, cols, nrm, eye, lids
 
 
-def palette(cols):
-    """up to 16 colours for a friend: its parts' colours (all of them, when there are 16 or fewer; else the commonest,
-    the rest to the nearest), and each point's index"""
+def palette(cols, more=()):
+    """up to 16 colours for a friend: its parts' colours and the face's (more: the lids' and an open mouth's), all of
+    them when there are 16 or fewer, else the commonest, the rest to the nearest; and each point's index"""
     flat = cols.reshape(-1, 3).astype(int)
-    keys, counts = np.unique(flat, axis=0, return_counts=True)
+    every = np.concatenate([flat] + [np.array(m, int).reshape(-1, 3) for m in more if len(m)])
+    keys, counts = np.unique(every, axis=0, return_counts=True)
     pal = keys[np.argsort(-counts)][:16]
     idx = ((flat[:, None, :] - pal[None, :, :]) ** 2).sum(-1).argmin(-1)
     return pal, idx.reshape(cols.shape[:-1])
+
+
+def nearest(pal, rgb):
+    return int(((np.array(pal, int) - np.array(rgb, int)) ** 2).sum(-1).argmin())
+
+
+def face_fx(name, mouths, ys, cen, r, nrm, eye, lids):
+    """the face's patches, as {(slice, piece, angle): RGB}: 0 the eyes shut, 1 the mouth a little open, 2 wide"""
+    out = [{}, {}, {}]
+    phis = np.arange(ANG) * 2 * math.pi / ANG
+    if name not in NO_BLINK:
+        for i, l, k in zip(*np.nonzero(eye)):
+            out[0][(i, l, k)] = tuple(int(v) for v in lids[i, l, k])
+    if name in NO_SING:
+        return out
+    for c, w, n, front in mouths:
+        side = unit(np.cross([0, 1, 0], n))
+        up = np.cross(n, side)
+        w = w * 1.15                                 # (a singing mouth is a little wider than a smile)
+        for st, hh in ((1, 0.45 * w), (2, 0.95 * w)):
+            for i in range(ROWS):
+                for l in range(LOOPS):
+                    if r[i, l].max() <= 0:
+                        continue
+                    for k in range(ANG):
+                        if r[i, l, k] <= 0:
+                            continue
+                        p = np.array([cen[i, l, 0] + r[i, l, k] * math.cos(phis[k]), ys[i],
+                                      cen[i, l, 1] + r[i, l, k] * math.sin(phis[k])])
+                        q = p - c
+                        if q @ n < front or nrm[i, l, k] @ n < 0.2:
+                            continue
+                        u, v = q @ side, q @ up
+                        vc = -0.4 * hh                   # (it opens downward from where the smile is)
+                        if (u / w) ** 2 + ((v - vc) / (hh * 0.5 + 0.02)) ** 2 < 1:
+                            out[st][(i, l, k)] = TONGUE if v < vc - 0.25 * hh and st == 2 else DARK
+    return out
+
 
 
 HALF = ANG // 2 + 1                       # a mirrored piece keeps half its edge and one more
@@ -849,6 +925,23 @@ def kept(how):
     return list(range(ANG))
 
 
+def fx_bytes(patch, pal, idx, order):
+    """a patch packed: runs of points next to each other round one piece, each run [slice, piece, first angle, count]
+    then its colours, palette indices two to a byte (the first in the high four bits); only points it changes"""
+    pts = sorted((i, order[i, l], k, nearest(pal, rgb)) for (i, l, k), rgb in patch.items()
+                 if (i, l) in order and nearest(pal, rgb) != idx[i, l, k])
+    out, j = bytearray(), 0
+    while j < len(pts):
+        i, pc, k, _ = pts[j]
+        run = 1
+        while j + run < len(pts) and pts[j + run][:2] == (i, pc) and pts[j + run][2] == k + run and run < 255:
+            run += 1
+        cs = [p[3] for p in pts[j:j + run]] + [0]
+        out += bytes([i, pc, k, run]) + bytes(cs[m] << 4 | cs[m + 1] for m in range(0, run, 2))
+        j += run
+    return bytes(out)
+
+
 def write(made):
     """app/sculpt_art.h, packed: each friend a stream of bytes the FM-1 unpacks when the friend is picked (app.c,
     sculpt_unpack). Per slice: its count of pieces; per piece: its centre (x, z: int8, steps of SCULPT_UNIT), how it
@@ -856,13 +949,19 @@ def write(made):
     -7..7; 15 then a whole byte, two four-bit halves), from the first a whole byte, packed two to a byte, the last
     half byte 0 if odd; then its colours round the whole edge as runs, a byte each (palette index, high four bits;
     the run less one, low four). The FM-1 works the surface's direction out again from the edge itself"""
-    streams, pals, units, unpacked = [], [], [], []
-    for f, name, ys, cen, r, cols, nrm in made:
+    streams, pals, units, unpacked, fxs = [], [], [], [], []
+    for f, name, ys, cen, r, cols, nrm, eye, lids, mouths in made:
         rmax = max(float(np.abs(cen).max() + r.max()), 1e-3)
         units.append(rmax / 127)
-        pal, idx = palette(cols)
+        fx = face_fx(name, mouths, ys, cen, r, nrm, eye, lids)
+        pal, idx = palette(cols, [list(p.values()) for p in fx])
         pals.append(pal)
         rr = np.round(r / rmax * 255).clip(0, 255).astype(int)
+        order = {}                                        # (slice, l): the piece's place in its slice, as written
+        for i in range(ROWS):
+            for j, l in enumerate(l for l in range(LOOPS) if rr[i, l].max() > 0):
+                order[i, l] = j
+        fxs.append([fx_bytes(p, pal, idx, order) for p in fx])
         out, size = bytearray(), 0
         for i in range(ROWS):
             pieces = [l for l in range(LOOPS) if rr[i, l].max() > 0]
@@ -915,9 +1014,22 @@ def write(made):
     for i in range(0, len(allb), 40):
         h.append("    " + ",".join(map(str, allb[i:i + 40])) + ",")
     h.append("};")
+    fat, fall = [0], bytearray()
+    for three in fxs:
+        for b in three:
+            fall += b
+            fat.append(len(fall))
+    h.append("/* the face (fx_bytes): per friend three patches, 0 the eyes shut, 1 the mouth a little open, 2 wide */")
+    h.append("static const uint32_t SCULPT_FX_AT[SCULPT_N * 3 + 1] = {" + ", ".join(map(str, fat)) + "};")
+    h.append(f"static const uint8_t SCULPT_FX[{max(len(fall), 1)}] = {{")
+    for i in range(0, len(fall), 40):
+        h.append("    " + ",".join(map(str, fall[i:i + 40])) + ",")
+    if not fall:
+        h.append("    0,")
+    h.append("};")
     (APP / "sculpt_art.h").write_text("\n".join(h) + "\n")
     print(f"wrote app/sculpt_art.h: {len(allb)} B packed for {n} friends ({len(allb) // max(n, 1)} B a friend); "
-          f"unpacked, the largest {max(unpacked)} B")
+          f"unpacked, the largest {max(unpacked)} B; the faces {len(fall)} B")
 
 
 def main():
@@ -929,11 +1041,12 @@ def main():
             continue
         print(name, flush=True)
         bpy.ops.wm.read_factory_settings(use_empty=True)
+        MOUTHS.clear()
         parts = build()
         paint_preview(parts)
         sheets.append((name, turntable(name)))
         if not only:
-            made.append((f, name) + slice_model(parts))
+            made.append((f, name) + slice_model(parts) + (list(MOUTHS),))
     from PIL import ImageDraw
     per = 12                              # friends a sheet
     for p in range(0, len(sheets), per):
@@ -959,4 +1072,5 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    import blender_friends                  # (one copy of this module: blender_crew.py's parts record into its MOUTHS)
+    blender_friends.main()

@@ -504,8 +504,15 @@ static int32_t sc_n = -1, sc_foot;      /* the friend unpacked (SCULPT_FOR's ind
 static uint8_t sc_buf[SCULPT_UNPACKED] PLAT_POOL;   /* its sculpt, unpacked: per slice its pieces, per piece x, z and
                                                        SCULPT_ANG of [distance, direction, colour << 4 | tilt] */
 static uint32_t sc_row[SCULPT_ROWS];     /* where each slice starts in sc_buf */
+/* the face: a blink and a singing mouth are patches of colour over the friend (SCULPT_FX: 0 the eyes shut, 1 the
+   mouth a little open, 2 wide). Each byte a patch changes is kept here first, to put back when it is taken off */
+#define SC_KEEP 1024u
+static uint16_t sc_keep_at[SC_KEEP] PLAT_POOL;
+static uint8_t sc_keep[SC_KEEP] PLAT_POOL;
+static uint32_t sc_kept, sc_face;        /* how many kept; what is on now (bit 0 the blink, bits 1-2 the mouth) */
 static struct {
     uint32_t sounding, kick_at;          /* the voices sounding; when the newest note began */
+    uint32_t blink_at, seed;             /* the next blink; a little random for when */
 } lv;
 /* the colours (HOME + K1): each a run of six from the front line to the back, and the dark its fill sinks into */
 static const uint32_t PALETTE[BG_N][7] = {
@@ -667,6 +674,41 @@ static void sculpt_unpack(int32_t n)
         }
     }
     sc_n = n;
+    sc_kept = sc_face = 0;
+}
+
+static void sculpt_patch(uint32_t j)     /* one of the face's patches on (see SCULPT_FX) */
+{
+    const uint8_t *s = &SCULPT_FX[SCULPT_FX_AT[(uint32_t)sc_n * 3u + j]], *e = &SCULPT_FX[SCULPT_FX_AT[(uint32_t)sc_n * 3u + j + 1u]];
+    while (s + 4 <= e) {                 /* runs: slice, piece, first angle, count, then the colours two to a byte */
+        uint32_t row = s[0], pc = s[1], a = s[2], cnt = s[3], i;
+        s += 4;
+        if (row < SCULPT_ROWS && pc < sc_buf[sc_row[row]]) {
+            uint32_t base = sc_row[row] + 1u + pc * (2u + 3u * SCULPT_ANG) + 2u;
+            for (i = 0; i < cnt && sc_kept < SC_KEEP; i++) {
+                uint32_t at = base + ((a + i) % SCULPT_ANG) * 3u + 2u, c = (s[i >> 1] >> ((i & 1u) ? 0 : 4)) & 15u;
+                sc_keep_at[sc_kept] = (uint16_t)at;
+                sc_keep[sc_kept++] = sc_buf[at];
+                sc_buf[at] = (uint8_t)(c << 4 | (sc_buf[at] & 15u));
+            }
+        }
+        s += (cnt + 1u) >> 1;
+    }
+}
+
+static void sculpt_face(uint32_t want)   /* bit 0: eyes shut; bits 1-2: the mouth, 0 shut, 1 a little open, 2 wide */
+{
+    if (sc_n < 0 || want == sc_face)
+        return;
+    while (sc_kept) {                    /* what is on, off again (the last kept, put back first) */
+        sc_kept--;
+        sc_buf[sc_keep_at[sc_kept]] = sc_keep[sc_kept];
+    }
+    if (want & 1u)
+        sculpt_patch(0);
+    if (want >> 1 & 3u)
+        sculpt_patch(want >> 1 & 3u);
+    sc_face = want;
 }
 
 static void sculpt_init(void)
@@ -781,6 +823,19 @@ static void terrain_geom(float pos)
             sculpt_unpack(x);
     if (sc_n < 0)
         return;
+    {                                    /* the face: a blink every few seconds; singing, the mouth open with the sound,
+                                            wide for a moment at each new note */
+        uint32_t want = 0;
+        if (lv.blink_at == 0u || now > lv.blink_at + 150u) {   /* (the last one over: when the next is) */
+            lv.seed = lv.seed * 1664525u + 1013904223u;
+            lv.blink_at = now + 2200u + (lv.seed >> 16) % 3800u;
+        }
+        if (now >= lv.blink_at && now < lv.blink_at + 150u)
+            want |= 1u;
+        if (sounding)
+            want |= (kick < 0.25f || level > 0.5f ? 2u : 1u) << 1;
+        sculpt_face(want);
+    }
     for (d = 0; d < nl; d++) {
         float z = (float)d / (nl - 1), g = 1.0f - z, near = 0.0f, jump, jl = 0.0f, jr = 0.0f, a, pu = 1.0f - z;
         float base = 240.0f - g * 260.0f + (2.5f + 4.0f * level) * fm_sin_turns(swell - g * 1.5f);   /* past the top */
@@ -1088,6 +1143,8 @@ int app_expect(const char *what, int *got)
         *got = set.fill;
     else if (!strcmp(what, "table"))
         *got = set.table;
+    else if (!strcmp(what, "mouth"))    /* the face's mouth: 0 shut, 1 a little open, 2 wide */
+        *got = (int)(sc_face >> 1 & 3u);
     else if (!strncmp(what, "fx", 2))   /* fxN: pedal N's flavour */
         *got = (int)fx_get((uint32_t)atoi(what + 2));
     else if (!strcmp(what, "cores"))
