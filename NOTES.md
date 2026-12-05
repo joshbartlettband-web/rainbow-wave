@@ -6,8 +6,8 @@ on December 3. Read `README.md` first, and `WRITING.md` before writing anything.
 ## Where it stands
 
 Version 0.1. It passes the host simulator's checks, builds for the FM-1 and runs in the browser, but nobody has played
-it on a real FM-1 yet. The image is 633,464 B of the 823,228 B app slot (the 3D friends 359 KB of it and their faces 22 KB,
-their pictures about 64 KB); RAM .data+.bss 91,464 B of 98,304, the wavetables most of it; pool 327,616 B of 344,064. RAM is tight:
+it on a real FM-1 yet. The image is 659,144 B of the 823,228 B app slot (the 3D friends 380 KB of it and their faces 26 KB,
+their pictures about 64 KB); RAM .data+.bss 92,104 B of 98,304, the wavetables most of it; pool 330,688 B of 344,064. RAM is tight:
 a big new buffer that is only read from the main loop belongs in the pool (`PLAT_POOL`).
 
 The package identity is `FM-1_2710` (`app/fm1.toml`). Keep it: it's how the installer and the FM-1 know it, and a new
@@ -45,6 +45,10 @@ pattern on a big flat face (Fire Truck's stripe, the bus's) can look wrong there
 - The engine (`app/dsp/wt.c`): 16 waves a table, each at five widths so high notes stay clean. Velocity and the key
   move a note along the table. The voice pedals (bottom row: WARP, UNISON, GLIDE, FILTER) and the sub (ALGORITHM)
   live there; the pedalboard (top row) is `app/dsp/fx.c`. Every pedal also changes the picture, in `terrain_geom`.
+- Each slice keeps 80 points round each piece, crowded toward the front (`SCULPT_WARP`) where the faces are. An
+  eye set in a face is painted on it, not stuck out of it: on the screen each line's height is how far forward the
+  friend comes, so a ball standing out of a face drags every line across it into a peak. Keep faces' features on
+  fairly flat, forward-facing surfaces for the same reason (Donut's face sits below its hole, not beside it).
 - The faces: blinking eyes and a singing mouth are patches of color written beside each friend's slices
   (`SCULPT_FX` in sculpt_art.h: eyes shut, mouth a little open, mouth wide), worked out in blender_friends.py
   (`face_fx`). Eyes are parts made by `eye()` and its kin; a mouth is wherever `smile()`, `mouth()`, `grin()` or
