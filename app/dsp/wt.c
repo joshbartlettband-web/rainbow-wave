@@ -95,7 +95,7 @@ void wt_build(const wt_sound_t *s)
         float t = (float)f / (float)(WT_FRAMES - 1u), peak = 0.0f, scale = 0.0f;
         if (s->shape) {                  /* the shape's harmonics: a plain DFT, WT_HARM of them */
             for (i = 0; i < SHAPE_N; i++)
-                w[i] = s->shape((float)i / (float)SHAPE_N, t);
+                w[i] = s->shape((float)i / (float)SHAPE_N, t, s->p);
             for (h = 1; h <= WT_HARM; h++) {
                 float re = 0.0f, im = 0.0f;
                 uint32_t k = 0;
@@ -109,7 +109,7 @@ void wt_build(const wt_sound_t *s)
             }
         } else {
             for (h = 1; h <= WT_HARM; h++) {
-                phs_s[h] = s->spec(h, t);
+                phs_s[h] = s->spec(h, t, s->p);
                 phs_c[h] = 0.0f;
             }
         }

@@ -1,8 +1,17 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-only
-"""Rainbow Wave: the crew's pictures, from Rainbow mode's own art (tools/gen_kid_art.py in a felucca-rainbow
-checkout), as RGB565 for the FM-1: crew_art.h, committed (the release builder needs no PIL). Run it again after the
-art changes, with RAINBOW_DIR the felucca-rainbow checkout:
+"""Rainbow Wave: the crew, from Rainbow mode (tools/gen_kid_art.py in a felucca-rainbow checkout): every one of its
+friends, the ones drawn after TV and film characters swapped for Rainbow mode's own original stand-ins (STAND_INS).
+
+Writes, all committed (the release builder needs neither Rainbow mode nor PIL):
+
+  crew_art.h       the pictures: 48 by 48, each with its own 16 colours (CREW_PAL, RGB565; index 0 see-through) and
+                   two pixels a byte (CREW_PIX, the left one in the high four bits)
+  dsp/crew_list.h  the crew in PRESET's order: each friend's name, its band's colour (the picture's commonest) and its
+                   sound (dsp/crew.c's S_* recipes, chosen here after its sound in Rainbow mode)
+  words.tsv        the names for the screen reader, added below the ones already there
+
+Rainbow Wave's first fourteen keep their places (a saved friend stays the same), then Rainbow mode's own order:
 
   RAINBOW_DIR=../felucca-rainbow python3 app/tools/crew_art.py      (from the top)
 """
@@ -17,8 +26,41 @@ ROOT = Path(os.environ["RAINBOW_DIR"]).resolve()
 sys.path.insert(0, str(ROOT / "tools"))
 import gen_kid_art as g  # noqa: E402
 
-CREW = ["DUCKY", "KITTY", "POM-POM", "WOBBLE", "STRETCH", "QUEEN BUTTERFLY", "PEACOCK", "AXOLOTL", "COOL DUCKY",
-        "UNICORN", "APRIL", "FLYTRAP", "NIGHT LIGHT", "BOOMBOX"]           # (dsp/crew.c's order)
+FIRST = ["DUCKY", "KITTY", "POM-POM", "WOBBLE", "STRETCH", "QUEEN BUTTERFLY", "PEACOCK", "AXOLOTL", "COOL DUCKY",
+         "UNICORN", "APRIL", "FLYTRAP", "NIGHT LIGHT", "BOOMBOX"]
+
+# each friend's sound: a recipe in dsp/crew.c, after its sound in Rainbow mode (firmware/src/kid.c, KID_SOUND)
+SOUND = {
+    "DUCKY": "S_DUCKY", "KITTY": "S_KITTY", "POM-POM": "S_POMPOM", "WOBBLE": "S_WOBBLE", "STRETCH": "S_STRETCH",
+    "QUEEN BUTTERFLY": "S_QUEEN", "PEACOCK": "S_PEACOCK", "AXOLOTL": "S_AXOLOTL", "COOL DUCKY": "S_COOLDUCKY",
+    "UNICORN": "S_UNICORN", "APRIL": "S_APRIL", "FLYTRAP": "S_FLYTRAP", "NIGHT LIGHT": "S_NIGHTLIGHT",
+    "BOOMBOX": "S_BOOMBOX",
+    "PINK DUCKY": "S_FLUTE", "GIRAFFE": "S_MARIMBA", "GOO": "S_WOWBASS", "GOOBERT": "S_SQUISH",
+    "SPOTTY PUP": "S_PULSELEAD", "FUZZY": "S_VOXLEAD", "BIG BLUE": "S_FULLORGAN", "SCISSORS": "S_DRUMKIT",
+    "GHOST": "S_CHOIR", "SPIDER": "S_SYNCLEAD", "BUTTERFLY": "S_BELL", "FROG": "S_WAVEBASS", "ROBOT": "S_8BIT",
+    "RAINBOW": "S_CLOUDPAD", "PRINCESS DUCKY": "S_CHIPCHOIR", "FOX": "S_STEPLEAD", "CHICK": "S_SINEKEY",
+    "PUMPKIN": "S_GLITCH", "BUNNY": "S_PLUCK", "PANDA": "S_PAD", "PENGUIN": "S_WAVELEAD", "OWL": "S_WHISPER",
+    "BEE": "S_BUZZ", "LADYBUG": "S_BELLTREE", "DINO": "S_ACID", "WHALE": "S_FROZEN", "OCTOPUS": "S_MARIMBA",
+    "FISH": "S_FMPLUCK", "TURTLE": "S_HANDDRUM", "ICE CREAM": "S_RINGBELL", "CUPCAKE": "S_JAZZPERC",
+    "ROCKET": "S_ARCADE", "STRAWBERRY": "S_PLUCK", "STAR": "S_BELL", "T-REX": "S_GROWL", "BAT": "S_THEREMIN",
+    "HORSE": "S_TWANG", "CACTUS": "S_TWANG", "VACUUM": "S_HOOVER", "ALIEN": "S_SWOOPSAWS", "BEAT BOT": "S_DRUMKIT",
+    "TOY DRUM": "S_TOYDRUM", "BONGO": "S_BONGO", "MONKEY": "S_CYMBAL", "ELEPHANT": "S_BRASS", "RACE CAR": "S_SYNCLEAD",
+    "JELLYFISH": "S_STRINGS", "BEAR": "S_SAWBASS", "SNOWMAN": "S_RINGBELL", "CRAB": "S_CLAV", "WOLF": "S_HOWL",
+    "CAMEL": "S_SAWLEAD", "SCIENTIST": "S_ACID", "SUNFLOWER": "S_SOFTACID", "RAINBOW MOM": "S_RESO",
+    "DRAGON DUCK": "S_DRAGON", "GREEN GRANNY": "S_GOSPEL", "GREEN QUEEN": "S_STRINGS", "KING AXOLOTL": "S_FANFARE",
+    "PIXIE": "S_TWINKLE", "MORNING GLORY": "S_WIND", "ALLEY CAT": "S_FATBASS", "LION CUB": "S_ORGAN",
+    "SQUIRREL": "S_WIRE", "GOLDENROD": "S_STRINGS", "PIANO PAL": "S_PIANO", "FLUTE BIRD": "S_FLUTE",
+    "SAX CAT": "S_SAX", "COW": "S_DRONE", "PIG": "S_ORGAN", "SHEEP": "S_PWMSTRINGS", "SHARK": "S_FMBASS",
+    "SEAHORSE": "S_GLASS", "STARFISH": "S_BOWL", "SNAIL": "S_SNAIL", "CATERPILLAR": "S_BOOP", "FIREFLY": "S_PING",
+    "TRICERATOPS": "S_TUBA", "STEGOSAURUS": "S_RASPY", "PIZZA": "S_MARIMBA", "DONUT": "S_WIDEPAD",
+    "BANANA": "S_BOING", "TRAIN": "S_CHUG", "FIRE TRUCK": "S_SIREN", "SCHOOL BUS": "S_TOMS",
+    "HELICOPTER": "S_WHOOSH", "HOT DOG": "S_KAZOO", "GOLD DUCKY": "S_ROCKORGAN",
+}
+SPOKEN = {"POM-POM": "pom pom", "T-REX": "t rex"}
+BAND = {"DUCKY": 0xFFD82E, "KITTY": 0xFF9CC8, "POM-POM": 0xFF6EB4, "WOBBLE": 0x50C85A, "STRETCH": 0xFF8C1E,
+        "QUEEN BUTTERFLY": 0x3CB4DC, "PEACOCK": 0x2EB8A6, "AXOLOTL": 0xFF9CB8, "COOL DUCKY": 0x3880F4,
+        "UNICORN": 0xC88CFF, "APRIL": 0xC88C50, "FLYTRAP": 0x8CDC3C, "NIGHT LIGHT": 0x9658E2,
+        "BOOMBOX": 0xEC3440}                                               # (the first fourteen's own, chosen by hand)
 KEY = 0xF81F                                                               # see-through
 
 
@@ -27,22 +69,75 @@ def rgb565(r, gr, b):
     return 0xF81E if v == KEY else v                                       # (a real magenta stays visible)
 
 
+def crew():
+    """[(name, picture function)] in PRESET's order, the look-alikes swapped for their stand-ins"""
+    out = []
+    for name, f in g.FRIENDS:
+        if name in g.STAND_INS:
+            name, f = g.STAND_INS[name]
+        out.append((name, f))
+    art = dict(out)
+    rest = [(n, f) for n, f in out if n not in FIRST]
+    return [(n, art[n]) for n in FIRST] + rest
+
+
 def main():
-    art = dict(g.FRIENDS)
-    out = ["/* Made by tools/crew_art.py from Rainbow mode's tools/gen_kid_art.py: do not edit. */", "#pragma once",
-           "#include <stdint.h>", "#define CREW_ART_W 48", f"#define CREW_ART_KEY 0x{KEY:04X}u   /* see-through */",
-           f"static const uint16_t CREW_ART[{len(CREW)}][48 * 48] = {{"]
-    for name in CREW:
-        im = art[name]().im.convert("RGBA")
+    friends = crew()
+    pix, pals, rows = [], [], []
+    for name, f in friends:
+        im = f().im.convert("RGBA")
         assert im.size == (48, 48), name
         px = [rgb565(r, gr, b) if a >= 128 else KEY for r, gr, b, a in (im.getpixel((x, y)) for y in range(48) for x in range(48))]
-        out.append(f"    {{ /* {name} */")
-        for y in range(48):
-            out.append("        " + ",".join(f"0x{v:04X}" for v in px[y * 48:(y + 1) * 48]) + ",")
-        out.append("    },")
-    out.append("};")
-    (APP / "crew_art.h").write_text("\n".join(out) + "\n", encoding="utf-8")
-    print(f"crew_art.h: {len(CREW)} pictures")
+        counts = {}
+        for v in px:
+            if v != KEY:
+                counts[v] = counts.get(v, 0) + 1
+        pal = [KEY] + sorted(counts, key=lambda v: -counts[v])[:15]
+        if len(counts) > 15:
+            print(f"  {name}: {len(counts)} colours, the rarest {len(counts) - 15} to the nearest")
+
+        def near(v):
+            if v in pal:
+                return pal.index(v)
+            r, gg, b = v >> 11, v >> 5 & 63, v & 31
+            return min(range(1, len(pal)), key=lambda i: (r - (pal[i] >> 11)) ** 2 + ((gg - (pal[i] >> 5 & 63)) // 2) ** 2 + (b - (pal[i] & 31)) ** 2)
+        idx = [near(v) for v in px]
+        pix.append(bytes(idx[i] << 4 | idx[i + 1] for i in range(0, 48 * 48, 2)))
+        pals.append(pal + [0] * (16 - len(pal)))
+        # the band's colour: the commonest colour that is neither the outline's nor nearly black or white
+        best = next((v for v in sorted(counts, key=lambda v: -counts[v])
+                     if 60 < ((v >> 11) * 8 + (v >> 5 & 63) * 4 + (v & 31) * 8) < 640), pal[1])
+        rgb = BAND.get(name, ((best >> 11) * 255 // 31) << 16 | ((best >> 5 & 63) * 255 // 63) << 8 | (best & 31) * 255 // 31)
+        if name not in SOUND:
+            raise SystemExit(f"crew_art.py: {name} has no sound in SOUND")
+        rows.append(f'    F("{name}", 0x{rgb:06X}u, {SOUND[name]}),')
+    n = len(friends)
+    h = ["/* Made by tools/crew_art.py from Rainbow mode's tools/gen_kid_art.py: do not edit. The crew's pictures: 48 by",
+         " * 48, each with its own 16 colours (CREW_PAL, RGB565, index 0 see-through) and two pixels a byte (CREW_PIX, the",
+         " * left one in the high four bits). */", "#pragma once", "#include <stdint.h>", "#define CREW_ART_W 48",
+         f"static const uint16_t CREW_PAL[{n}][16] = {{"]
+    for (name, _), pal in zip(friends, pals):
+        h.append("    {" + ",".join(f"0x{v:04X}" for v in pal) + "},   /* " + name + " */")
+    h.append("};")
+    h.append(f"static const uint8_t CREW_PIX[{n}][48 * 48 / 2] = {{")
+    for (name, _), p in zip(friends, pix):
+        h.append(f"    {{ /* {name} */")
+        for i in range(0, len(p), 48):
+            h.append("        " + ",".join(str(b) for b in p[i:i + 48]) + ",")
+        h.append("    },")
+    h.append("};")
+    (APP / "crew_art.h").write_text("\n".join(h) + "\n", encoding="utf-8")
+    (APP / "dsp" / "crew_list.h").write_text(
+        "/* Made by tools/crew_art.py: do not edit. The crew in PRESET's order: F(name, the band's colour, sound) */\n"
+        f"#define CREW_LIST_N {n}u\n#define CREW_LIST \\\n" + " \\\n".join(rows) + "\n", encoding="utf-8")
+    words = (APP / "words.tsv").read_text(encoding="utf-8").splitlines()
+    have = {w.split("\t")[0] for w in words if "\t" in w}
+    add = [f"{name}\t{SPOKEN.get(name, name.lower())}" for name, _ in friends if name not in have]
+    if add:
+        at = max(i for i, w in enumerate(words) if w.split("\t")[0] in {nm for nm, _ in friends}) + 1
+        words[at:at] = add
+        (APP / "words.tsv").write_text("\n".join(words) + "\n", encoding="utf-8")
+    print(f"crew_art.h, dsp/crew_list.h: {n} friends; words.tsv: {len(add)} names added")
 
 
 if __name__ == "__main__":

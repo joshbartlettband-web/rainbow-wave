@@ -134,7 +134,6 @@ static struct {
     float flow;                          /* the landscape's drift */
     uint32_t band_until;                 /* the band shows the name (or a message) until then, then gets out of the way */
     uint8_t band_shown;
-    uint8_t fine;                        /* EDIT: 120 lines, not 80 (not kept: a try) */
     uint8_t redraw_band;
 } ui;
 
@@ -295,10 +294,6 @@ static void input(void)
             }
         } else if (k == B_HOME) {
             ui.redraw_band = 1;
-        } else if (k == B_EDIT && (btn >> B_HOME & 1u)) {   /* HOME held and EDIT: 80 lines or 120 */
-            ui.fine ^= 1u;
-            band_note("LINES", ui.fine ? "120" : "80");
-            pedal_used |= bit;
         } else if (PEDAL[k]) {
             pedal_used &= ~bit;          /* pressed: a tap, unless the knobs are turned before it is let go */
         }
@@ -423,7 +418,7 @@ static void lights(void)
  * and the lines answer the notes: the ripples swell with the sound, the line playing the wave now (white) leaps the
  * most, every new note sends a jump rolling back through them, and higher notes make them run faster. */
 #define BAND_H 56
-#define TLMAX 120                        /* the lines: 80, or 120 (EDIT) */
+#define TLMAX 80                         /* the lines */
 #define SC_PX 92.0f                      /* screen pixels to a unit of the sculpt */
 #define SC_UP 0.62f                      /* of SC_PX: up for a unit toward you */
 #define SC_LIFT 0.25f                    /* units: the figure lifted off the ground, so its sides show */
@@ -432,9 +427,12 @@ static void lights(void)
 static int16_t ty[TLMAX][240] PLAT_POOL;
 static uint16_t tpix[TLMAX][240] PLAT_POOL;   /* under each line: the friend's colour there, or NONE */
 static uint16_t tcol[TLMAX], tfill[TLMAX];
-static int32_t nl = 64;                  /* the lines drawn now */
+static const int32_t nl = TLMAX;
 static float sc_cos[256], sc_sin[256];   /* a turn in 256 steps */
-static int32_t sc_n, sc_foot[SCULPT_N];  /* the friend's sculpt; each sculpt's lowest slice */
+static int32_t sc_n = -1, sc_foot;      /* the friend unpacked (SCULPT_FOR's index); its lowest slice */
+static uint8_t sc_buf[SCULPT_UNPACKED] PLAT_POOL;   /* its sculpt, unpacked: per slice its pieces, per piece x, z and
+                                                       SCULPT_ANG of [distance, direction, colour << 4 | tilt] */
+static uint32_t sc_row[SCULPT_ROWS];     /* where each slice starts in sc_buf */
 static struct {
     uint32_t sounding, kick_at;          /* the voices sounding; when the newest note began */
 } lv;
@@ -456,17 +454,140 @@ static uint16_t shade565(uint16_t c, float f)
     return (uint16_t)(r << 11 | g << 5 | b);
 }
 
+static float atan2_turns(float y, float x)   /* the angle of (x, y), 0 .. 1 of a turn */
+{
+    float ax = fm_fabsf(x), ay = fm_fabsf(y), a, q, r;
+    if (ax < 1e-9f && ay < 1e-9f)
+        return 0.0f;
+    a = (ax < ay ? ax : ay) / (ax < ay ? ay : ax);
+    q = a * a;
+    r = ((-0.0464964749f * q + 0.15931422f) * q - 0.327622764f) * q * a + a;   /* atan, on 0 .. 1 */
+    if (ay > ax)
+        r = 1.5707963f - r;
+    if (x < 0.0f)
+        r = 3.1415927f - r;
+    if (y < 0.0f)
+        r = -r;
+    r *= 1.0f / FM_TWO_PI;
+    return r < 0.0f ? r + 1.0f : r;
+}
+
+/* a friend's sculpt, unpacked into sc_buf (blender_friends.py, write: what the packed bytes are), and each point's
+ * surface direction worked out again from the edge: round the upright axis from the points either side of it, up or
+ * down from how the edge narrows or widens from the slice below to the one above */
+static void sculpt_unpack(int32_t n)
+{
+    static uint8_t fill[SCULPT_ANG];
+    const uint8_t *s = &SCULPT_DATA[SCULPT_AT[n]];
+    const float unit = SCULPT_UNIT[n], ur = unit * 127.0f / 255.0f, dy = 1.44f / (float)(SCULPT_ROWS - 1u);
+    uint32_t o = 0, row, i, k;
+    int32_t pc;
+    sc_foot = 0;
+    for (row = 0; row < SCULPT_ROWS; row++) {
+        sc_row[row] = o;
+        pc = *s++;
+        sc_buf[o++] = (uint8_t)pc;
+        if (pc)
+            sc_foot = (int32_t)row;
+        for (; pc > 0; pc--) {
+            uint8_t *pt = &sc_buf[o + 2u];
+            uint32_t how = s[2], cnt = how ? SCULPT_HALF : SCULPT_ANG, ni = 0;
+            int32_t v;
+            sc_buf[o] = s[0];
+            sc_buf[o + 1u] = s[1];
+            s += 3;
+            o += 2u + 3u * SCULPT_ANG;
+#define NIB() ((s[ni >> 1] >> ((ni & 1u) ? 0 : 4)) & 15u)
+            for (k = 0; k < SCULPT_ANG; k++)
+                fill[k] = 0;
+            v = (int32_t)NIB() << 4;
+            ni++;
+            v |= (int32_t)NIB();
+            ni++;
+            for (i = 0; i < cnt; i++) {  /* the edge, by the angles kept */
+                uint32_t at = how == 1u ? (SCULPT_ANG * 3u / 4u + i) % SCULPT_ANG : i;
+                if (i) {
+                    uint32_t x = NIB();
+                    ni++;
+                    if (x == 15u) {
+                        v = (int32_t)NIB() << 4;
+                        ni++;
+                        v |= (int32_t)NIB();
+                        ni++;
+                    } else {
+                        v += (x & 1u) ? -(int32_t)((x + 1u) >> 1) : (int32_t)(x >> 1);
+                    }
+                }
+                pt[at * 3u] = (uint8_t)v;
+                fill[at] = 1;
+            }
+#undef NIB
+            s += (ni + 1u) >> 1;
+            for (k = 0; k < SCULPT_ANG && how; k++)   /* and the rest, mirrored */
+                if (!fill[k])
+                    pt[k * 3u] = pt[((how == 1u ? SCULPT_ANG / 2u + SCULPT_ANG - k : SCULPT_ANG - k) % SCULPT_ANG) * 3u];
+            for (k = 0; k < SCULPT_ANG;) {   /* the colours: runs */
+                uint32_t b = *s++, run = (b & 15u) + 1u, j;
+                for (j = 0; j < run && k < SCULPT_ANG; j++, k++)
+                    pt[k * 3u + 2u] = (uint8_t)(b & 0xF0u);
+            }
+        }
+    }
+    for (row = 0; row < SCULPT_ROWS; row++) {   /* the surface's directions */
+        uint32_t at = sc_row[row] + 1u;
+        for (pc = sc_buf[sc_row[row]]; pc > 0; pc--, at += 2u + 3u * SCULPT_ANG) {
+            float cx = (float)(int8_t)sc_buf[at] * unit, cz = (float)(int8_t)sc_buf[at + 1u] * unit;
+            uint8_t *pt = &sc_buf[at + 2u];
+            const uint8_t *nb[2] = {0, 0};   /* the piece nearest it in the slice above, and below */
+            float nbx[2] = {0}, nbz[2] = {0};
+            uint32_t side;
+            for (side = 0; side < 2u; side++) {
+                int32_t r2 = (int32_t)row + (side ? 1 : -1), q;
+                float best = 1e9f;
+                uint32_t a2;
+                if (r2 < 0 || r2 >= (int32_t)SCULPT_ROWS)
+                    continue;
+                a2 = sc_row[r2] + 1u;
+                for (q = sc_buf[sc_row[r2]]; q > 0; q--, a2 += 2u + 3u * SCULPT_ANG) {
+                    float x2 = (float)(int8_t)sc_buf[a2] * unit, z2 = (float)(int8_t)sc_buf[a2 + 1u] * unit;
+                    float dd = (x2 - cx) * (x2 - cx) + (z2 - cz) * (z2 - cz);
+                    if (dd < best) {
+                        best = dd;
+                        nb[side] = &sc_buf[a2 + 2u];
+                        nbx[side] = x2 - cx;
+                        nbz[side] = z2 - cz;
+                    }
+                }
+            }
+            for (k = 0; k < SCULPT_ANG; k++) {
+                uint32_t kp = (k + 1u) % SCULPT_ANG, km = (k + SCULPT_ANG - 1u) % SCULPT_ANG;
+                uint32_t e = k * 256u / SCULPT_ANG, ep = kp * 256u / SCULPT_ANG, em = km * 256u / SCULPT_ANG;
+                float tx = (float)pt[kp * 3u] * sc_cos[ep] - (float)pt[km * 3u] * sc_cos[em];
+                float tz = (float)pt[kp * 3u] * sc_sin[ep] - (float)pt[km * 3u] * sc_sin[em];
+                float r0 = (float)pt[k * 3u] * ur, ra, rb, sl, up;
+                ra = nb[0] ? (float)nb[0][k * 3u] * ur + nbx[0] * sc_cos[e] + nbz[0] * sc_sin[e] : 0.0f;   /* above */
+                rb = nb[1] ? (float)nb[1][k * 3u] * ur + nbx[1] * sc_cos[e] + nbz[1] * sc_sin[e] : 0.0f;   /* below */
+                sl = (nb[0] && nb[1]) ? (rb - ra) / (2.0f * dy) : nb[1] ? (rb - r0) / dy * 0.5f + (r0 - 0.0f) / dy * 0.5f
+                                                                        : (r0 - ra) / dy * 0.5f - r0 / dy * 0.5f;
+                if (!nb[0] && !nb[1])
+                    sl = 0.0f;
+                up = sl / fm_sqrtf(1.0f + sl * sl);
+                pt[k * 3u + 1u] = (uint8_t)((int32_t)(atan2_turns(-tx, tz) * 256.0f + 0.5f) & 255);
+                pt[k * 3u + 2u] = (uint8_t)((pt[k * 3u + 2u] & 0xF0u) |
+                                            (uint32_t)fm_clampf((up + 1.0f) * 7.5f + 0.5f, 0.0f, 15.0f));
+            }
+        }
+    }
+    sc_n = n;
+}
+
 static void sculpt_init(void)
 {
-    int32_t k, n, row;
+    int32_t k;
     for (k = 0; k < 256; k++) {
         sc_cos[k] = fm_cosf((float)k * FM_TWO_PI / 256.0f);
         sc_sin[k] = fm_sinf((float)k * FM_TWO_PI / 256.0f);
     }
-    for (n = 0; n < (int32_t)SCULPT_N; n++)
-        for (row = 0; row < (int32_t)SCULPT_ROWS; row++)
-            if (SCULPT_DATA[SCULPT_ROW[n][row]])
-                sc_foot[n] = row;
 }
 
 /* the line's slice of the friend: each piece's edge turned round the figure's upright axis, the nearest wins, into
@@ -480,12 +601,12 @@ static void sculpt_row(int32_t d, float g, float ca, float sa, float *prof, uint
     float sink = 1.0f;
     if (v < -0.5f || row < 0 || row >= (int32_t)SCULPT_ROWS)
         return;
-    if (sc_foot[sc_n] - row < SC_FOOT) { /* near its foot the figure eases down into the ground, so its front
+    if (sc_foot - row < SC_FOOT) {       /* near its foot the figure eases down into the ground, so its front
                                             carries on into the landscape instead of standing on a wall */
-        float u = fm_clampf((float)(sc_foot[sc_n] - row) / (float)SC_FOOT, 0.0f, 1.0f);
+        float u = fm_clampf((float)(sc_foot - row) / (float)SC_FOOT, 0.0f, 1.0f);
         sink = u * u * (3.0f - 2.0f * u);
     }
-    p = &SCULPT_DATA[SCULPT_ROW[sc_n][row]];
+    p = &sc_buf[sc_row[row]];
     for (n = *p++; n > 0; n--, p += 2u + 3u * SCULPT_ANG) {
         const uint8_t *pt = p + 2;
         float cx = (float)(int8_t)p[0] * unit, cz = (float)(int8_t)p[1] * unit, psx = 0.0f, pz = 0.0f;
@@ -538,13 +659,13 @@ static void terrain_geom(float pos)
         lv.kick_at = now;
     lv.sounding = sounding;
     kick = (float)(now - lv.kick_at) * (1.0f / 650.0f);
-    nl = ui.fine ? 120 : 80;
     hi = pos >= 0.0f ? (int)((1.0f - pos) * (nl - 1) + 0.5f) : -1;
     rest = (int)((1.0f - base_pos) * (nl - 1) + 0.5f);
-    sc_n = 0;
-    for (x = 0; x < (int32_t)SCULPT_N; x++)
-        if (SCULPT_FOR[x] == set.friend)
-            sc_n = x;
+    for (x = 0; x < (int32_t)SCULPT_N; x++)   /* a new friend: its sculpt unpacked */
+        if (SCULPT_FOR[x] == set.friend && x != sc_n)
+            sculpt_unpack(x);
+    if (sc_n < 0)
+        return;
     for (d = 0; d < nl; d++) {
         float z = (float)d / (nl - 1), g = 1.0f - z, near = 0.0f, jump = 0.0f, a;
         float base = 240.0f - g * 260.0f + (2.5f + 4.0f * level) * fm_sin_turns(swell - g * 1.5f);   /* past the top */
@@ -676,13 +797,17 @@ static void band_draw(void)
 {
     const crew_t *c = &CREW[set.friend];
     uint32_t x, y;
-    const uint16_t *pic = CREW_ART[set.friend];
+    const uint8_t *pic = CREW_PIX[set.friend];
+    const uint16_t *pal = CREW_PAL[set.friend];
     char t[40];
     cv_begin(240, BAND_H, c565(c->rgb));
     for (y = 0; y < CREW_ART_W; y++)
         for (x = 0; x < CREW_ART_W; x++)
-            if (pic[y * CREW_ART_W + x] != CREW_ART_KEY)
-                cv_pset((int32_t)(4u + x), (int32_t)(4u + y), pic[y * CREW_ART_W + x]);
+        {                                /* (two pixels a byte, each a colour of the picture's own sixteen; 0 none) */
+            uint32_t c = (pic[(y * CREW_ART_W + x) >> 1] >> ((x & 1u) ? 0 : 4)) & 15u;
+            if (c)
+                cv_pset((int32_t)(4u + x), (int32_t)(4u + y), pal[c]);
+        }
     if (ui.btn >> B_HOME & 1u) {         /* HOME held: the grown-ups' numbers */
         char n[12];
         t[0] = 0;
@@ -795,8 +920,6 @@ int app_expect(const char *what, int *got)
         *got = fxv[(what[3] - '0') % FX_SLOTS][(what[4] - '0') & 3];
     else if (!strncmp(what, "fx", 2))   /* fxN: pedal N's flavour */
         *got = (int)fx_get((uint32_t)atoi(what + 2));
-    else if (!strcmp(what, "lines"))
-        *got = ui.fine ? 120 : 80;
     else if (!strcmp(what, "cores"))
         *got = plat_cpu2_on() ? 2 : 1;
     else if (!strcmp(what, "voices"))

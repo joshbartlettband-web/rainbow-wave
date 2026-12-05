@@ -132,6 +132,17 @@ def eye(c, r, gaze):
             blob(tuple(c + hi2 * (r * 0.97)), (r * 0.1,) * 3, WHITE)]
 
 
+def eye_white(c, r, gaze, pupil):
+    """an eye with a white, as some icons draw them: a white ball, a black pupil looking along gaze, a glint"""
+    g, c = unit(gaze), np.array(c, float)
+    side = unit(np.cross([0, 1, 0], g)) if abs(g[1]) < 0.9 else np.array([1.0, 0, 0])
+    up = unit(np.cross(g, side))
+    pc = c + g * (r - pupil * 0.6)
+    hi = unit(g + 0.55 * up - 0.45 * side)
+    return [blob(tuple(c), (r, r, r), WHITE), blob(tuple(pc), (pupil,) * 3, BLACK, rough=0.08),
+            blob(tuple(pc + hi * (pupil * 0.95)), (pupil * 0.3,) * 3, WHITE)]
+
+
 def eyes(cs, r, spread=0.25):
     """a pair facing you (+z), each looking a little outward"""
     out = []
@@ -172,7 +183,7 @@ def duck_shape(body, wing, bill, lower, cheek, with_eyes=True):
     if with_eyes:
         for s in (1, -1):
             d = unit([-0.55, 0.38, s * 0.74])
-            parts += eye(tuple(hc + d * (hr - 0.035)), 0.10, d)
+            parts += eye(tuple(hc + d * (hr - 0.03)), 0.075, d)      # (the icon's: small, black, a glint)
     parts += [blob((0.12, -0.36, 0), (0.62, 0.40, 0.46), body),
               blob((0.64, -0.14, 0), (0.18, 0.28, 0.17), body, axis=(0, 0, 1), ang=0.6),   # the tail, swept up
               blob(tuple(hc), (hr, hr, hr), body),                                       # the head
@@ -372,7 +383,7 @@ def flytrap():
         x = -0.38 + 0.15 * k
         parts.append(rod((x, 0.16 - 0.25 * x, 0.18), (x, 0.08 - 0.25 * x, 0.18), 0.025, WHITE, r2=0.003))
         parts.append(rod((x, 0.05 + 0.2 * x, 0.18), (x, 0.12 + 0.2 * x, 0.18), 0.025, WHITE, r2=0.003))
-    parts += [p for s in (1, -1) for p in eye((-0.15, 0.40, s * 0.13), 0.08, (-0.4, 0.4, s * 0.8))]
+    parts += [p for s in (1, -1) for p in eye_white((-0.15, 0.40, s * 0.13), 0.09, (-0.4, 0.4, s * 0.8), 0.05)]
     return parts
 
 
@@ -412,10 +423,215 @@ def boombox():
     return parts
 
 
-FRIENDS = [(0, "DUCKY", ducky), (1, "KITTY", kitty), (2, "POM-POM", pompom), (3, "WOBBLE", wobble),
-           (4, "STRETCH", stretch), (5, "QUEEN BUTTERFLY", queen), (6, "PEACOCK", peacock), (7, "AXOLOTL", axolotl),
-           (8, "COOL DUCKY", coolducky), (9, "UNICORN", unicorn), (10, "APRIL", april), (11, "FLYTRAP", flytrap),
-           (12, "NIGHT LIGHT", nightlight), (13, "BOOMBOX", boombox)]
+# ------------------------------------------------- the rest: plush, from the icon ---
+def crew_names():
+    """the crew's names in PRESET's order (dsp/crew_list.h)"""
+    import re
+    return re.findall(r'F\("([^"]+)"', (APP / "dsp" / "crew_list.h").read_text())
+
+
+def icon(name):
+    """a friend's picture from crew_art.h: (palette indices 48 x 48, the palette as RGB; index 0 see-through)"""
+    import re
+    src = (APP / "crew_art.h").read_text()
+    names = crew_names()
+    k = names.index(name)
+    pals = re.findall(r"\{(0x[0-9A-F,x]+)\},   /\* ", src)
+    pal = [int(v, 16) for v in pals[k].split(",")]
+    rgb = [((v >> 11) * 255 // 31, (v >> 5 & 63) * 255 // 63, (v & 31) * 255 // 31) for v in pal]
+    blocks = src[src.index("CREW_PIX["):].split("{ /* ")[1:]
+    nums = [int(t) for t in re.findall(r"\d+", blocks[k].split("*/", 1)[1].split("}", 1)[0])]
+    idx = np.zeros((48, 48), int)
+    for i, byte in enumerate(nums[:1152]):
+        idx[i // 24, (i % 24) * 2] = byte >> 4
+        idx[i // 24, (i % 24) * 2 + 1] = byte & 15
+    return idx, rgb
+
+
+def chamfer(mask):
+    """each cell's distance to the nearest cell outside the mask (1 a step, 1.41 a diagonal)"""
+    h, w = mask.shape
+    d = np.where(mask, 1e9, 0.0)
+    for _ in range(2):
+        for y in range(h):
+            for x in range(w):
+                if d[y, x]:
+                    for dy, dx, c in ((-1, 0, 1), (0, -1, 1), (-1, -1, 1.41), (-1, 1, 1.41)):
+                        yy, xx = y + dy, x + dx
+                        d[y, x] = min(d[y, x], (d[yy, xx] if 0 <= yy < h and 0 <= xx < w else 0.0) + c)
+        for y in range(h - 1, -1, -1):
+            for x in range(w - 1, -1, -1):
+                if d[y, x]:
+                    for dy, dx, c in ((1, 0, 1), (0, 1, 1), (1, 1, 1.41), (1, -1, 1.41)):
+                        yy, xx = y + dy, x + dx
+                        d[y, x] = min(d[y, x], (d[yy, xx] if 0 <= yy < h and 0 <= xx < w else 0.0) + c)
+    return d
+
+
+def regions(idx, mask):
+    """the picture's pieces of one colour: a label for each cell, and each label's colour index and cells"""
+    lab = -np.ones(idx.shape, int)
+    out = []
+    for y0, x0 in zip(*np.where(mask)):
+        if lab[y0, x0] >= 0:
+            continue
+        stack, cells = [(y0, x0)], []
+        lab[y0, x0] = len(out)
+        while stack:
+            y, x = stack.pop()
+            cells.append((y, x))
+            for yy, xx in ((y + 1, x), (y - 1, x), (y, x + 1), (y, x - 1)):
+                if 0 <= yy < 48 and 0 <= xx < 48 and mask[yy, xx] and lab[yy, xx] < 0 and idx[yy, xx] == idx[y0, x0]:
+                    lab[yy, xx] = len(out)
+                    stack.append((yy, xx))
+        out.append((idx[y0, x0], cells))
+    return lab, out
+
+
+UP = 3                                    # the plush's grid: three cells to a pixel of the icon
+
+
+def plush(name):
+    """a friend built from its icon, like a plush toy: the outline puffed up, thickest in the middle, each small
+    piece of colour (eyes, cheeks, spots) raised a little on it; the icon painted on the front, the body's own
+    colours carried round the back. Its colour, by where a point is: the front's pixel, or the back's"""
+    idx, rgb = icon(name)
+    mask = idx > 0
+    ys, xs = np.where(mask)
+    top, bot, lft, rgt = ys.min(), ys.max() + 1, xs.min(), xs.max() + 1
+    s = min(1.40 / (bot - top), 1.80 / (rgt - lft))          # screen units to a pixel
+    x0, ytop = -(lft + rgt) / 2 * s, -0.76 + (bot - top) * s + top * s
+    lum = np.array([sum(c) for c in rgb])
+    d = chamfer(mask)
+    dmax = max(d.max(), 1.0)
+    front = 0.9 * dmax * s * np.sqrt(d / dmax)               # the puff: a dome as deep as the shape is wide
+    back = 0.75 * dmax * s * np.sqrt(d / dmax)
+    lab, regs = regions(idx, mask)
+    area = mask.sum()
+    counts = np.bincount(idx[mask], minlength=16)
+    major = [c for c in range(1, 16) if counts[c] >= 0.06 * area and lum[c] > 150]
+    if not major:
+        major = [int(np.argmax(counts[1:])) + 1]
+    for r, (c, cells) in enumerate(regs):                     # small pieces raised: eyes, cheeks, noses, spots
+        if c in major or len(cells) > 0.1 * area or len(cells) < 2:
+            continue
+        m = lab == r
+        dr = chamfer(m)
+        bump = 0.45 * max(dr.max(), 1.0) * s * np.sqrt(dr / max(dr.max(), 1.0))
+        front = np.where(m, front + bump, front)
+    backc = np.zeros((48, 48), int)                           # the back: the nearest of the body's own colours
+    from collections import deque
+    q = deque()
+    seen = np.zeros((48, 48), bool)
+    for y, x in zip(*np.where(mask & np.isin(idx, major))):
+        backc[y, x] = idx[y, x]
+        seen[y, x] = True
+        q.append((y, x))
+    while q:
+        y, x = q.popleft()
+        for yy, xx in ((y + 1, x), (y - 1, x), (y, x + 1), (y, x - 1)):
+            if 0 <= yy < 48 and 0 <= xx < 48 and mask[yy, xx] and not seen[yy, xx]:
+                seen[yy, xx] = True
+                backc[yy, xx] = backc[y, x]
+                q.append((yy, xx))
+    backc[~seen & mask] = idx[~seen & mask]
+
+    # the grid, finer than the icon: the outline smoothed a little, the heights smoothly in between
+    n = 48 * UP
+    def up(a):
+        im = Image.fromarray(a.astype(np.float32), mode="F")
+        return np.asarray(im.resize((n, n), Image.BILINEAR), dtype=float)
+    soft = np.asarray(Image.fromarray(mask.astype(np.float32), mode="F").resize((n, n), Image.BILINEAR), float)
+    inside = soft > 0.5
+    zf, zb = up(front), up(back)
+    t0 = 0.022                                                # (the thinnest parts keep some thickness)
+    corner_in = np.zeros((n + 1, n + 1), bool)
+    for dy in (0, 1):
+        for dx in (0, 1):
+            corner_in[dy:dy + n, dx:dx + n] |= inside
+    def zat(z, cy, cx):
+        ys_, xs_ = [y for y in (cy - 1, cy) if 0 <= y < n], [x for x in (cx - 1, cx) if 0 <= x < n]
+        v = [z[y, x] for y in ys_ for x in xs_ if inside[y, x]]
+        return t0 + (sum(v) / len(v) if v else 0.0)
+    edge = np.zeros((n + 1, n + 1), bool)                     # a corner on the outline: no dome there
+    for cy in range(n + 1):
+        for cx in range(n + 1):
+            if corner_in[cy, cx]:
+                for y in (cy - 1, cy):
+                    for x in (cx - 1, cx):
+                        if not (0 <= y < n and 0 <= x < n and inside[y, x]):
+                            edge[cy, cx] = True
+    import bmesh
+    bm = bmesh.new()
+    vf, vb = {}, {}
+    for cy in range(n + 1):
+        for cx in range(n + 1):
+            if not corner_in[cy, cx]:
+                continue
+            X, Y = x0 + cx / UP * s, ytop - cy / UP * s
+            f = t0 if edge[cy, cx] else zat(zf, cy, cx)
+            b = t0 if edge[cy, cx] else zat(zb, cy, cx)
+            vf[cy, cx] = bm.verts.new(B(X, Y, f))
+            vb[cy, cx] = bm.verts.new(B(X, Y, -b))
+    for y in range(n):
+        for x in range(n):
+            if not inside[y, x]:
+                continue
+            c = [(y, x), (y, x + 1), (y + 1, x + 1), (y + 1, x)]
+            bm.faces.new([vf[k] for k in c])
+            bm.faces.new([vb[k] for k in reversed(c)])
+            for (a, b), (ny, nx) in (((c[0], c[1]), (y - 1, x)), ((c[1], c[2]), (y, x + 1)),
+                                     ((c[2], c[3]), (y + 1, x)), ((c[3], c[0]), (y, x - 1))):
+                if not (0 <= ny < n and 0 <= nx < n and inside[ny, nx]):
+                    bm.faces.new([vf[b], vf[a], vb[a], vb[b]])    # the side, where the outline is
+    me = bpy.data.meshes.new(name)
+    bm.to_mesh(me)
+    bm.free()
+    o = bpy.data.objects.new(name, me)
+    bpy.context.collection.objects.link(o)
+
+    def nearest_px(px, py):
+        px, py = int(np.clip(px, 0, 47)), int(np.clip(py, 0, 47))
+        if mask[py, px]:
+            return py, px
+        for r in range(1, 4):
+            for yy in range(py - r, py + r + 1):
+                for xx in range(px - r, px + r + 1):
+                    if 0 <= yy < 48 and 0 <= xx < 48 and mask[yy, xx]:
+                        return yy, xx
+        return py, px
+
+    def colour(x, y, z):
+        py, px = nearest_px((x - x0) / s, (ytop - y) / s)
+        return rgb[idx[py, px]] if z >= -0.004 else rgb[backc[py, px]]
+
+    # for the turntable: each face coloured as the slices will be
+    ca = me.color_attributes.new("col", "BYTE_COLOR", "CORNER")
+    mw = o.matrix_world
+    for poly in me.polygons:
+        cc = mw @ poly.center
+        col = colour(cc.x, cc.z, -cc.y)
+        for li in poly.loop_indices:
+            ca.data[li].color = [(v / 255) ** 2.2 for v in col] + [1.0]
+    m = bpy.data.materials.new(name + "_m")
+    m.use_nodes = True
+    nt = m.node_tree
+    attr = nt.nodes.new("ShaderNodeAttribute")
+    attr.attribute_name = "col"
+    nt.links.new(attr.outputs["Color"], nt.nodes["Principled BSDF"].inputs["Base Color"])
+    nt.nodes["Principled BSDF"].inputs["Roughness"].default_value = 0.5
+    me.materials.append(m)
+    return [Part(o, colour)]
+
+
+HAND = {"DUCKY": ducky, "KITTY": kitty, "POM-POM": pompom, "WOBBLE": wobble, "STRETCH": stretch,
+        "QUEEN BUTTERFLY": queen, "PEACOCK": peacock, "AXOLOTL": axolotl, "COOL DUCKY": coolducky,
+        "UNICORN": unicorn, "APRIL": april, "FLYTRAP": flytrap, "NIGHT LIGHT": nightlight, "BOOMBOX": boombox}
+
+
+def friends():
+    """every friend in PRESET's order: the first fourteen modelled by hand, the rest as plush from their icons"""
+    return [(k, nm, HAND[nm] if nm in HAND else (lambda nm=nm: plush(nm))) for k, nm in enumerate(crew_names())]
 
 
 # --------------------------------------------------------- the turntable ---
@@ -562,74 +778,130 @@ def palette(cols):
     return pal, idx.reshape(cols.shape[:-1])
 
 
+HALF = ANG // 2 + 1                       # a mirrored piece keeps half its edge and one more
+
+
+def mirror_of(r):
+    """a piece's mirror, if its edge is the same on both sides of it (left and right, or front and back): 1 left and
+    right (kept: the angles from straight back round to straight ahead, -90 .. 90 degrees), 2 front and back (kept:
+    0 .. 180), 0 neither"""
+    k = np.arange(ANG)
+    best, how = 1e9, 0
+    for m, other in ((1, (ANG // 2 - k) % ANG), (2, (-k) % ANG)):
+        e = np.abs(r.astype(int) - r[other].astype(int))
+        if e.mean() < best and e.mean() <= 1.6 and e.max() <= 8:
+            best, how = e.mean(), m
+    return how
+
+
+def kept(how):
+    """the angles a piece keeps, in order"""
+    if how == 1:
+        return [(ANG * 3 // 4 + i) % ANG for i in range(HALF)]
+    if how == 2:
+        return list(range(HALF))
+    return list(range(ANG))
+
+
 def write(made):
-    """app/sculpt_art.h, packed: for each friend a palette, and per slice its pieces, each its centre and round it at
-    each angle three bytes: the edge's distance, the surface's direction round the upright axis, and the colour (a
-    palette index, high four bits) with how far the surface tilts up or down (low four bits)"""
-    data, rows_at, pals, units = [], [], [], []
+    """app/sculpt_art.h, packed: each friend a stream of bytes the FM-1 unpacks when the friend is picked (app.c,
+    sculpt_unpack). Per slice: its count of pieces; per piece: its centre (x, z: int8, steps of SCULPT_UNIT), how it
+    is mirrored (mirror_of), its edge's distances as four-bit steps from the one before (zig-zag: 0..14 the step
+    -7..7; 15 then a whole byte, two four-bit halves), from the first a whole byte, packed two to a byte, the last
+    half byte 0 if odd; then its colours round the whole edge as runs, a byte each (palette index, high four bits;
+    the run less one, low four). The FM-1 works the surface's direction out again from the edge itself"""
+    streams, pals, units, unpacked = [], [], [], []
     for f, name, ys, cen, r, cols, nrm in made:
         rmax = max(float(np.abs(cen).max() + r.max()), 1e-3)
         units.append(rmax / 127)
         pal, idx = palette(cols)
         pals.append(pal)
-        na = np.round(np.arctan2(nrm[..., 2], nrm[..., 0]) / (2 * math.pi) * 256).astype(int) % 256
-        ny = np.round((nrm[..., 1] + 1) / 2 * 15).clip(0, 15).astype(int)
         rr = np.round(r / rmax * 255).clip(0, 255).astype(int)
-        at = []
+        out, size = bytearray(), 0
         for i in range(ROWS):
-            at.append(len(data))
             pieces = [l for l in range(LOOPS) if rr[i, l].max() > 0]
-            data.append(len(pieces))
+            out.append(len(pieces))
+            size += 1 + len(pieces) * (2 + 3 * ANG)
             for l in pieces:
-                data += [int(round(cen[i, l, 0] / rmax * 127)) & 255, int(round(cen[i, l, 1] / rmax * 127)) & 255]
-                for k in range(ANG):
-                    data += [rr[i, l, k], na[i, l, k], idx[i, l, k] << 4 | ny[i, l, k]]
-        rows_at.append(at)
+                how = mirror_of(rr[i, l])
+                out += bytes([int(round(cen[i, l, 0] / rmax * 127)) & 255, int(round(cen[i, l, 1] / rmax * 127)) & 255, how])
+                vals = [rr[i, l, k] for k in kept(how)]
+                nib = [vals[0] >> 4, vals[0] & 15]
+                for a, b in zip(vals, vals[1:]):
+                    dlt = b - a
+                    if -7 <= dlt <= 7:
+                        nib.append(dlt * 2 if dlt >= 0 else -dlt * 2 - 1)
+                    else:
+                        nib += [15, b >> 4, b & 15]
+                if len(nib) % 2:
+                    nib.append(0)
+                out += bytes(nib[j] << 4 | nib[j + 1] for j in range(0, len(nib), 2))
+                c = list(idx[i, l])
+                k = 0
+                while k < ANG:
+                    run = 1
+                    while k + run < ANG and c[k + run] == c[k] and run < 16:
+                        run += 1
+                    out.append(c[k] << 4 | (run - 1))
+                    k += run
+        streams.append(bytes(out))
+        unpacked.append(size)
     n = len(made)
-    h = ["/* Made by tools/blender_friends.py: do not edit. The friends modelled in Blender, sliced for the screen (a try).",
-         " * SCULPT_ROW[friend][slice] is where the slice starts in SCULPT_DATA: its count of pieces, then for each piece its",
-         " * centre (x, z: int8, in steps of SCULPT_UNIT) and, at each of SCULPT_ANG angles round it, three bytes: the edge's",
-         " * distance (steps of SCULPT_UNIT * 127 / 255), the surface's direction round the upright axis (256 to a turn, from",
-         " * +x toward +z), and the colour (SCULPT_PAL, high four bits) with the surface's tilt (low four: 0 down .. 15 up). */",
-         "#pragma once", "#include <stdint.h>", f"#define SCULPT_ROWS {ROWS}", f"#define SCULPT_ANG {ANG}", f"#define SCULPT_N {n}",
+    at = [0]
+    for st in streams:
+        at.append(at[-1] + len(st))
+    h = ["/* Made by tools/blender_friends.py: do not edit. The friends modelled in Blender, sliced for the screen and",
+         " * packed (blender_friends.py, write: what each byte is); the FM-1 unpacks one when it is picked. */",
+         "#pragma once", "#include <stdint.h>", f"#define SCULPT_ROWS {ROWS}", f"#define SCULPT_ANG {ANG}",
+         f"#define SCULPT_HALF {HALF}", f"#define SCULPT_N {n}",
+         f"#define SCULPT_UNPACKED {max(unpacked)}   /* the most a friend takes, unpacked: SCULPT_ROWS of [pieces, then each"
+         " piece: x, z, and SCULPT_ANG of [distance, direction, colour << 4 | tilt]] */",
          "static const uint8_t SCULPT_FOR[SCULPT_N] = {" + ", ".join(str(m[0]) for m in made) + "};",
          "static const float SCULPT_UNIT[SCULPT_N] = {" + ", ".join(f"{u:.6f}f" for u in units) + "};",
+         "static const uint32_t SCULPT_AT[SCULPT_N + 1] = {" + ", ".join(map(str, at)) + "};   /* where each starts */",
          "static const uint16_t SCULPT_PAL[SCULPT_N][16] = {"]
     for m, pal in zip(made, pals):
         v = [(int(c[0]) >> 3) << 11 | (int(c[1]) >> 2) << 5 | (int(c[2]) >> 3) for c in pal] + [0] * (16 - len(pal))
         h.append("    {" + ",".join(f"0x{x:04X}" for x in v) + "},   /* " + m[1] + " */")
     h.append("};")
-    h.append("static const uint32_t SCULPT_ROW[SCULPT_N][SCULPT_ROWS] = {")
-    for at in rows_at:
-        h.append("    {" + ",".join(map(str, at)) + "},")
-    h.append("};")
-    h.append(f"static const uint8_t SCULPT_DATA[{len(data)}] = {{")
-    for i in range(0, len(data), 40):
-        h.append("    " + ",".join(map(str, data[i:i + 40])) + ",")
+    allb = b"".join(streams)
+    h.append(f"static const uint8_t SCULPT_DATA[{len(allb)}] = {{")
+    for i in range(0, len(allb), 40):
+        h.append("    " + ",".join(map(str, allb[i:i + 40])) + ",")
     h.append("};")
     (APP / "sculpt_art.h").write_text("\n".join(h) + "\n")
-    print(f"wrote app/sculpt_art.h: {len(data)} B of slices for {n} friends")
+    print(f"wrote app/sculpt_art.h: {len(allb)} B packed for {n} friends ({len(allb) // max(n, 1)} B a friend); "
+          f"unpacked, the largest {max(unpacked)} B")
 
 
 def main():
+    """all of them (app/sculpt_art.h, and the turntables), or only those named (the turntables alone, to look at)"""
+    only = [a.upper() for a in sys.argv[1:]]
     made, sheets = [], []
-    for f, name, build in FRIENDS:
-        print(name)
+    for f, name, build in friends():
+        if only and name not in only:
+            continue
+        print(name, flush=True)
         bpy.ops.wm.read_factory_settings(use_empty=True)
         parts = build()
         sheets.append((name, turntable(name)))
-        made.append((f, name) + slice_model(parts))
-    sheet = Image.new("RGB", (6 * 260 + 150, len(sheets) * 260), (0, 0, 0))
+        if not only:
+            made.append((f, name) + slice_model(parts))
     from PIL import ImageDraw
-    d = ImageDraw.Draw(sheet)
-    for j, (name, tiles) in enumerate(sheets):
-        d.text((8, j * 260 + 120), name, fill=(255, 255, 255), font_size=18)
-        for k, t in enumerate(tiles):
-            sheet.paste(t, (150 + k * 260 + 2, j * 260 + 2))
-    (APP / "build").mkdir(exist_ok=True)
-    sheet.save(APP / "build" / "blender_turntable.png")
-    write(made)
-    print("wrote app/build/blender_turntable.png")
+    per = 12                              # friends a sheet
+    for p in range(0, len(sheets), per):
+        part = sheets[p:p + per]
+        sheet = Image.new("RGB", (6 * 260 + 150, len(part) * 260), (0, 0, 0))
+        d = ImageDraw.Draw(sheet)
+        for j, (name, tiles) in enumerate(part):
+            d.text((8, j * 260 + 120), name, fill=(255, 255, 255), font_size=18)
+            for k, t in enumerate(tiles):
+                sheet.paste(t, (150 + k * 260 + 2, j * 260 + 2))
+        (APP / "build").mkdir(exist_ok=True)
+        sheet.save(APP / "build" / f"blender_turntable_{p // per + 1}.png")
+    if not only:
+        write(made)
+    print("wrote the turntables: app/build/blender_turntable_*.png")
 
 
 if __name__ == "__main__":

@@ -14,15 +14,21 @@ one would install beside the old one instead of updating it.
 
 ## The tie to Rainbow mode
 
-The fourteen friends' pictures come from Rainbow mode's `tools/gen_kid_art.py`. `app/tools/crew_art.py` turns them
-into `app/crew_art.h`, which is committed, so the build doesn't need Rainbow mode. When a friend is redrawn there, or a
-new one joins the crew, run it again with a felucca-rainbow checkout:
+The crew is all of Rainbow mode's friends, 102 of them: Rainbow Wave's first fourteen in their places, then Rainbow
+mode's own order. The ones Rainbow mode draws after TV and film characters are left out on purpose and replaced by
+Rainbow mode's own original stand-ins (its STAND_INS: Fox for Red Pup, Spider for Web Hero and so on); keep it that way.
+
+`app/tools/crew_art.py` makes the pictures (`app/crew_art.h`, sixteen colours each, two pixels a byte), the crew list
+(`app/dsp/crew_list.h`: name, band colour, sound) and adds new names to `app/words.tsv`, all from Rainbow mode's
+`tools/gen_kid_art.py`. Each friend's sound is a recipe in `app/dsp/crew.c` (S_*), chosen in crew_art.py's SOUND after
+the friend's sound in Rainbow mode. Run it again with a felucca-rainbow checkout when the art changes:
 
     RAINBOW_DIR=../felucca-rainbow python3 app/tools/crew_art.py
 
-Add a friend in three places in the same order: `CREW` in `crew_art.py`, `CREW` in `app/dsp/crew.c` (with `CREW_N` in
-`crew.h`), and the name in `app/words.tsv` for the screen reader. Josh left out the friends based on TV and film
-characters on purpose; keep it that way.
+Then the 3D models: `app/tools/blender_friends.py` (Blender as a Python module: `pip install bpy==5.3.0`) builds the
+first fourteen by hand and the rest as plush from their icons, slices them and packs them into `app/sculpt_art.h`
+(about 3.8 KB a friend; the FM-1 unpacks one when it is picked). It reads the pictures from crew_art.h, so it needs
+no Rainbow mode checkout. Name friends after it to just render their turntables (`app/build/blender_turntable_*.png`).
 
 ## Things to know
 

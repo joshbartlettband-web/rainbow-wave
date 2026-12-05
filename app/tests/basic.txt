@@ -106,21 +106,6 @@ key 0 down
 wait 300
 shot queen_playing.png
 key 0 up
-expect lines 80
-press HOME
-wait 30
-tap EDIT
-wait 30
-release HOME
-expect lines 120
-expect fx4 0
-shot queen_120.png
-press HOME
-wait 30
-tap EDIT
-wait 30
-release HOME
-expect lines 80
 tap SAVE
 wait 30
 expect dirty 0

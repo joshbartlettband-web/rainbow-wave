@@ -12,13 +12,14 @@
 
 /* a friend's sound: a wave shape or a spectrum, moved by t (0 the first wave, 1 the last), and how it plays */
 typedef struct {
-    float (*shape)(float x, float t);    /* one cycle, x in [0, 1): -1 .. 1 (or 0: spec) */
-    float (*spec)(uint32_t h, float t);  /* harmonic h's level (1 = the fundamental), sine phase */
+    float (*shape)(float x, float t, const float *p);    /* one cycle, x in [0, 1): -1 .. 1 (or 0: spec) */
+    float (*spec)(uint32_t h, float t, const float *p);  /* harmonic h's level (1 = the fundamental), sine phase */
     float attack, decay, sustain, release;   /* seconds, seconds, 0..1, seconds */
     float shape0;                        /* where a note starts in the table, 0..1 */
     float sweep;                         /* how far the envelope moves it (+ or -) */
     float wiggle_hz, wiggle;             /* a slow wobble through the table */
     int8_t octave;                       /* the friend's register */
+    const float *p;                      /* the recipe's numbers, for shape or spec (crew.c), or 0 */
 } wt_sound_t;
 
 void wt_init(void);
