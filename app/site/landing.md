@@ -10,6 +10,9 @@ shows the friend's whole wave as a rainbow landscape, and the part that's playin
 This is version {{VERSION}}, an early one: it hasn't been tried on many FM-1s yet. You install it at your own risk, and
 the installer can put M-VAVE's own firmware back.
 
+This build is a try. The friend stands in the middle of the screen, drawn by the rainbow lines, and turns slowly. FX
+switches between three looks, and holding HOME shows how fast each one draws.
+
 - [Try it in the browser](emu/). It runs the same code as the FM-1, so you don't need one.
 - [Install](install/) it from Chrome or Edge, with the FM-1 connected by USB.
 - [Download {{PKG}}](firmware/{{PKG}}) to use the command-line installer instead.

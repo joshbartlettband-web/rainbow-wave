@@ -1,7 +1,7 @@
 # Rainbow Wave: on every push, the host simulator's checks, the FM-1 release package and the browser version. On
-# main, the site (fm1-base's tools/make_site.py: the front page, the installer, the browser version) goes to GitHub
-# Pages, once the repository is public. A tag v0.1 (and so on) also makes a GitHub release with the package.
-# The version is WAVE_VERSION in app/app.c.
+# main, or when the workflow is run by hand on another branch (to try that branch on an FM-1), the site (fm1-base's
+# tools/make_site.py: the front page, the installer, the browser version) goes to GitHub Pages, once the repository is
+# public. A tag v0.1 (and so on) also makes a GitHub release with the package. The version is WAVE_VERSION in app/app.c.
 name: Build
 
 on:
@@ -126,7 +126,7 @@ jobs:
           if-no-files-found: error
 
       - uses: actions/upload-pages-artifact@v3
-        if: github.ref == 'refs/heads/main' && !github.event.repository.private
+        if: (github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch') && !github.event.repository.private
         with:
           path: app/build/site
 
@@ -140,7 +140,7 @@ jobs:
 
   pages:
     needs: build
-    if: github.ref == 'refs/heads/main' && !github.event.repository.private
+    if: (github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch') && !github.event.repository.private
     runs-on: ubuntu-24.04
     environment:
       name: github-pages
