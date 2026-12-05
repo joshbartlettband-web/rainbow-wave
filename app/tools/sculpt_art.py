@@ -2,9 +2,17 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """Rainbow Wave: a friend sculpted in 3D, for the screen to slice into its lines and spin all the way round (a try).
 
-The sculpt is made of smooth shapes (signed distances: ellipsoids, spheres, capsules, melted together) and painted
-the 1970s black velvet way: flat fluorescent colour where the light falls, black velvet in the shadows and between
-the colours. The screen draws the friend one horizontal slice per line, so the sculpt is kept as slices: for each of
+Two ways to make the sculpt:
+
+  from a turnaround (Ducky now): a model sheet of the friend from four sides (tools/sculpt/NAME_turnaround.png, made
+  with Gemini: side facing right, front / side facing left, back, two by two on black). The shape is what the side
+  and the front outlines agree on, each slice of it rounded (squarish ovals, so a beak survives) and then smoothed; the paint is each view laid
+  back onto the surfaces that face it, so the big eyes sit where the sheet draws them.
+
+  by hand (ducky_by_hand): smooth shapes (signed distances: ellipsoids, spheres, capsules, melted together) painted
+  in flat 1970s velvet colours.
+
+The screen adds the light as the friend turns: colour where it falls, black velvet in shadow. The screen draws the friend one horizontal slice per line, so the sculpt is kept as slices: for each of
 ROWS heights and each of up to LOOPS pieces in it (the neck and the tail, say), the piece's centre and, at each of
 ANG angles round it, how far its edge is and what colour is there.
 
@@ -48,7 +56,7 @@ def smin(a, b, k):
 V = lambda *a: np.array(a, dtype=float)   # noqa: E731
 
 
-def ducky(p):
+def ducky_by_hand(p):
     """Ducky facing left (-x), z toward you at the start: the distance to the surface, and which part is nearest"""
     body = ellipsoid(p, V(0.12, -0.36, 0), V(0.62, 0.40, 0.46))
     tail = capsule(p, V(0.50, -0.28, 0), V(0.80, 0.06, 0), 0.13)
@@ -74,7 +82,7 @@ def normal(f, p):
     return n / (np.linalg.norm(n, axis=-1, keepdims=True) + 1e-9)
 
 
-def paint(p, part, n):
+def paint_by_hand(p, part, n):
     """the 1970s velvet paint: flat colours, black between them (the screen adds the light and the black shadows)"""
     out = np.zeros(p.shape[:-1] + (3,))
     x, y, z = p[..., 0], p[..., 1], p[..., 2]
@@ -119,7 +127,7 @@ def pieces(inside):
     return sorted(out, key=len, reverse=True)
 
 
-def slices(f):
+def slices(f, paint=None):
     """for each row and piece: the centre, and at each angle the edge's distance and colour"""
     ys = np.linspace(0.66, -0.78, ROWS)
     grid = np.linspace(-1.0, 1.0, 161)
@@ -143,12 +151,126 @@ def slices(f):
                 r[i, l, k] = ts[out[0]] if len(out) else ts[-1]
             pts = np.stack([cx + np.cos(phis) * r[i, l], np.full(ANG, y), cz + np.sin(phis) * r[i, l]], -1)
             _, part = f(pts)
-            cols[i, l] = paint(pts, part, normal(f, pts))
+            cols[i, l] = (paint or paint_by_hand)(pts, part, normal(f, pts))
     return ys, cen, r, cols
 
 
+# ---------------------------------------------------- from a turnaround ---
+Y0, Y1 = -0.78, 0.66                      # the sculpt's feet and the top of its head
+N = 128                                   # the shape's grid: N cells across x and z (-1..1), N up y
+
+
+def views(path):
+    """the sheet's four views, each (mask, picture), cropped to the figure, its feet at the bottom"""
+    im = np.asarray(Image.open(path).convert("RGB"), dtype=float)
+    h, w = im.shape[0] // 2, im.shape[1] // 2
+    out = []
+    for qy, qx in ((0, 0), (0, 1), (1, 0), (1, 1)):   # side facing right, front, side facing left, back
+        q = im[qy * h:(qy + 1) * h, qx * w:(qx + 1) * w].copy()
+        green = (q[..., 1] > 150) & (q[..., 0] < 120) & (q[..., 2] < 120)
+        q[green.mean(1) > 0.4] = 0                     # the ground line
+        dark = q.max(-1) < 50
+        outside = np.zeros(dark.shape, bool)           # the velvet: dark and reachable from the edge
+        stack = [(y, x) for y in range(h) for x in (0, w - 1)] + [(y, x) for x in range(w) for y in (0, h - 1)]
+        while stack:
+            y, x = stack.pop()
+            if 0 <= y < h and 0 <= x < w and dark[y, x] and not outside[y, x]:
+                outside[y, x] = True
+                stack += [(y + 1, x), (y - 1, x), (y, x + 1), (y, x - 1)]
+        mask = ~outside
+        for grow in (True, False):                     # close the black seams that reach the edge (beak, feet)
+            for _ in range(4):
+                nb = [np.roll(mask, d, a) for a in (0, 1) for d in (1, -1)]
+                mask = (mask | nb[0] | nb[1] | nb[2] | nb[3]) if grow else (mask & nb[0] & nb[1] & nb[2] & nb[3])
+        ps = pieces(mask)                              # the figure: its pieces, the crumbs dropped
+        mask = np.zeros_like(mask)
+        for cells in ps:
+            if len(cells) > len(ps[0]) // 50:
+                mask[tuple(np.array(cells).T)] = True
+        ys, xs = np.where(mask)
+        out.append((mask[ys.min():ys.max() + 1, xs.min():xs.max() + 1], q[ys.min():ys.max() + 1, xs.min():xs.max() + 1]))
+    return out
+
+
+class Turnaround:
+    def __init__(self, path):
+        self.v = views(path)
+        self.k = (Y1 - Y0) / max(m.shape[0] for m, _ in self.v)   # sculpt units per sheet pixel
+        side, front = self.v[2][0], self.v[1][0]
+        g = np.linspace(-1, 1, N)
+        vol = np.zeros((N, N, N), np.float32)          # [y, z, x]
+        for iy in range(N):
+            y = Y0 + (Y1 - Y0) * iy / (N - 1)
+            xs = self.segs(side, y, g)
+            zs = self.segs(front, y, g)
+            for x0, x1 in xs:
+                for z0, z1 in zs:
+                    cx, rx, cz, rz = (x0 + x1) / 2, (x1 - x0) / 2 + 1e-3, (z0 + z1) / 2, (z1 - z0) / 2 + 1e-3
+                    ell = np.abs((g[None, :] - cx) / rx) ** 3 + np.abs((g[:, None] - cz) / rz) ** 3 <= 1.0   # rounded, not pinched
+                    vol[iy] = np.maximum(vol[iy], ell)
+        for _ in range(1):                             # smooth it: a box blur along each axis
+            for ax in range(3):
+                vol = (np.roll(vol, 1, ax) + vol + np.roll(vol, -1, ax)) / 3
+        self.vol = vol
+
+    def segs(self, mask, y, g):
+        """the runs of a view's row at height y, in sculpt units centred on the view's middle"""
+        hh, ww = mask.shape
+        row = int(round((Y1 - y) / self.k - (max(m.shape[0] for m, _ in self.v) - hh)))
+        if row < 0 or row >= hh:
+            return []
+        r = mask[row]
+        out, x = [], 0
+        while x < ww:
+            if r[x]:
+                x0 = x
+                while x < ww and r[x]:
+                    x += 1
+                out.append(((x0 - ww / 2) * self.k, (x - ww / 2) * self.k))
+            x += 1
+        return out
+
+    def __call__(self, p):
+        """the distance-like value: below 0 inside (trilinear in the smoothed grid)"""
+        fy = (p[..., 1] - Y0) / (Y1 - Y0) * (N - 1)
+        fz = (p[..., 2] + 1) / 2 * (N - 1)
+        fx = (p[..., 0] + 1) / 2 * (N - 1)
+        out = np.full(p.shape[:-1], 0.5)
+        ok = (fy >= 0) & (fy < N - 1) & (fz >= 0) & (fz < N - 1) & (fx >= 0) & (fx < N - 1)
+        y0, z0, x0 = (np.floor(a[ok]).astype(int) for a in (fy, fz, fx))
+        ty, tz, tx = fy[ok] - y0, fz[ok] - z0, fx[ok] - x0
+        v = 0.0
+        for dy in (0, 1):
+            for dz in (0, 1):
+                for dx in (0, 1):
+                    w = (ty if dy else 1 - ty) * (tz if dz else 1 - tz) * (tx if dx else 1 - tx)
+                    v = v + w * self.vol[y0 + dy, z0 + dz, x0 + dx]
+        out[ok] = 0.5 - v
+        return out, np.zeros(p.shape[:-1], int)
+
+    def paint(self, p, part, n):
+        """each surface point takes its colour from the view that faces it most"""
+        out = np.zeros(p.shape[:-1] + (3,))
+        H = max(m.shape[0] for m, _ in self.v)
+        for i in range(len(p)):
+            x, y, z = p[i]
+            nx, nz = n[i, 0], n[i, 2]
+            if abs(nz) >= 0.75 * abs(nx):              # a side: from +z the side facing left, from -z facing right
+                vi, u = (2, x) if nz > 0 else (0, -x)
+            else:                                      # the front (Ducky faces -x) or the back
+                vi, u = (1, z) if nx < 0 else (3, -z)
+            m, pic = self.v[vi]
+            hh, ww = m.shape
+            row = int(round((Y1 - y) / self.k - (H - hh)))
+            col = int(round(u / self.k + ww / 2))
+            row, col = min(max(row, 0), hh - 1), min(max(col, 0), ww - 1)
+            out[i] = pic[row, col] if m[row, col] else PAL["velvet"]
+        return out
+
+
 def main():
-    ys, cen, r, cols = slices(ducky)
+    t = Turnaround(APP / "tools" / "sculpt" / "ducky_turnaround.png")
+    ys, cen, r, cols = slices(t, t.paint)
     rmax = max(float(np.abs(cen).max() + r.max()), 1e-3)
     hdr = ["/* Made by tools/sculpt_art.py: do not edit. A friend sculpted in 3D, kept as horizontal slices (a try): each",
            " * slice's centre (SCULPT_CX, _CZ, of SCULPT_UNIT) and, round it, its edge's distance (SCULPT_R) and colour. */",

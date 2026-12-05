@@ -376,7 +376,7 @@ static void lights(void)
 /* ------------------------------------------------------------------ screen --- */
 #define BAND_H 56
 #define TL 32                            /* the landscape's lines, back (0) to front (nl - 1) */
-#define TLMAX 64                         /* LOOK 4 draws more of them, finer */
+#define TLMAX 96                         /* LOOK 4 draws more of them, finer */
 #define FW VELVET_ART_W                  /* the largest of the pictures' canvases */
 #define FR_K 3.3f                        /* screen pixels to one of the friend's picture pixels */
 #define FR_DEPTH 13.0f                   /* how thick the friend is at its thickest, in picture pixels */
@@ -501,7 +501,7 @@ static float fr_height(float u, int32_t r0, int32_t r1, float fv)   /* 0..1 at c
 static float sc_cos[SCULPT_ANG], sc_sin[SCULPT_ANG];
 static void sculpt_row(int32_t d, float g, float ca, float sa, float *prof)
 {
-    float v = (float)(SCULPT_ROWS - 1) + 12.0f - g * ((float)(SCULPT_ROWS - 1) + 18.0f);
+    float v = (float)(SCULPT_ROWS - 1) + 8.0f - g * ((float)(SCULPT_ROWS - 1) + 12.0f);
     const float ur = SCULPT_UNIT * 127.0f / 255.0f;
     int32_t row = (int32_t)(v + 0.5f), l, k;
     if (v < -0.5f || row < 0 || row >= (int32_t)SCULPT_ROWS)
@@ -533,12 +533,11 @@ static void sculpt_row(int32_t d, float g, float ca, float sa, float *prof)
                         continue;
                     prof[cx2] = zc;
                     {                    /* the light from in front and to the left, whichever way the friend faces:
-                                            colour where it falls, the velvet in shadow, a hatch between */
+                                            colour where it falls, the velvet in shadow */
                         int32_t kc = t < 0.5f ? (k - 1) % (int32_t)SCULPT_ANG : kk;
                         float nx = sc_cos[kc] * ca + sc_sin[kc] * sa, nz = sc_sin[kc] * ca - sc_cos[kc] * sa;
                         float lam = -0.45f * nx + 0.89f * nz;
-                        tpix[d][cx2] = lam < -0.1f || (lam < 0.3f && ((cx2 + d) & 1)) ? 0x0802u
-                                                                                     : shade565(c[kc], 0.7f + 0.3f * lam);
+                        tpix[d][cx2] = lam < -0.15f ? 0x0802u : shade565(c[kc], 0.72f + 0.28f * lam);
                     }
                 }
             }
