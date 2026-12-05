@@ -18,12 +18,14 @@
 #define SET_MAGIC 0x52575631u            /* "RWV1" */
 #define KNOB_STEPS 32
 #define BAND_MS 2500u                    /* how long the band shows a new friend's name */
-#define LOOKS 8u                         /* 0 rainbow lines, the friend's colours between; 1 the lines take the
+#define LOOKS 9u                         /* 0 rainbow lines, the friend's colours between; 1 the lines take the
                                             friend's colours inside its shape; 2 the same, its colours dimmed between;
                                             3, 4, 5 as 1, finer, Ducky sculpted in 3D and shaded three ways: a painted
                                             toy, a print (black shadows), backlit (light on its edges); 6 a 1990s
                                             fantasy card: painted, earthen ground and a dusk sky; 7 as 3, with anime
-                                            eyes, for fun. Ducky and Boombox modelled in 3D (tools/blender_friends.py) */
+                                            eyes, for fun; 8 LOOK 2's colourful shadows: the lines its colours in the
+                                            light, the line's rainbow in its shade, the rainbow's dark between. Ducky
+                                            and Boombox modelled in 3D (tools/blender_friends.py) */
 typedef struct {
     uint32_t magic;
     uint8_t friend;
@@ -546,7 +548,7 @@ static uint16_t card_paint(uint16_t c, float lam, float edge, int32_t x, int32_t
     return rgb565f(r * grain, g * grain, b * grain);
 }
 
-static void sculpt_row(int32_t d, float g, float ca, float sa, float *prof)
+static void sculpt_row(int32_t d, float g, float ca, float sa, float *prof, uint16_t rb)   /* rb: the line's rainbow */
 {
     float v = (float)(SCULPT_ROWS - 1) + 8.0f - g * ((float)(SCULPT_ROWS - 1) + 12.0f);
     const float unit = SCULPT_UNIT[sc_n], ur = unit * 127.0f / 255.0f;
@@ -604,6 +606,8 @@ static void sculpt_row(int32_t d, float g, float ca, float sa, float *prof)
                             col = lam > 0.35f ? col : lam > -0.1f && !(d & 1) ? col : 0x0802u;
                         else if (set.look == 5u) /* backlit: the colour on its edges, the eyes' whites still there */
                             col = 1.0f - fm_fabsf(nz) > 0.28f ? col : shade565(col, col == 0xFFFFu ? 0.75f : 0.16f);
+                        else if (set.look == 8u) /* colourful shadows: its colour in the light, the rainbow in shade */
+                            col = lam > 0.15f ? shade565(col, 0.8f + 0.2f * lam) : shade565(rb, lam > -0.25f ? 0.85f : 0.6f);
                         else if (set.look == 6u) /* a 1990s card */
                             col = card_paint(col, key, 1.0f - fm_fabsf(nz) * flat, cx2, d);
                         tpix[d][cx2] = col;
@@ -642,14 +646,15 @@ static void terrain_geom(float pos)
              : 0.7f * fm_sin_turns((float)(plat_ms() % 7000u) * (1.0f / 7000.0f));   /* 40 degrees each way */
     ca = fm_cosf(ang);
     sa = fm_sinf(ang);
-    float amp = 2.5f + 5.5f * fm_clampf(wt_level() * 3.0f, 0.0f, 1.0f);
+    float amp = 4.5f + 10.0f * fm_clampf(wt_level() * 3.0f, 0.0f, 1.0f);   /* the ripple: bigger while it plays */
+    float swell = (float)(plat_ms() % 3200u) * (1.0f / 3200.0f);   /* a slow swell rolling toward you */
     if (fr_for != set.friend)
         friend_puff();
     pic = fr_pic;
     for (d = 0; d < nl; d++) {
         float z = (float)d / (nl - 1), g = 1.0f - z;
         float v = (float)(fw - 1) + FR_FRONT - g * ((float)(fw - 1) + FR_FRONT + FR_BACK);
-        float base = 236.0f - g * 196.0f;   /* the whole screen: the band only shows for a moment */
+        float base = 236.0f - g * 226.0f + 2.5f * fm_sin_turns(swell - g * 1.5f);   /* to the top of the screen */
         float fp = (1.0f - z) * (WT_FRAMES - 1u), ff;
         uint32_t f0 = (uint32_t)fp, back;
         const int16_t *a, *b;
@@ -659,7 +664,7 @@ static void terrain_geom(float pos)
             tpix[d][x] = CREW_ART_KEY;
         }
         if (sc)
-            sculpt_row(d, g, ca, sa, prof);
+            sculpt_row(d, g, ca, sa, prof, c565(rainbow_at(1.0f - z)));
         else if (v >= 0.0f && v <= (float)(fw - 1)) {   /* a row of the friend: both its sides, turned, the nearer wins */
             int32_t r0 = (int32_t)v, r1 = r0 + 1 < fw ? r0 + 1 : r0, row = (int32_t)(v + 0.5f), side, k;
             float fv = v - (float)r0;
@@ -703,7 +708,7 @@ static void terrain_geom(float pos)
         b = wt_frame(f0 + 1u);
         for (x = LX0; x <= LX1; x++) {
             float u = (float)(x - LX0) / (float)(LX1 - LX0), taper = fm_sin_turns(u * 0.5f);
-            float si = (u + ui.flow) * WT_LEN, fr;
+            float si = (u + ui.flow + g * 0.35f) * WT_LEN, fr;   /* (each line a little on: the ripples roll) */
             uint32_t j;
             int32_t jj = (int32_t)si;
             fr = si - (float)jj;
@@ -755,6 +760,7 @@ static void terrain_draw(int32_t top_y)   /* from row top_y down (the band above
                         lc = on && tcol[d] != 0xFFFFu ? p : tcol[d];
                         fc = !on ? tfill[d] : set.look == 2u ? shade565(p, 0.45f)
                            : set.look == 6u ? shade565(p, 0.82f)              /* (6: painted, nearly solid) */
+                           : set.look == 8u ? tfill[d]                         /* (8: the rainbow's dark, as in 1) */
                            : set.look >= 3u ? shade565(p, 0.3f) : tfill[d];   /* (3 to 5: its colours, faintly) */
                     }
                     lc = swap16(lc);             /* (the canvas holds them swapped) */
@@ -893,7 +899,7 @@ void app_frame(void)
     if (!wt_ready())
         return;
     pos = wt_pos();
-    ui.flow += pos >= 0.0f ? 0.004f : 0.0008f;   /* the hills drift, faster while something plays */
+    ui.flow += pos >= 0.0f ? 0.009f : 0.003f;    /* the hills drift, faster while something plays */
     if (ui.flow >= 1.0f)
         ui.flow -= 1.0f;
     terrain_geom(pos);
