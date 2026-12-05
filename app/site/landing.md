@@ -12,7 +12,7 @@ the installer can put M-VAVE's own firmware back.
 
 This build is a try. All of Rainbow mode's friends are here, 102 of them, each modelled in 3D and spinning all the
 way round in the rainbow lines: their own colors where the light falls, the rainbow in their shadows. The lines fill
-the screen and answer the notes: they swell with the sound, jump with every new note and run faster for higher ones.
+the screen and answer the notes: they swell with the sound and run faster for higher ones.
 The friends blink now and then, and sing along: their mouths open with the sound, wide at every new
 note.
 Holding HOME shows how fast it draws.
@@ -29,7 +29,7 @@ three or five copies of every note, spread left and right. PLAY: GLIDE or LEGATO
 LOW PASS or HIGH PASS, a filter with CUTOFF, RESONANCE, ENVELOPE and KEY on the knobs. ALGORITHM turns up a sub an
 octave down, for Boombox's sake.
 
-Every pedal changes the picture too. ECHO makes the jump come back, CHORUS shimmers the colors, DRIVE clips the
+Every pedal changes the picture too. ECHO doubles the ripples, CHORUS shimmers the colors, DRIVE clips the
 ripples flat, REVERSE turns the friend the other way, CRUSH goes blocky and RADIO goes brown like an old photo.
 
 Hold HOME and turn KNOB 1 for the colors (RAINBOW, SUNSET, OCEAN, FOREST, CANDY, NIGHT, FIRE or MONO), KNOB 2 for the

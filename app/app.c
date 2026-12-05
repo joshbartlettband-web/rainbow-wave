@@ -487,7 +487,7 @@ static void lights(void)
  * colours where the light falls, the line's own rainbow in its shade, the rainbow's dark between the lines. Each line
  * also carries a wave of the friend's table as a ripple, the front line the first wave and the back line the last,
  * and the lines answer the notes: the ripples swell with the sound, the line playing the wave now (white) leaps the
- * most, every new note sends a jump rolling back through them, and higher notes make them run faster. */
+ * most, and higher notes make them run faster. */
 #define BAND_H 56
 #define TLMAX 80                         /* the lines */
 #define SC_PX 92.0f                      /* screen pixels to a unit of the sculpt */
@@ -513,6 +513,7 @@ static uint32_t sc_kept, sc_face;        /* how many kept; what is on now (bit 0
 static struct {
     uint32_t sounding, kick_at;          /* the voices sounding; when the newest note began */
     uint32_t blink_at, seed;             /* the next blink; a little random for when */
+    float hi_f;                          /* the white line, where it is (GLIDE slides it) */
 } lv;
 /* the colours (HOME + K1): each a run of six from the front line to the back, and the dark its fill sinks into */
 static const uint32_t PALETTE[BG_N][7] = {
@@ -771,20 +772,12 @@ static void sculpt_row(int32_t d, float g, float ca, float sa, float *prof, uint
     }
 }
 
-static float jump_at(float g, float kk)   /* a note's jump at kk (0 .. 1, front to back), at depth g */
-{
-    float t;
-    if (kk < 0.0f || kk >= 1.0f)
-        return 0.0f;
-    t = fm_fabsf(g - kk) * 10.0f;
-    return t < 1.0f ? 18.0f * (1.0f - t) * (1.0f - kk) : 0.0f;
-}
-
-/* The landscape for this frame. The pedals change it too, each its own way: ECHO the jump repeats (PING PONG left,
- * then right), CHORUS the colours shimmer, JET a bright band sweeps back, DRIVE the ripples swell and clip (FUZZ
+/* The landscape for this frame. The pedals change it too, each its own way: ECHO a fainter copy of the ripples
+ * just behind them (PING PONG on alternate sides), CHORUS the colours shimmer, JET a bright band sweeps back, DRIVE the ripples swell and clip (FUZZ
  * fizzes), TREMOLO the light pulses, VIBRATO the ripples sway, REVERSE the friend turns backwards, HALL all swells
  * slowly and glows, CRUSH it goes blocky, RADIO it goes old-photo brown. And the voice pedals: WARP more ripples
- * (SYNC) or bunched ones (BEND), UNISON the lines out of step, GLIDE the jump slower, FILTER the ripples smoother
+ * (SYNC) or bunched ones (BEND), UNISON the lines out of step, GLIDE the white line sliding to its place, FILTER the
+ * ripples smoother
  * (LOW PASS) or spikier (HIGH PASS). */
 static void terrain_geom(float pos)
 {
@@ -812,12 +805,18 @@ static void terrain_geom(float pos)
     sa = fm_sinf(ang);
     if (sc_cos[0] == 0.0f)
         sculpt_init();
-    if (sounding & ~lv.sounding)         /* a new note: a jump rolls back through the lines */
+    if (sounding & ~lv.sounding)         /* a new note (the mouth opens wide) */
         lv.kick_at = now;
     lv.sounding = sounding;
-    kick = (float)(now - lv.kick_at) * (wt_vget(WV_GLIDE) ? 1.0f / 1300.0f : 1.0f / 650.0f);
+    kick = (float)(now - lv.kick_at) * (1.0f / 650.0f);
     hi = pos >= 0.0f ? (int)((1.0f - pos) * (nl - 1) + 0.5f) : -1;
     rest = (int)((1.0f - base_pos) * (nl - 1) + 0.5f);
+    if (hi >= 0 && wt_vget(WV_GLIDE) && lv.hi_f >= 0.0f) {   /* GLIDE: the white line slides to its place */
+        lv.hi_f += ((float)hi - lv.hi_f) * 0.12f;
+        hi = (int)(lv.hi_f + 0.5f);
+    } else {
+        lv.hi_f = (float)hi;
+    }
     for (x = 0; x < (int32_t)SCULPT_N; x++)   /* a new friend: its sculpt unpacked */
         if (SCULPT_FOR[x] == set.friend && x != sc_n)
             sculpt_unpack(x);
@@ -837,7 +836,7 @@ static void terrain_geom(float pos)
         sculpt_face(want);
     }
     for (d = 0; d < nl; d++) {
-        float z = (float)d / (nl - 1), g = 1.0f - z, near = 0.0f, jump, jl = 0.0f, jr = 0.0f, a, pu = 1.0f - z;
+        float z = (float)d / (nl - 1), g = 1.0f - z, near = 0.0f, a, pu = 1.0f - z;
         float base = 240.0f - g * 260.0f + (2.5f + 4.0f * level) * fm_sin_turns(swell - g * 1.5f);   /* past the top */
         float fp = (1.0f - z) * (WT_FRAMES - 1u), ff, off = 0.0f;
         uint32_t f0 = (uint32_t)fp, back, c;
@@ -857,12 +856,6 @@ static void terrain_geom(float pos)
         if (hi >= 0) {                   /* the line playing the wave now leaps the most */
             float t = (float)(d - hi) * (1.0f / 4.0f);
             near = 1.0f / (1.0f + t * t);
-        }
-        jump = jump_at(g, kick);         /* the new note's jump, rolling from the front to the back */
-        if (e_echo) {                    /* ECHO: again, and again, softer (PING PONG: left, then right) */
-            float e1 = 0.55f * jump_at(g, kick - 0.35f), e2 = 0.3f * jump_at(g, kick - 0.7f);
-            jl = e1 + (e_echo == 1u ? e2 : 0.0f);
-            jr = e2 + (e_echo == 1u ? e1 : 0.0f);
         }
         if (e_wob == 2u)                 /* VIBRATO: the ripples sway */
             off += 0.05f * fm_sin_turns(sway + g * 1.5f);
@@ -895,6 +888,15 @@ static void terrain_geom(float pos)
                 float s0 = wa[j] + (wa[j + 1u] - wa[j]) * fr, s1 = wb[j] + (wb[j + 1u] - wb[j]) * fr;
                 w = (s0 + (s1 - s0) * ff) * (1.0f / 32768.0f);
             }
+            if (e_echo) {                /* ECHO: a fainter copy just behind (PING PONG: on alternate sides) */
+                float se = si - (e_echo == 2u && (d & 1) ? -0.09f : 0.09f) * WT_LEN, fe, e0, e1;
+                int32_t je = (int32_t)se;
+                uint32_t k2 = (uint32_t)je % WT_LEN;
+                fe = se - (float)je;
+                e0 = wa[k2] + (wa[k2 + 1u] - wa[k2]) * fe;
+                e1 = wb[k2] + (wb[k2 + 1u] - wb[k2]) * fe;
+                w += 0.5f * (e0 + (e1 - e0) * ff) * (1.0f / 32768.0f);
+            }
             if (v_filt) {                /* FILTER: the ripples smoothed (LOW PASS), or only their edges (HIGH PASS) */
                 uint32_t j1 = (j + WT_LEN - 8u) % WT_LEN, j2 = (j + 8u) % WT_LEN;
                 float m = (w + (wa[j1] + wa[j2]) * (1.0f / 32768.0f)) * (1.0f / 3.0f);
@@ -905,7 +907,7 @@ static void terrain_geom(float pos)
                 if (e_drive == 2u)       /* FUZZ: and fizzing */
                     w += (float)((int32_t)(((uint32_t)x * 2654435761u ^ (uint32_t)d * 40503u ^ (now / 50u) * 97u) >> 28) - 8) * 0.03f;
             }
-            y = base - prof[x] - ((w * 0.8f + 0.25f) * a + jump + jl + (jr - jl) * u) * taper;
+            y = base - prof[x] - (w * 0.8f + 0.25f) * a * taper;
             if (e_lofi == 1u)
                 y = (float)(((int32_t)y + 512) / 4 * 4 - 512);
             ty[d][x] = (int16_t)y;
