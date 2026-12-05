@@ -1,0 +1,1420 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-only
+"""Rainbow Wave: the rest of the crew modelled by hand in Blender, after their Rainbow mode icons (a try).
+
+blender_friends.py has the first fourteen and the tools (blob, rod, box, ring, eye, eye_white, painted, smile); these
+are the other 88, in PRESET's order, built the same way from those parts. Each is faithful to its icon: its shape,
+its colours (the icon's own, from crew_art.h) and its eyes as the icon draws them, black with a glint, or with whites
+where the icon has whites. The screen's coordinates: x to the right, y up (the slices run from 0.66 down to -0.78), z
+toward you.
+"""
+import math
+
+import numpy as np
+
+from blender_friends import (BLACK, BLUE, BROWN, CREAM, DBLUE, DGREEN, DPURPLE, GREEN, INK, LILAC,
+                             LIGHTPINK, LIME, MIDBROWN, ORANGE, PINK, PURPLE, RED, ROSE, RUST, SILVER, SKY, TAN,
+                             TEAL, WHITE, YELLOW, AMBER, blob, box, duck_shape, eye, eye_white, eyes, painted,
+                             ring, rod, smile, unit, B, finish, place)
+import bpy
+
+# more of the icons' colours
+HOTPINK, BERRY, CRIMSON, NAVY, LBLUE = (222, 93, 164), (172, 24, 49), (172, 24, 49), (24, 36, 90), (98, 161, 238)
+SLATE, PALE, DARK = (98, 97, 123), (205, 214, 238), (24, 20, 32)
+
+
+def whites(cs, r, pupil, spread=0.2, up=0.0):
+    """a pair of eyes with whites facing you, each looking a little outward"""
+    out = []
+    for c in cs:
+        out += eye_white(c, r, (np.sign(c[0]) * spread, up, 1.0), pupil)
+    return out
+
+
+def mouth(c, w, h, colour=INK, tongue=ROSE, teeth=0):
+    """an open mouth on a face toward you: a dark half-moon, a tongue at its bottom, and teeth hanging from its top"""
+    x, y, z = c
+    parts = [blob((x, y, z), (w, h, 0.05), colour)]
+    if tongue:
+        parts.append(blob((x, y - h * 0.45, z + 0.02), (w * 0.55, h * 0.4, 0.04), tongue))
+    for k in range(teeth):
+        tx = x + (k - (teeth - 1) / 2) * w * 0.55
+        parts.append(box((tx, y + h * 0.62, z + 0.03), (w * 0.14, h * 0.28, 0.025), 0.01, WHITE))
+    return parts
+
+
+def iris(c, r, gaze, pupil, colour, white=WHITE):
+    """an eye with a white and a coloured pupil (Robot's blue, Owl's cream rim): like eye_white, any colours"""
+    g, c = unit(gaze), np.array(c, float)
+    side = unit(np.cross([0, 1, 0], g)) if abs(g[1]) < 0.9 else np.array([1.0, 0, 0])
+    up = unit(np.cross(g, side))
+    pc = c + g * (r - pupil * 0.6)
+    hi = unit(g + 0.55 * up - 0.45 * side)
+    return [blob(tuple(c), (r, r, r), white), blob(tuple(pc), (pupil,) * 3, colour, rough=0.08),
+            blob(tuple(pc + hi * (pupil * 0.95)), (pupil * 0.3,) * 3, WHITE)]
+
+
+def prism(c, r, depth, colour, ang=0.0, sides=3, to=(0, 0, 1)):
+    """a flat polygon slab (a triangle, by default) at c, its face along `to`, turned by ang in its own plane (at
+    0, with `to` toward you, a corner points up)"""
+    bpy.ops.mesh.primitive_cone_add(vertices=sides, radius1=r, radius2=r, depth=depth, location=B(*c),
+                                    rotation=(0, 0, ang))
+    o = bpy.context.object
+    bpy.ops.object.transform_apply(rotation=True)
+    place(o, to=to)
+    return finish(o, colour, None, 0.45)
+
+
+def cross(c, r, colour=INK):
+    """a little x for an eye (Rainbow's clouds)"""
+    x, y, z = c
+    return [rod((x - r, y - r, z), (x + r, y + r, z), r * 0.3, colour), rod((x - r, y + r, z), (x + r, y - r, z), r * 0.3, colour)]
+
+
+def cheeks(xs, y, z, colour=PINK, r=0.07):
+    return [blob((x, y, z), (r, r * 0.6, 0.035), colour) for x in xs]
+
+
+# ------------------------------------------------------------- 14..25 ---
+def pinkducky():
+    """Pink Ducky: Ducky's shape in pink, with a red bow"""
+    parts, hc, hr = duck_shape(painted(PINK, (lambda x, y, z: y < -0.60, HOTPINK)), HOTPINK, ORANGE, RUST, ROSE)
+    for s in (1, -1):
+        parts.append(blob((-0.24 + s * 0.11, 0.56, 0), (0.10, 0.07, 0.05), RED, axis=(0, 0, 1), ang=-s * 0.35))
+    parts.append(blob((-0.24, 0.56, 0), (0.05, 0.05, 0.05), RED))
+    return parts
+
+
+def giraffe():
+    """Giraffe: a long spotted neck, a head looking left with a tan muzzle, little horns"""
+    spots = painted(YELLOW, (lambda x, y, z: math.sin(y * 17 + 1) * math.sin(x * 14 + z * 9) > 0.55, MIDBROWN))
+    parts = [rod((0.18, -0.80, 0), (0.12, 0.18, 0), 0.19, spots, r2=0.16),
+             blob((0.0, 0.30, 0), (0.34, 0.22, 0.23), spots),
+             blob((-0.36, 0.20, 0), (0.20, 0.15, 0.17), painted(TAN, (smile(-0.42, 0.13, 0.1, 0.06), INK))),
+             rod((0.34, -0.70, -0.02), (0.30, 0.18, -0.02), 0.05, MIDBROWN)]                # the mane
+    for s in (1, -1):
+        parts.append(blob((-0.46, 0.24, s * 0.08), (0.03, 0.025, 0.03), MIDBROWN))           # nostrils
+        parts.append(rod((0.02, 0.46, s * 0.08), (0.04, 0.62, s * 0.1), 0.03, MIDBROWN))     # the horns
+        parts.append(blob((0.04, 0.64, s * 0.1), (0.055, 0.055, 0.055), BROWN))
+        parts.append(blob((0.26, 0.42, s * 0.12), (0.12, 0.05, 0.05), AMBER, axis=(0, 0, 1), ang=0.5))   # the ears
+        parts += eye_white((-0.06, 0.36, s * 0.16), 0.08, (-0.3, 0.05, s * 0.9), 0.05)
+    return parts
+
+
+def goo_shape(body, light, cheek):
+    """Goo and Goobert: a soft blob on four little legs, a big open smile"""
+    parts = [blob((0, 0.05, 0), (0.60, 0.50, 0.46), painted(body, (lambda x, y, z: x < -0.25 and y > 0.3, light))),
+             blob((0, -0.32, 0), (0.56, 0.24, 0.42), body)]
+    for x in (-0.42, -0.15, 0.15, 0.42):
+        parts.append(blob((x, -0.55, 0.05), (0.11, 0.18, 0.11), body))
+    parts += mouth((0, -0.12, 0.42), 0.16, 0.10)
+    parts += cheeks((-0.40, 0.40), 0.0, 0.38, cheek)
+    parts += eyes([(-0.22, 0.12, 0.40), (0.22, 0.12, 0.40)], 0.13)
+    return parts
+
+
+def goo():
+    return goo_shape(PINK, LIGHTPINK, ROSE)
+
+
+def goobert():
+    return goo_shape(LBLUE, SKY, PINK)
+
+
+def spottypup():
+    """Spotty Pup: a white pup's face, floppy brown ears, a tan patch round one eye, a pink tongue"""
+    face = painted(WHITE, (lambda x, y, z: ((x - 0.22) / 0.2) ** 2 + ((y - 0.08) / 0.18) ** 2 < 1 and z > 0, TAN),
+                   (lambda x, y, z: z > 0.25 and y < -0.22 and abs(abs(x) - 0.24) < 0.03 and abs(y + 0.3) < 0.03, BROWN))
+    parts = [blob((0, 0.0, 0), (0.60, 0.52, 0.45), face),
+             blob((0, -0.26, 0.28), (0.30, 0.20, 0.18), painted(CREAM, (smile(0, -0.34, 0.4, 0.1), INK))),
+             blob((0, -0.13, 0.46), (0.09, 0.06, 0.05), BLACK, rough=0.15),
+             blob((0, -0.46, 0.33), (0.07, 0.09, 0.04), ROSE)]
+    for s in (1, -1):
+        parts.append(blob((s * 0.62, 0.02, -0.02), (0.15, 0.36, 0.14), MIDBROWN, axis=(0, 0, 1), ang=s * 0.25))
+    parts += eyes([(-0.22, 0.08, 0.38), (0.22, 0.08, 0.38)], 0.10)
+    return parts
+
+
+def fuzzy():
+    """Fuzzy: a red fuzzball, one big eye, two horns, a wide toothy grin"""
+    fur = painted(RED, (lambda x, y, z: y < -0.45 or (z < 0 and math.sin(x * 25) * math.sin(y * 25) > 0.6), BERRY))
+    parts = [blob((0, -0.05, 0), (0.56, 0.54, 0.48), fur)]
+    for k in range(12):                                          # the fuzz round its edge
+        a = 2 * math.pi * k / 12
+        parts.append(blob((0.58 * math.cos(a), -0.05 + 0.55 * math.sin(a), -0.05), (0.13, 0.13, 0.13), fur))
+    for s in (1, -1):
+        parts.append(rod((s * 0.26, 0.38, 0), (s * 0.36, 0.66, 0), 0.10, CREAM, r2=0.01))
+    parts += eye_white((0, 0.12, 0.36), 0.20, (0, 0.05, 1), 0.11)
+    parts += mouth((0, -0.28, 0.40), 0.24, 0.12, DARK, tongue=None, teeth=3)
+    parts += cheeks((-0.36, 0.36), -0.12, 0.38)
+    return parts
+
+
+def bigblue():
+    """Big Blue: a round blue monster with a dark tuft, cream horns, a light belly, two teeth"""
+    body = painted(LBLUE, (lambda x, y, z: y < -0.38 and z > 0, SKY), (lambda x, y, z: y > 0.30, NAVY))
+    parts = [blob((0, -0.08, 0), (0.58, 0.62, 0.50), body)]
+    for x in (-0.2, 0.0, 0.2):
+        parts.append(rod((x * 0.8, 0.38, 0.05), (x, 0.60, 0.1), 0.08, NAVY, r2=0.01))
+    for s in (1, -1):
+        parts.append(rod((s * 0.34, 0.36, 0), (s * 0.62, 0.66, 0), 0.10, CREAM, r2=0.01))
+    parts += whites([(-0.20, 0.08, 0.45), (0.20, 0.08, 0.45)], 0.13, 0.08)
+    parts += mouth((0, -0.20, 0.45), 0.20, 0.13, NAVY, tongue=None, teeth=2)
+    return parts
+
+
+def scissors():
+    """Scissors: pink finger rings and silver blades crossed in a V"""
+    parts = [ring((-0.42, 0.30, 0), 0.20, 0.07, ROSE, to=(0, 0, 1)), ring((-0.42, -0.36, 0), 0.20, 0.07, ROSE, to=(0, 0, 1)),
+             rod((-0.24, 0.20, 0), (0.0, 0.0, 0), 0.06, ROSE), rod((-0.24, -0.26, 0), (0.0, -0.06, 0), 0.06, ROSE),
+             rod((0.0, 0.0, 0.03), (0.78, 0.58, 0.03), 0.06, PALE, r2=0.015),
+             rod((0.0, -0.06, -0.03), (0.78, -0.66, -0.03), 0.06, PALE, r2=0.015),
+             rod((0.0, -0.03, -0.09), (0.0, -0.03, 0.09), 0.06, SLATE)]
+    return parts
+
+
+def ghost():
+    """Ghost: a white sheet with little arms, a curl of tail, an open "oo" mouth"""
+    sheet = painted(WHITE, (lambda x, y, z: y < -0.45 or x > 0.45, PALE))
+    parts = [blob((-0.08, 0.08, 0), (0.46, 0.55, 0.40), sheet), blob((-0.08, -0.35, 0), (0.44, 0.36, 0.38), sheet),
+             blob((0.40, -0.62, 0), (0.30, 0.12, 0.20), sheet)]
+    for x in (-0.38, -0.08, 0.20):                               # the hem, in scallops
+        parts.append(blob((x, -0.64, 0), (0.15, 0.12, 0.30), sheet))
+    for s in (1, -1):
+        parts.append(blob((-0.08 + s * 0.50, -0.05, 0), (0.16, 0.10, 0.12), sheet, axis=(0, 0, 1), ang=-s * 0.5))
+    parts += eyes([(-0.24, 0.16, 0.35), (0.08, 0.16, 0.37)], 0.09)
+    parts += [blob((-0.08, -0.12, 0.40), (0.07, 0.08, 0.04), INK), blob((-0.08, -0.12, 0.43), (0.05, 0.06, 0.03), RED)]
+    parts += cheeks((-0.40, 0.24), 0.0, 0.33)
+    return parts
+
+
+def spider():
+    """Spider: a round purple spider on its thread, eight bent legs, big eyes with whites"""
+    body = painted(PURPLE, (lambda x, y, z: y > 0.05 and x < 0.1, LILAC), (lambda x, y, z: y < -0.45, DPURPLE))
+    parts = [blob((0, -0.20, 0), (0.42, 0.40, 0.38), body), rod((0, 0.18, 0), (0, 0.66, 0), 0.012, PALE)]
+    for s in (1, -1):
+        for k in range(4):
+            ky = 0.0 - 0.17 * k
+            knee = (s * (0.60 + 0.04 * k), ky + 0.22, 0.02 * (k - 1.5))
+            foot = (s * (0.80 + 0.02 * k), ky - 0.28, 0.06 * (k - 1.5))
+            parts.append(rod((s * 0.30, -0.15 - 0.08 * k, 0), knee, 0.025, DPURPLE))
+            parts.append(rod(knee, foot, 0.025, DPURPLE))
+    parts += whites([(-0.15, -0.10, 0.32), (0.15, -0.10, 0.32)], 0.11, 0.07)
+    parts += cheeks((-0.28, 0.28), -0.30, 0.30)
+    parts.append(blob((0, -0.36, 0.35), (0.07, 0.02, 0.03), INK))
+    return parts
+
+
+def butterfly():
+    """Butterfly: purple upper wings with lilac spots, pink lower wings with yellow dots, a brown body"""
+    def upper(s):
+        return lambda x, y, z: LILAC if ((x - s * 0.40) / 0.2) ** 2 + ((y - 0.25) / 0.2) ** 2 < 1 else PURPLE
+
+    def lower(s):
+        return lambda x, y, z: YELLOW if ((x - s * 0.30) / 0.09) ** 2 + ((y + 0.42) / 0.09) ** 2 < 1 else ROSE
+    parts = [blob((0, -0.16, 0.05), (0.07, 0.56, 0.07), BROWN), blob((0, 0.38, 0.05), (0.09, 0.08, 0.08), BROWN)]
+    for s in (1, -1):
+        parts.append(blob((s * 0.42, 0.22, -0.02), (0.38, 0.34, 0.05), upper(s), axis=(0, 0, 1), ang=-s * 0.2))
+        parts.append(blob((s * 0.32, -0.42, -0.02), (0.28, 0.24, 0.05), lower(s)))
+        parts.append(rod((s * 0.03, 0.44, 0.05), (s * 0.22, 0.60, 0.05), 0.014, BROWN))
+        parts.append(blob((s * 0.24, 0.62, 0.05), (0.05, 0.05, 0.05), ROSE))
+        parts.append(blob((s * 0.035, 0.40, 0.12), (0.022, 0.022, 0.02), WHITE))
+    return parts
+
+
+def frog():
+    """Frog: a round green frog, eyes on top with whites, a lime belly, dark green feet"""
+    body = painted(GREEN, (lambda x, y, z: z > 0.15 and y < -0.12 and (x / 0.4) ** 2 + ((y + 0.38) / 0.28) ** 2 < 1, LIME))
+    parts = [blob((0, -0.25, 0), (0.62, 0.44, 0.46), body)]
+    for s in (1, -1):
+        parts.append(blob((s * 0.30, 0.20, 0.08), (0.24, 0.22, 0.20), GREEN))
+        parts += eye_white((s * 0.30, 0.22, 0.20), 0.15, (s * 0.15, 0, 1), 0.08)
+        parts.append(blob((s * 0.48, -0.70, 0.12), (0.18, 0.06, 0.16), DGREEN))
+    parts += cheeks((-0.45, 0.45), -0.12, 0.36)
+    parts.append(rod((-0.30, -0.10, 0.42), (0.30, -0.10, 0.42), 0.015, INK))
+    return parts
+
+
+# ------------------------------------------------------------- 26..37 ---
+def robot():
+    """Robot: a grey head with a sky-blue screen for a face, blue eyes, coloured buttons, a pink heart light"""
+    screen = painted(SKY, *[(lambda x, y, z, x0=x0: z > 0.2 and abs(x - x0) < 0.045 and abs(y + 0.02) < 0.045, col)
+                            for x0, col in ((-0.24, RED), (-0.12, YELLOW), (0.0, GREEN), (0.12, BLUE), (0.24, PURPLE))])
+    parts = [box((0, 0.10, 0), (0.48, 0.38, 0.30), 0.07, SILVER), box((0, 0.10, 0.22), (0.38, 0.29, 0.10), 0.04, screen),
+             box((0, -0.55, 0), (0.30, 0.20, 0.24), 0.05, PALE), rod((0, -0.36, 0), (0, -0.28, 0), 0.22, SLATE),
+             blob((0, -0.55, 0.24), (0.08, 0.08, 0.04), ROSE), rod((0, 0.48, 0), (0, 0.58, 0), 0.03, SLATE),
+             blob((0, 0.62, 0), (0.08, 0.06, 0.06), RED)]
+    for s in (1, -1):
+        parts.append(box((s * 0.52, 0.10, 0), (0.05, 0.16, 0.16), 0.02, SLATE))
+        parts += iris((s * 0.17, 0.20, 0.30), 0.09, (s * 0.1, 0, 1), 0.06, BLUE)
+    return parts
+
+
+def rainbow():
+    """Rainbow: a thick rainbow arch on two smiling clouds"""
+    bands = [RED, ORANGE, YELLOW, GREEN, BLUE, PURPLE]
+
+    def arch(x, y, z):
+        r = math.hypot(x, y + 0.30)
+        return bands[min(5, max(0, int((0.80 - r) / 0.075)))]
+    parts = []
+    for k in range(25):                                          # the arch, as a run of balls
+        a = math.pi * k / 24
+        parts.append(blob((0.57 * math.cos(a), -0.30 + 0.57 * math.sin(a), 0), (0.24, 0.24, 0.14), arch))
+    for s in (1, -1):
+        for dx, dy, r in ((0, -0.48, 0.18), (-0.15, -0.55, 0.14), (0.15, -0.55, 0.14), (0, -0.36, 0.13)):
+            parts.append(blob((s * 0.57 + dx, dy, 0.04), (r, r, r * 0.9), WHITE))
+        parts += cross((s * 0.57 - 0.07, -0.46, 0.20), 0.03) + cross((s * 0.57 + 0.07, -0.46, 0.20), 0.03)
+        parts.append(blob((s * 0.57, -0.55, 0.19), (0.025, 0.02, 0.02), ROSE))
+    return parts
+
+
+def princessducky():
+    """Princess Ducky: Ducky's shape in lilac, a golden crown with red and blue gems"""
+    lav = (205, 165, 255)
+    parts, hc, hr = duck_shape(painted(lav, (lambda x, y, z: y < -0.60, PURPLE)), PURPLE, ORANGE, RUST, PINK)
+    parts.append(rod((-0.24, 0.50, 0), (-0.24, 0.60, 0), 0.15, (255, 178, 24), r2=0.17))
+    for k in range(5):
+        a = 2 * math.pi * k / 5
+        parts.append(rod((-0.24 + 0.15 * math.cos(a), 0.58, 0.15 * math.sin(a)),
+                         (-0.24 + 0.16 * math.cos(a), 0.70, 0.16 * math.sin(a)), 0.035, (255, 178, 24), r2=0.005))
+    parts += [blob((-0.40, 0.56, 0), (0.035, 0.035, 0.03), RED), blob((-0.34, 0.56, 0.12), (0.03, 0.03, 0.03), SKY),
+              blob((-0.34, 0.56, -0.12), (0.03, 0.03, 0.03), SKY)]
+    return parts
+
+
+def fox():
+    """Fox: an orange fox's face, pointed ears, white cheeks and chin, a black nose"""
+    face = painted(ORANGE, (lambda x, y, z: z > 0.05 and y < -0.05 - 0.35 * abs(x), WHITE))
+    parts = [blob((0, 0.05, 0), (0.60, 0.42, 0.42), face),
+             blob((0, -0.30, 0.18), (0.26, 0.26, 0.22), painted(WHITE, (lambda x, y, z: y > -0.18 and abs(x) > 0.12, ORANGE))),
+             blob((0, -0.34, 0.40), (0.08, 0.06, 0.05), BLACK, rough=0.15)]
+    for s in (1, -1):
+        parts.append(rod((s * 0.36, 0.30, 0), (s * 0.60, 0.70, 0), 0.20, ORANGE, r2=0.01))
+        parts.append(rod((s * 0.37, 0.34, 0.08), (s * 0.55, 0.64, 0.06), 0.09, RUST, r2=0.01))
+        parts.append(blob((s * 0.52, -0.08, 0.08), (0.14, 0.12, 0.16), WHITE))
+        parts += eye_white((s * 0.22, 0.08, 0.36), 0.10, (s * 0.2, 0, 1), 0.065)
+    return parts
+
+
+def chick():
+    """Chick: a yellow chick hatching from a cream egg, little wings, a tuft, an orange beak"""
+    shell = painted(CREAM, (lambda x, y, z: z > 0.3 and abs(abs(x) - 0.22) < 0.05 and abs(y + 0.48) < 0.03, TAN))
+    parts = [blob((0, -0.46, 0), (0.50, 0.34, 0.44), shell), blob((0, 0.12, 0), (0.48, 0.42, 0.40), YELLOW)]
+    for k in range(5):                                           # the shell's broken edge
+        x = -0.40 + 0.20 * k
+        parts.append(rod((x, -0.22, 0.30 * math.cos(x * 1.2)), (x + (0.06 if k % 2 else -0.06), -0.06, 0.30 * math.cos(x * 1.2)),
+                         0.10, CREAM, r2=0.01))
+    for s in (1, -1):
+        parts.append(blob((s * 0.48, 0.0, 0), (0.14, 0.20, 0.12), AMBER, axis=(0, 0, 1), ang=s * 0.6))
+    parts += [rod((0, 0.48, 0), (-0.06, 0.66, 0), 0.05, YELLOW, r2=0.01), rod((0, 0.48, 0), (0.08, 0.64, 0), 0.04, YELLOW, r2=0.01),
+              rod((0, -0.02, 0.38), (0, -0.04, 0.52), 0.07, ORANGE, r2=0.005)]
+    parts += whites([(-0.18, 0.12, 0.33), (0.18, 0.12, 0.33)], 0.10, 0.065)
+    parts += cheeks((-0.34, 0.34), -0.04, 0.30)
+    return parts
+
+
+def pumpkin():
+    """Pumpkin: a ribbed orange pumpkin, a jack-o'-lantern face cut in yellow, a green stem and leaf"""
+    def tri(cx, cy, w, h, up=True):
+        return lambda x, y, z: z > 0.25 and abs(x - cx) < w * ((cy + h - y) / (2 * h) if up else (y - cy + h) / (2 * h)) \
+            and abs(y - cy) < h
+    face = painted(ORANGE, (tri(-0.22, 0.10, 0.12, 0.09), YELLOW), (tri(0.22, 0.10, 0.12, 0.09), YELLOW),
+                   (lambda x, y, z: z > 0.25 and -0.32 < y < -0.12 + 0.0 * x and abs(x) < 0.34 and y < -0.30 + 0.5 * x * x + 0.1
+                    and not (abs(x) < 0.06 and y > -0.2), YELLOW),
+                   (lambda x, y, z: math.sin(math.atan2(x, z) * 8) > 0.85, RUST))
+    parts = []
+    for k in range(8):                                           # the ribs
+        a = 2 * math.pi * k / 8
+        parts.append(blob((0.30 * math.sin(a), -0.18, 0.30 * math.cos(a)), (0.36, 0.44, 0.36), face))
+    parts += [blob((0, -0.18, 0), (0.62, 0.46, 0.54), face), rod((0, 0.24, 0), (-0.04, 0.54, 0), 0.07, DGREEN),
+              blob((0.18, 0.46, 0), (0.15, 0.07, 0.04), GREEN, axis=(0, 0, 1), ang=0.2)]
+    return parts
+
+
+def bunny():
+    """Bunny: a white bunny's face, tall ears lined pink, a pink nose, two front teeth"""
+    parts = [blob((0, -0.20, 0), (0.50, 0.44, 0.42), painted(WHITE, (smile(0, -0.38, 0.35, 0.08), INK), (lambda x, y, z: y < -0.5, PALE))),
+             blob((0, -0.28, 0.40), (0.07, 0.05, 0.04), ROSE), box((0, -0.47, 0.37), (0.05, 0.05, 0.02), 0.01, WHITE)]
+    for s in (1, -1):
+        parts.append(blob((s * 0.20, 0.36, -0.02), (0.11, 0.32, 0.09), WHITE))
+        parts.append(blob((s * 0.20, 0.36, 0.05), (0.055, 0.25, 0.04), LIGHTPINK))
+        parts += eye((s * 0.22, -0.10, 0.34), 0.10, (s * 0.25, 0.05, 1))
+    parts += cheeks((-0.34, 0.34), -0.30, 0.30)
+    return parts
+
+
+def panda():
+    """Panda: a white face, black ears and eye patches, eyes with whites, a black nose"""
+    parts = [blob((0, -0.08, 0), (0.60, 0.52, 0.46), painted(WHITE, (smile(0, -0.36, 0.3, 0.08), INK)))]
+    for s in (1, -1):
+        parts.append(blob((s * 0.50, 0.40, -0.05), (0.18, 0.18, 0.14), BLACK))
+        parts.append(blob((s * 0.24, 0.0, 0.36), (0.17, 0.15, 0.08), BLACK, axis=(0, 0, 1), ang=s * 0.4))
+        parts += eye_white((s * 0.24, 0.01, 0.42), 0.08, (s * 0.1, 0, 1), 0.05)
+    parts.append(blob((0, -0.22, 0.44), (0.09, 0.06, 0.05), BLACK, rough=0.15))
+    parts += cheeks((-0.42, 0.42), -0.22, 0.34)
+    return parts
+
+
+def penguin():
+    """Penguin: a navy penguin, a white face and belly, an orange beak and feet, flippers"""
+    body = painted(NAVY, (lambda x, y, z: z > 0.12 and (x / 0.36) ** 2 + ((y + 0.2) / 0.62) ** 2 < 1, WHITE))
+    parts = [blob((0, -0.10, 0), (0.48, 0.66, 0.42), body),
+             rod((0, 0.10, 0.40), (0, 0.06, 0.54), 0.07, ORANGE, r2=0.005)]
+    for s in (1, -1):
+        parts.append(blob((s * 0.50, -0.15, 0), (0.12, 0.38, 0.14), NAVY, axis=(0, 0, 1), ang=s * 0.3))
+        parts.append(blob((s * 0.20, -0.76, 0.12), (0.16, 0.05, 0.14), ORANGE))
+        parts += eye((s * 0.16, 0.22, 0.36), 0.08, (s * 0.25, 0.05, 1))
+    parts += cheeks((-0.30, 0.30), 0.06, 0.34)
+    return parts
+
+
+def owl():
+    """Owl: a brown owl with ear tufts, big cream eye discs, an orange beak, a tan belly with little Vs"""
+    belly = painted((230, 178, 115), (lambda x, y, z: math.sin(x * 18) > 0.5 and math.sin(y * 16) > 0.85, MIDBROWN))
+    parts = [blob((0, -0.10, 0), (0.56, 0.66, 0.46), MIDBROWN), blob((0, -0.32, 0.20), (0.36, 0.40, 0.28), belly),
+             rod((0, 0.05, 0.42), (0, -0.04, 0.50), 0.05, ORANGE, r2=0.005)]
+    for s in (1, -1):
+        parts.append(rod((s * 0.34, 0.40, 0), (s * 0.48, 0.68, 0), 0.13, MIDBROWN, r2=0.01))
+        parts.append(blob((s * 0.48, -0.25, 0.05), (0.14, 0.40, 0.22), BROWN))
+        parts += iris((s * 0.22, 0.18, 0.30), 0.17, (s * 0.1, 0, 1), 0.10, BLACK, white=CREAM)
+    return parts
+
+
+def bee():
+    """Bee: a round striped bee, light blue wings, a happy face with eyes with whites, a stinger"""
+    stripes = painted(YELLOW, (lambda x, y, z: x > -0.15 and math.sin((x + 0.05) * 15) > 0.3, BLACK))
+    parts = [blob((0.12, -0.25, 0), (0.56, 0.44, 0.42), stripes),
+             blob((-0.30, -0.25, 0.20), (0.30, 0.28, 0.26), YELLOW),
+             rod((0.66, -0.25, 0), (0.86, -0.25, 0), 0.05, BLACK, r2=0.005)]
+    for x in (-0.05, 0.30):
+        parts.append(blob((x, 0.38, -0.10), (0.18, 0.20, 0.04), SKY, axis=(0, 0, 1), ang=0.2 if x > 0 else -0.2))
+    parts += whites([(-0.40, -0.18, 0.40), (-0.20, -0.18, 0.42)], 0.07, 0.045)
+    parts += cheeks((-0.52,), -0.32, 0.36)
+    parts.append(blob((-0.30, -0.36, 0.45), (0.05, 0.015, 0.02), INK))
+    return parts
+
+
+def ladybug():
+    """Ladybug: a red shell with black spots and a centre line, a black head with eyes with whites, antennae"""
+    def shell(x, y, z):
+        if abs(x) < 0.025 and z > 0:
+            return BLACK
+        for sx, sy in ((0.22, -0.05), (0.40, -0.30), (0.20, -0.55), (0.42, -0.62), (0.0, -0.72)):
+            if (abs(x) - sx) ** 2 + (y - sy) ** 2 < 0.012:
+                return BLACK
+        return RED if y > -0.62 else BERRY
+    parts = [blob((0, -0.32, 0), (0.56, 0.48, 0.42), shell), blob((0, 0.24, 0.05), (0.36, 0.26, 0.28), BLACK)]
+    for s in (1, -1):
+        parts.append(rod((s * 0.18, 0.44, 0), (s * 0.30, 0.62, 0), 0.02, BLACK))
+        parts.append(blob((s * 0.31, 0.64, 0), (0.06, 0.06, 0.06), BLACK))
+        parts += eye_white((s * 0.13, 0.26, 0.26), 0.10, (s * 0.15, 0, 1), 0.06)
+    return parts
+
+
+# ------------------------------------------------------------- 38..61 ---
+LAV, OLIVE, PEACH, LEAF = (205, 165, 255), (115, 182, 41), (230, 178, 115), (213, 255, 172)
+
+
+def dino():
+    """Dino: a green dino looking left, a big toothy grin, a lime belly, orange spikes down its back"""
+    body = painted(GREEN, (lambda x, y, z: z > 0.15 and ((x + 0.02) / 0.28) ** 2 + ((y + 0.32) / 0.28) ** 2 < 1, LIME))
+    parts = [blob((0.02, -0.28, 0), (0.44, 0.44, 0.38), body), blob((-0.12, 0.22, 0), (0.42, 0.36, 0.34), GREEN),
+             blob((0.50, -0.55, 0), (0.34, 0.12, 0.14), DGREEN, axis=(0, 0, 1), ang=-0.4)]
+    for k, (x, y) in enumerate(((0.12, 0.58), (0.30, 0.42), (0.40, 0.22))):
+        parts.append(rod((x - 0.08, y - 0.1, 0), (x + 0.06, y + 0.06, 0), 0.07, ORANGE, r2=0.005))
+    for sz in (1, -1):
+        parts.append(blob((-0.10, -0.70, sz * 0.18), (0.16, 0.08, 0.12), DGREEN))
+    parts += eye_white((-0.24, 0.32, 0.28), 0.13, (-0.4, 0.05, 1), 0.08)
+    parts += mouth((-0.38, 0.04, 0.24), 0.18, 0.10, DARK, tongue=None, teeth=2)
+    return parts
+
+
+def whale():
+    """Whale: a blue whale looking left, a pale belly, a spout, a tail fin"""
+    body = painted(BLUE, (lambda x, y, z: y < -0.28, SKY), (lambda x, y, z: y < -0.52, DBLUE))
+    parts = [blob((-0.12, -0.25, 0), (0.62, 0.38, 0.38), body),
+             rod((0.40, -0.25, 0), (0.70, -0.10, 0), 0.20, BLUE, r2=0.06),
+             blob((0.80, -0.08, 0), (0.08, 0.26, 0.05), BLUE, axis=(0, 0, 1), ang=-0.2),
+             rod((-0.12, 0.10, 0), (-0.12, 0.34, 0), 0.03, SKY), blob((-0.12, 0.40, 0), (0.18, 0.09, 0.12), SKY)]
+    for s in (1, -1):
+        parts += eye_white((-0.40, -0.10, s * 0.27), 0.10, (-0.3, 0.05, s * 1), 0.06)
+        parts.append(blob((-0.32, -0.22, s * 0.32), (0.06, 0.04, 0.03), PINK))
+        parts.append(blob((-0.12, -0.48, s * 0.30), (0.16, 0.05, 0.10), DBLUE, axis=(0, 0, 1), ang=0.3))
+    return parts
+
+
+def octopus():
+    """Octopus: a round purple head with a pale spot, eyes with whites, a smile, curled arms"""
+    head = painted(PURPLE, (lambda x, y, z: ((x + 0.25) / 0.14) ** 2 + ((y - 0.40) / 0.10) ** 2 < 1, LAV),
+                   (smile(0, -0.14, 0.3, 0.1), INK))
+    parts = [blob((0, 0.08, 0), (0.48, 0.50, 0.44), head)]
+    for k in range(8):
+        a = 2 * math.pi * (k + 0.5) / 8
+        dx, dz = math.sin(a), math.cos(a)
+        parts.append(rod((0.30 * dx, -0.30, 0.25 * dz), (0.62 * dx, -0.66, 0.50 * dz), 0.10, PURPLE, r2=0.07))
+        parts.append(blob((0.66 * dx, -0.70, 0.54 * dz), (0.09, 0.07, 0.09), DPURPLE))
+    parts += whites([(-0.18, 0.04, 0.38), (0.18, 0.04, 0.38)], 0.11, 0.07)
+    parts += cheeks((-0.34, 0.34), -0.06, 0.34)
+    return parts
+
+
+def fish():
+    """Fish: an orange clownfish looking left, white stripes, a tail and a top fin"""
+    body = painted(ORANGE, (lambda x, y, z: abs(x - 0.05) < 0.06 or abs(x - 0.32) < 0.05, WHITE))
+    parts = [blob((-0.05, -0.12, 0), (0.56, 0.38, 0.28), body),
+             rod((0.45, -0.12, 0), (0.62, -0.12, 0), 0.10, ORANGE, r2=0.06),
+             blob((0.74, -0.12, 0), (0.12, 0.30, 0.04), ORANGE),
+             blob((0.10, 0.28, 0), (0.22, 0.14, 0.04), RUST, axis=(0, 0, 1), ang=-0.3)]
+    for s in (1, -1):
+        parts += eye_white((-0.36, 0.0, s * 0.18), 0.10, (-0.35, 0.05, s), 0.07)
+        parts.append(blob((-0.34, -0.16, s * 0.20), (0.05, 0.04, 0.03), PINK))
+    return parts
+
+
+def turtle():
+    """Turtle: a green shell with dark plates and a lime rim, a head looking left, lime feet"""
+    shell = painted(GREEN, (lambda x, y, z: math.sin(x * 11) * math.sin(z * 11 + 1) * math.sin((y + 0.1) * 9) > 0.15, DGREEN),
+                    (lambda x, y, z: y < -0.34, OLIVE))
+    parts = [blob((0.10, -0.25, 0), (0.56, 0.38, 0.46), shell), blob((0.10, -0.40, 0), (0.62, 0.06, 0.50), OLIVE),
+             blob((-0.55, -0.14, 0), (0.20, 0.17, 0.17), GREEN)]
+    for x in (-0.20, 0.40):
+        for sz in (1, -1):
+            parts.append(blob((x, -0.56, sz * 0.30), (0.12, 0.12, 0.12), LIME))
+    for sz in (1, -1):
+        parts += eye_white((-0.64, -0.08, sz * 0.10), 0.07, (-0.6, 0.05, sz), 0.04)
+    parts.append(rod((-0.72, -0.20, -0.06), (-0.72, -0.20, 0.06), 0.008, INK))
+    return parts
+
+
+def icecream():
+    """Ice Cream: a waffle cone, a pink scoop, a cream scoop with a face, a cherry on top"""
+    cone = painted(PEACH, (lambda x, y, z: math.sin((x + y) * 26) > 0.85 or math.sin((x - y) * 26) > 0.85, (189, 129, 65)))
+    parts = [rod((0, -0.80, 0), (0, -0.12, 0), 0.0, cone, r2=0.30),
+             blob((0, -0.10, 0), (0.42, 0.16, 0.38), LIGHTPINK)]
+    for k in range(6):
+        a = 2 * math.pi * k / 6
+        parts.append(blob((0.36 * math.cos(a), -0.18, 0.32 * math.sin(a)), (0.10, 0.08, 0.10), LIGHTPINK))
+    parts += [blob((0, 0.20, 0), (0.34, 0.30, 0.30), painted(CREAM, (smile(0, 0.06, 0.25, 0.06), INK))),
+              blob((0, 0.56, 0), (0.08, 0.08, 0.08), RED)]
+    for x, y, col in ((0.12, 0.42, ROSE), (-0.20, 0.36, PINK), (0.24, 0.26, ROSE)):
+        parts.append(blob((x, y, 0.22), (0.03, 0.012, 0.02), col, axis=(0, 0, 1), ang=0.5))
+    parts += whites([(-0.12, 0.20, 0.25), (0.12, 0.20, 0.25)], 0.08, 0.05)
+    parts += cheeks((-0.24, 0.24), 0.10, 0.22, r=0.04)
+    return parts
+
+
+def cupcake():
+    """Cupcake: a blue striped wrapper with a face, pink frosting, sprinkles, a cherry"""
+    wrap = painted(SKY, (lambda x, y, z: math.sin(math.atan2(x, z) * 9) > 0.6, LBLUE))
+    parts = [rod((0, -0.78, 0), (0, -0.20, 0), 0.32, wrap, r2=0.40)]
+    for y, r in ((-0.10, 0.48), (0.10, 0.38), (0.28, 0.24)):
+        parts.append(blob((0, y, 0), (r, 0.14, r), painted(PINK, (lambda x, y, z: y < -0.16, HOTPINK),
+                                                         (lambda x, y, z: math.sin(x * 37) * math.sin(z * 31 + y * 20) > 0.9, YELLOW))))
+    parts.append(blob((0, 0.46, 0), (0.09, 0.09, 0.09), RED))
+    parts += whites([(-0.13, -0.42, 0.36), (0.13, -0.42, 0.36)], 0.08, 0.05)
+    parts.append(blob((0, -0.58, 0.37), (0.05, 0.015, 0.02), INK))
+    return parts
+
+
+def rocket():
+    """Rocket: a white rocket, a red nose, a porthole, red fins, a flame"""
+    body = painted(WHITE, (lambda x, y, z: x > 0.15, PALE))
+    parts = [rod((0, -0.46, 0), (0, 0.28, 0), 0.24, body), rod((0, 0.28, 0), (0, 0.62, 0), 0.24, RED, r2=0.01),
+             ring((0, 0.0, 0.22), 0.11, 0.03, DBLUE, to=(0, 0, 1)), blob((0, 0.0, 0.22), (0.10, 0.10, 0.03), SKY),
+             rod((0, -0.46, 0), (0, -0.56, 0), 0.12, SLATE, r2=0.08),
+             rod((0, -0.56, 0), (0, -0.78, 0), 0.10, painted(YELLOW, (lambda x, y, z: y > -0.64, ORANGE)), r2=0.01)]
+    for a in range(4):
+        ang = a * math.pi / 2
+        dx, dz = math.sin(ang), math.cos(ang)
+        parts.append(rod((0.20 * dx, -0.22, 0.20 * dz), (0.44 * dx, -0.58, 0.44 * dz), 0.06, RED, r2=0.03))
+    return parts
+
+
+def strawberry():
+    """Strawberry: a red berry with yellow seeds, green leaves, eyes with whites"""
+    berry = painted(RED, (lambda x, y, z: math.sin(x * 19) * math.sin(y * 19) * math.sin(z * 19 + 1) > 0.5, YELLOW),
+                    (lambda x, y, z: y < -0.55, BERRY), (smile(0, -0.20, 0.3, 0.08), INK))
+    parts = [blob((0, -0.02, 0), (0.56, 0.36, 0.46), berry), rod((0, -0.20, 0), (0, -0.80, 0), 0.40, berry, r2=0.02)]
+    for k in range(6):
+        a = 2 * math.pi * k / 6
+        parts.append(blob((0.18 * math.cos(a), 0.36, 0.18 * math.sin(a)), (0.16, 0.05, 0.08), GREEN, to=(math.sin(a), 0.4, math.cos(a))))
+    parts.append(rod((0, 0.36, 0), (0, 0.56, 0), 0.04, DGREEN))
+    parts += whites([(-0.17, 0.02, 0.40), (0.17, 0.02, 0.40)], 0.10, 0.06)
+    return parts
+
+
+def star():
+    """Star: a puffy yellow five-pointed star, eyes with whites, rosy cheeks"""
+    parts = [blob((0, -0.10, 0), (0.40, 0.40, 0.26), painted(YELLOW, (smile(0, -0.24, 0.2, 0.08), INK)))]
+    for k in range(5):
+        a = math.pi / 2 + 2 * math.pi * k / 5
+        tip = (0.78 * math.cos(a), -0.10 + 0.74 * math.sin(a), 0)
+        parts.append(rod((0.2 * math.cos(a), -0.10 + 0.2 * math.sin(a), 0), tip, 0.26, painted(YELLOW, (lambda x, y, z: y < -0.5, AMBER)), r2=0.04))
+    parts += whites([(-0.13, -0.02, 0.22), (0.13, -0.02, 0.22)], 0.09, 0.055)
+    parts += cheeks((-0.26, 0.26), -0.16, 0.20, r=0.05)
+    return parts
+
+
+def trex():
+    """T-Rex: an orange T-rex looking left, a toothy grin, a cream belly, little arms, a tail"""
+    body = painted(ORANGE, (lambda x, y, z: z > 0.15 and ((x - 0.08) / 0.20) ** 2 + ((y + 0.30) / 0.22) ** 2 < 1, CREAM),
+                   (lambda x, y, z: y < -0.55 or z < -0.2, RUST))
+    parts = [blob((0.10, -0.30, 0), (0.38, 0.42, 0.32), body), blob((-0.12, 0.30, 0), (0.38, 0.28, 0.28), ORANGE),
+             rod((0.40, -0.45, 0), (0.80, -0.62, 0), 0.18, ORANGE, r2=0.03)]
+    for sz in (1, -1):
+        parts.append(rod((-0.15, -0.20, sz * 0.18), (-0.30, -0.24, sz * 0.22), 0.04, ORANGE))
+        parts.append(blob((0.05, -0.70, sz * 0.18), (0.13, 0.10, 0.12), RUST))
+    parts += eye_white((-0.02, 0.40, 0.22), 0.11, (-0.3, 0.05, 1), 0.07)
+    parts += mouth((-0.34, 0.14, 0.18), 0.17, 0.08, CRIMSON, tongue=ROSE, teeth=3)
+    return parts
+
+
+def bat():
+    """Bat: a round navy bat, purple ears and wide wings, a lilac face with little fangs"""
+    parts = [blob((0, -0.32, 0), (0.36, 0.36, 0.32), NAVY), blob((0, 0.02, 0.02), (0.36, 0.26, 0.30), DPURPLE),
+             blob((0, -0.20, 0.25), (0.18, 0.12, 0.08), LAV)]
+    for s in (1, -1):
+        parts.append(rod((s * 0.18, 0.18, 0), (s * 0.26, 0.48, 0), 0.10, DPURPLE, r2=0.01))
+        parts.append(blob((s * 0.58, 0.0, -0.05), (0.34, 0.22, 0.04), PURPLE, axis=(0, 0, 1), ang=-s * 0.25))
+        for tx, ty in ((0.92, 0.30), (0.88, -0.22), (0.60, -0.30), (0.34, -0.20)):    # the wing's points
+            parts.append(rod((s * 0.58, 0.0, -0.05), (s * tx, ty, -0.05), 0.10, PURPLE, r2=0.01))
+        parts.append(rod((s * 0.06, -0.24, 0.31), (s * 0.06, -0.32, 0.30), 0.025, WHITE, r2=0.004))
+        parts += eye_white((s * 0.14, 0.04, 0.28), 0.09, (s * 0.15, 0, 1), 0.055)
+    parts += cheeks((-0.26, 0.26), -0.10, 0.26)
+    return parts
+
+
+def horse():
+    """Horse: a brown horse's face, a white blaze, a tan muzzle, a dark mane"""
+    face = painted(MIDBROWN, (lambda x, y, z: z > 0.2 and abs(x) < 0.05 and y > 0.24, WHITE))
+    parts = [blob((0, 0.12, 0), (0.40, 0.44, 0.36), face),
+             blob((0, -0.38, 0.06), (0.32, 0.24, 0.30), painted(PEACH, (smile(0, -0.50, 0.3, 0.08), INK)))]
+    for k in range(6):
+        parts.append(blob((0.40, 0.42 - 0.18 * k, -0.06), (0.12, 0.12, 0.14), BROWN))
+    for s in (1, -1):
+        parts.append(rod((s * 0.20, 0.44, 0), (s * 0.24, 0.66, 0), 0.08, MIDBROWN, r2=0.01))
+        parts += cross((s * 0.12, -0.34, 0.36), 0.025)
+        parts += eye_white((s * 0.18, 0.18, 0.30), 0.10, (s * 0.2, 0, 1), 0.06)
+    return parts
+
+
+def cactus():
+    """Cactus: a green cactus waving its arms, a brown hat with a red band, a pink flower, a brown pot"""
+    skin = painted(GREEN, (lambda x, y, z: math.sin(x * 29 + 1) * math.sin(y * 23) > 0.92, LEAF), (smile(0, -0.12, 0.2, 0.06), INK))
+    parts = [rod((0, -0.66, 0), (0, 0.10, 0), 0.24, skin), blob((0, 0.10, 0), (0.24, 0.20, 0.24), skin),
+             rod((-0.24, -0.25, 0), (-0.44, -0.25, 0), 0.08, skin), rod((-0.44, -0.25, 0), (-0.44, 0.12, 0), 0.08, skin),
+             blob((-0.44, 0.12, 0), (0.08, 0.08, 0.08), skin),
+             rod((0.24, -0.15, 0), (0.42, -0.15, 0), 0.08, skin), rod((0.42, -0.15, 0), (0.42, 0.20, 0), 0.08, skin),
+             blob((0.42, 0.20, 0), (0.08, 0.08, 0.08), skin),
+             rod((0, 0.24, 0), (0, 0.27, 0), 0.40, MIDBROWN), rod((0, 0.27, 0), (0, 0.32, 0), 0.24, RED),
+             blob((0, 0.36, 0), (0.22, 0.14, 0.22), MIDBROWN),
+             rod((0, -0.80, 0), (0, -0.66, 0), 0.34, (189, 129, 65)),
+             blob((0.18, 0.18, 0.18), (0.08, 0.08, 0.03), PINK), blob((0.18, 0.18, 0.21), (0.03, 0.03, 0.02), YELLOW)]
+    parts += whites([(-0.09, 0.02, 0.20), (0.09, 0.02, 0.20)], 0.08, 0.05)
+    return parts
+
+
+def vacuum():
+    """Vacuum: a purple round canister with a face, a T handle, a grey base with a red stripe, wheels, a nozzle"""
+    parts = [blob((0, 0.08, 0), (0.42, 0.40, 0.38), painted(PURPLE, (lambda x, y, z: z > 0.15 and y < 0.2, LAV),
+                                                         (smile(0, -0.10, 0.3, 0.07), INK))),
+             rod((0, 0.46, 0), (0, 0.58, 0), 0.05, SLATE), rod((-0.22, 0.60, 0), (0.22, 0.60, 0), 0.05, SLATE),
+             box((0, -0.44, 0), (0.58, 0.12, 0.34), 0.04, painted(SILVER, (lambda x, y, z: y > -0.36, RED))),
+             rod((-0.58, -0.44, 0), (-0.80, -0.56, 0), 0.05, (180, 182, 205)), blob((-0.82, -0.58, 0), (0.07, 0.07, 0.07), SLATE)]
+    for x in (-0.38, 0.38):
+        for sz in (1, -1):
+            parts.append(rod((x, -0.62, sz * 0.30), (x, -0.62, sz * 0.38), 0.12, BLACK))
+    parts += whites([(-0.14, 0.10, 0.34), (0.14, 0.10, 0.34)], 0.09, 0.055)
+    parts += cheeks((-0.28, 0.28), -0.02, 0.32)
+    return parts
+
+
+def alien():
+    """Alien: a lime head with huge black eyes and pink-tipped antennae, sitting in a pale cup"""
+    parts = [blob((0, 0.08, 0), (0.48, 0.44, 0.40), painted(LIME, (smile(0, -0.20, 0.3, 0.06), INK), (lambda x, y, z: y < -0.2, OLIVE))),
+             rod((0, -0.80, 0), (0, -0.38, 0), 0.36, painted(PALE, (lambda x, y, z: y > -0.46, SKY))),
+             blob((0, -0.60, 0.33), (0.10, 0.10, 0.04), PINK)]
+    for s in (1, -1):
+        parts.append(rod((s * 0.18, 0.44, 0), (s * 0.34, 0.60, 0), 0.025, OLIVE))
+        parts.append(blob((s * 0.36, 0.62, 0), (0.08, 0.08, 0.08), PINK))
+        parts += eye((s * 0.20, 0.08, 0.28), 0.15, (s * 0.15, 0, 1))
+    return parts
+
+
+def beatbot():
+    """Beat Bot: a grey drum machine, a green screen with a face, eight coloured pads, a red light"""
+    pads = [RED, ORANGE, YELLOW, GREEN, BLUE, PURPLE, ROSE, TEAL]
+    parts = [box((0, -0.18, 0), (0.62, 0.50, 0.20), 0.05, SLATE), box((0, 0.10, 0.16), (0.40, 0.14, 0.06), 0.02, LEAF),
+             box((0, 0.36, 0), (0.62, 0.04, 0.20), 0.02, (180, 182, 205)),
+             rod((0, 0.36, 0), (0, 0.52, 0), 0.03, SLATE), blob((0, 0.58, 0), (0.08, 0.06, 0.06), RED)]
+    for k, col in enumerate(pads):
+        parts.append(box((-0.39 + 0.26 * (k % 4), -0.20 - 0.24 * (k // 4), 0.18), (0.09, 0.08, 0.04), 0.015, col))
+    for s in (1, -1):
+        parts += eye((s * 0.17, 0.12, 0.20), 0.05, (s * 0.1, 0, 1))
+    parts.append(rod((-0.06, 0.04, 0.22), (0.06, 0.04, 0.22), 0.01, DGREEN))
+    return parts
+
+
+def toydrum():
+    """Toy Drum: a red drum with a yellow zigzag, blue rims, a cream skin, two drumsticks, a face"""
+    side = painted(RED, (lambda x, y, z: abs(y + 0.25 - 0.10 * math.asin(math.sin(math.atan2(x, z) * 8))) < 0.02, YELLOW),
+                   (smile(0, -0.38, 0.4, 0.07), INK))
+    parts = [rod((0, -0.62, 0), (0, 0.10, 0), 0.52, side), rod((0, -0.68, 0), (0, -0.56, 0), 0.54, BLUE),
+             rod((0, 0.04, 0), (0, 0.16, 0), 0.54, BLUE), rod((0, 0.16, 0), (0, 0.20, 0), 0.50, CREAM)]
+    for s in (1, -1):
+        parts.append(rod((s * 0.10, 0.22, 0.1), (s * 0.50, 0.58, 0.1), 0.025, PEACH))
+        parts.append(blob((s * 0.52, 0.60, 0.1), (0.07, 0.07, 0.07), WHITE))
+    parts += whites([(-0.15, -0.22, 0.50), (0.15, -0.22, 0.50)], 0.10, 0.06)
+    return parts
+
+
+def bongo():
+    """Bongo: two brown hand drums side by side, cream skins, the big one with a face"""
+    parts = [rod((-0.25, -0.78, 0), (-0.25, 0.20, 0), 0.30, MIDBROWN, r2=0.36), rod((-0.25, 0.20, 0), (-0.25, 0.26, 0), 0.37, CREAM),
+             rod((-0.25, 0.0, 0), (-0.25, 0.06, 0), 0.35, BROWN),
+             rod((0.40, -0.78, -0.05), (0.40, 0.04, -0.05), 0.22, MIDBROWN, r2=0.28), rod((0.40, 0.04, -0.05), (0.40, 0.09, -0.05), 0.29, CREAM),
+             rod((0.40, -0.12, -0.05), (0.40, -0.07, -0.05), 0.27, BROWN), rod((0.0, -0.25, 0), (0.16, -0.25, 0), 0.05, BROWN)]
+    parts += whites([(-0.37, -0.22, 0.30), (-0.13, -0.22, 0.30)], 0.08, 0.05)
+    parts += cheeks((-0.48, -0.02), -0.34, 0.31, r=0.05)
+    parts.append(blob((-0.25, -0.40, 0.32), (0.05, 0.015, 0.02), INK))
+    return parts
+
+
+def monkey():
+    """Monkey: a brown monkey with a tan face, a red hat, a red waistcoat, a golden cymbal in each hand"""
+    parts = [blob((0, 0.12, 0), (0.40, 0.36, 0.34), MIDBROWN),
+             blob((0, 0.04, 0.18), (0.28, 0.26, 0.20), PEACH),
+             blob((0, -0.12, 0.34), (0.06, 0.04, 0.04), ROSE),
+             rod((0, 0.44, 0), (0, 0.60, 0), 0.15, RED, r2=0.13), blob((0, 0.62, 0), (0.06, 0.04, 0.06), RED),
+             box((0, -0.50, 0), (0.30, 0.24, 0.22), 0.06, RED)]
+    for s in (1, -1):
+        parts.append(blob((s * 0.42, 0.18, 0), (0.12, 0.13, 0.08), PEACH))
+        parts.append(rod((s * 0.28, -0.40, 0), (s * 0.64, -0.40, 0), 0.06, MIDBROWN))
+        parts.append(rod((s * 0.66, -0.40, 0), (s * 0.72, -0.40, 0), 0.28, (255, 178, 24), r2=0.06))
+        parts.append(blob((s * 0.70, -0.40, 0), (0.04, 0.09, 0.09), RUST))
+        parts += eye_white((s * 0.13, 0.14, 0.32), 0.09, (s * 0.15, 0, 1), 0.055)
+    return parts
+
+
+def elephant():
+    """Elephant: a grey elephant's head, big ears lined pink, a trunk, two cream tusks"""
+    parts = [blob((0, 0.12, 0), (0.38, 0.42, 0.36), (180, 182, 205)),
+             rod((0, -0.10, 0.22), (0, -0.66, 0.30), 0.14, (180, 182, 205), r2=0.10)]
+    for s in (1, -1):
+        parts.append(blob((s * 0.52, 0.05, -0.06), (0.32, 0.38, 0.06), (180, 182, 205)))
+        parts.append(blob((s * 0.52, 0.05, -0.01), (0.22, 0.28, 0.03), LIGHTPINK))
+        parts.append(rod((s * 0.16, -0.24, 0.24), (s * 0.20, -0.52, 0.32), 0.04, CREAM, r2=0.01))
+        parts += eye_white((s * 0.16, 0.18, 0.30), 0.09, (s * 0.15, 0, 1), 0.055)
+    parts += cheeks((-0.24, 0.24), 0.0, 0.28)
+    return parts
+
+
+def racecar():
+    """Race Car: a teal racer with a white stripe, a driver in a yellow helmet, a spoiler, black tyres"""
+    body = painted(TEAL, (lambda x, y, z: abs(y + 0.25) < 0.05, WHITE))
+    parts = [box((0, -0.30, 0), (0.70, 0.16, 0.30), 0.10, body), box((0.10, -0.06, 0), (0.36, 0.12, 0.24), 0.08, TEAL),
+             blob((0.08, 0.14, 0), (0.16, 0.15, 0.15), YELLOW), blob((-0.04, 0.14, 0), (0.06, 0.06, 0.10), NAVY),
+             rod((0.62, -0.14, 0), (0.62, 0.12, 0), 0.04, NAVY), box((0.66, 0.14, 0), (0.08, 0.03, 0.28), 0.01, NAVY)]
+    for x in (-0.42, 0.42):
+        for sz in (1, -1):
+            parts.append(rod((x, -0.52, sz * 0.24), (x, -0.52, sz * 0.36), 0.22, BLACK))
+            parts.append(rod((x, -0.52, sz * 0.36), (x, -0.52, sz * 0.38), 0.11, PALE))
+    return parts
+
+
+def jellyfish():
+    """Jellyfish: a lilac bell with pink spots and a face, purple and pink tentacles"""
+    bell = painted(LAV, (lambda x, y, z: math.sin(x * 12) * math.sin(y * 12 + 1) * math.sin(z * 12) > 0.4, LIGHTPINK),
+                   (smile(0, 0.0, 0.3, 0.07), INK))
+    parts = [blob((0, 0.12, 0), (0.56, 0.48, 0.48), bell), blob((0, -0.12, 0), (0.60, 0.12, 0.50), LAV)]
+    for k in range(8):
+        a = 2 * math.pi * k / 8
+        dx, dz = 0.40 * math.sin(a), 0.32 * math.cos(a)
+        col = PINK if k % 2 else PURPLE
+        parts.append(rod((dx, -0.20, dz), (dx * 1.1 + 0.04, -0.50, dz), 0.035, col))
+        parts.append(rod((dx * 1.1 + 0.04, -0.50, dz), (dx, -0.78, dz), 0.03, col))
+    parts += whites([(-0.18, 0.14, 0.42), (0.18, 0.14, 0.42)], 0.10, 0.065)
+    parts += cheeks((-0.34, 0.34), 0.04, 0.38)
+    return parts
+
+
+def bear():
+    """Bear: a round brown bear's face, round ears, a tan muzzle, a black nose"""
+    parts = [blob((0, -0.08, 0), (0.58, 0.56, 0.46), MIDBROWN),
+             blob((0, -0.32, 0.32), (0.28, 0.20, 0.18), painted(PEACH, (smile(0, -0.42, 0.4, 0.08), INK))),
+             blob((0, -0.22, 0.48), (0.09, 0.07, 0.05), BLACK, rough=0.15)]
+    for s in (1, -1):
+        parts.append(blob((s * 0.44, 0.44, -0.04), (0.18, 0.18, 0.12), MIDBROWN))
+        parts.append(blob((s * 0.44, 0.44, 0.06), (0.10, 0.10, 0.05), PEACH))
+        parts += eye_white((s * 0.22, 0.06, 0.38), 0.09, (s * 0.15, 0, 1), 0.055)
+    parts += cheeks((-0.40, 0.40), -0.18, 0.36)
+    return parts
+
+
+# ------------------------------------------------------------- 62..85 ---
+SKIN, HAIR, LGREY = (230, 178, 115), (82, 48, 32), (180, 182, 205)
+RAINBOW6 = [RED, ORANGE, YELLOW, GREEN, BLUE, PURPLE]
+
+
+def arch(c, r_out, width, depth=0.10, n=21):
+    """a rainbow arch round c (seen from the front), its bands from red outside to purple inside"""
+    def col(x, y, z):
+        r = math.hypot(x - c[0], y - c[1])
+        return RAINBOW6[min(5, max(0, int((r_out - r) / (width / 6))))]
+    rm = r_out - width / 2
+    return [blob((c[0] + rm * math.cos(math.pi * k / (n - 1)), c[1] + rm * math.sin(math.pi * k / (n - 1)), c[2]),
+                 (width / 2, width / 2, depth), col) for k in range(n)]
+
+
+def snowman():
+    """Snowman: two snowballs, a top hat with a red band, a carrot nose, a red scarf, stick arms, button crosses"""
+    parts = [blob((0, -0.50, 0), (0.44, 0.30, 0.40), painted(WHITE, (lambda x, y, z: y < -0.68, PALE))),
+             blob((0, 0.0, 0), (0.30, 0.26, 0.28), painted(WHITE, (smile(0, -0.08, 0.2, 0.06), INK))),
+             ring((0, -0.20, 0), 0.24, 0.07, RED), blob((0.18, -0.34, 0.22), (0.07, 0.12, 0.04), CRIMSON),
+             rod((0, 0.22, 0), (0, 0.27, 0), 0.30, BLACK), rod((0, 0.27, 0), (0, 0.36, 0), 0.20, RED),
+             rod((0, 0.36, 0), (0, 0.60, 0), 0.20, BLACK),
+             rod((0, 0.02, 0.26), (0.22, -0.02, 0.32), 0.04, ORANGE, r2=0.005)]
+    for s in (1, -1):
+        parts.append(rod((s * 0.36, -0.36, 0), (s * 0.82, -0.12, 0), 0.025, HAIR))
+        parts.append(rod((s * 0.68, -0.19, 0), (s * 0.74, -0.04, 0), 0.02, HAIR))
+        parts.append(blob((s * 0.11, 0.08, 0.25), (0.05, 0.02, 0.03), BLACK, axis=(0, 0, 1), ang=s * 0.4))
+    parts += cross((0, -0.42, 0.40), 0.03, BLACK) + cross((0, -0.58, 0.38), 0.03, BLACK)
+    return parts
+
+
+def crab():
+    """Crab: a red crab, eyes with whites up on stalks, two big claws, little legs"""
+    parts = [blob((0, -0.30, 0), (0.50, 0.28, 0.38), painted(RED, (smile(0, -0.34, 0.3, 0.1), INK), (lambda x, y, z: y < -0.48, BERRY)))]
+    for s in (1, -1):
+        parts.append(rod((s * 0.14, -0.06, 0.1), (s * 0.18, 0.30, 0.1), 0.03, BERRY))
+        parts += eye_white((s * 0.18, 0.40, 0.1), 0.11, (s * 0.1, 0, 1), 0.06)
+        parts.append(rod((s * 0.40, -0.18, 0), (s * 0.62, 0.10, 0), 0.06, RED))
+        parts.append(blob((s * 0.66, 0.22, 0), (0.14, 0.12, 0.08), RED, axis=(0, 0, 1), ang=-s * 0.4))
+        parts.append(rod((s * 0.62, 0.30, 0), (s * 0.54, 0.44, 0), 0.05, RED, r2=0.01))
+        for k in range(3):
+            parts.append(rod((s * (0.24 + 0.12 * k), -0.48, 0.05), (s * (0.34 + 0.14 * k), -0.72, 0.1), 0.03, BERRY))
+    parts += cheeks((-0.30, 0.30), -0.26, 0.32)
+    return parts
+
+
+def wolf():
+    """Wolf: a grey wolf's face, tall ears lined pink, a cream muzzle, an open smile"""
+    face = painted(LGREY, (lambda x, y, z: y > 0.30 and abs(x) < 0.30, SLATE), (lambda x, y, z: y < -0.42, PALE))
+    parts = [blob((0, 0.02, 0), (0.56, 0.48, 0.44), face),
+             blob((0, -0.28, 0.22), (0.30, 0.26, 0.24), CREAM),
+             rod((0, -0.46, 0.12), (0, -0.74, 0.05), 0.18, LGREY, r2=0.02),
+             blob((0, -0.10, 0.45), (0.10, 0.07, 0.05), BLACK, rough=0.15)]
+    parts += mouth((0, -0.33, 0.42), 0.12, 0.08, INK, tongue=ROSE)
+    for s in (1, -1):
+        parts.append(rod((s * 0.34, 0.30, 0), (s * 0.52, 0.72, 0), 0.20, LGREY, r2=0.01))
+        parts.append(rod((s * 0.35, 0.34, 0.08), (s * 0.48, 0.64, 0.06), 0.09, LIGHTPINK, r2=0.01))
+        parts += eye_white((s * 0.22, 0.06, 0.36), 0.10, (s * 0.15, 0, 1), 0.065)
+    return parts
+
+
+def camel():
+    """Camel: a tan camel looking left, two humps, a cream muzzle, long legs"""
+    light = (240, 200, 150)
+    parts = [blob((0.25, -0.18, 0), (0.48, 0.26, 0.28), SKIN),
+             blob((0.08, 0.18, 0), (0.18, 0.22, 0.18), painted(SKIN, (lambda x, y, z: y > 0.24 and x < 0.08, light))),
+             blob((0.42, 0.18, 0), (0.18, 0.22, 0.18), painted(SKIN, (lambda x, y, z: y > 0.24 and x < 0.42, light))),
+             rod((-0.18, -0.10, 0), (-0.40, 0.30, 0), 0.13, SKIN),
+             blob((-0.44, 0.42, 0), (0.24, 0.17, 0.17), SKIN),
+             blob((-0.62, 0.36, 0), (0.14, 0.11, 0.13), painted(CREAM, (smile(-0.66, 0.30, 0.0, 0.05), INK))),
+             blob((-0.30, 0.58, 0), (0.08, 0.06, 0.05), (189, 129, 65)),
+             rod((0.72, -0.10, 0), (0.80, -0.40, 0), 0.025, HAIR)]
+    for x in (0.0, 0.48):
+        for sz in (1, -1):
+            parts.append(rod((x, -0.30, sz * 0.14), (x, -0.76, sz * 0.14), 0.06, (189, 129, 65)))
+            parts.append(rod((x, -0.72, sz * 0.14), (x, -0.80, sz * 0.14), 0.065, HAIR))
+    for sz in (1, -1):
+        parts += eye_white((-0.46, 0.46, sz * 0.15), 0.08, (-0.3, 0.05, sz), 0.05)
+        parts.append(blob((-0.52, 0.34, sz * 0.15), (0.04, 0.03, 0.02), PINK))
+    return parts
+
+
+def scientist():
+    """Scientist: brown hair, big round goggles, a white lab coat and teal tie, a flask of green bubbling stuff"""
+    parts = [blob((0, 0.18, 0), (0.34, 0.34, 0.30), painted(SKIN, (smile(0, 0.02, 0.2, 0.06), INK))),
+             blob((0, 0.34, -0.04), (0.38, 0.26, 0.32), HAIR),
+             box((0, -0.48, 0), (0.42, 0.30, 0.26), 0.10, painted(WHITE, (lambda x, y, z: x > 0.3, PALE))),
+             rod((0, -0.18, 0.24), (0, -0.40, 0.27), 0.04, TEAL, r2=0.015),
+             rod((0.52, -0.66, 0.1), (0.52, -0.40, 0.1), 0.15, painted((213, 238, 255), (lambda x, y, z: y < -0.50, LIME))),
+             rod((0.52, -0.40, 0.1), (0.52, -0.14, 0.1), 0.05, (213, 238, 255)),
+             blob((0.58, -0.06, 0.1), (0.04, 0.04, 0.04), LEAF), blob((0.40, -0.48, 0.18), (0.08, 0.07, 0.07), SKIN)]
+    for s in (1, -1):
+        parts += iris((s * 0.14, 0.18, 0.24), 0.11, (s * 0.1, 0, 1), 0.05, BLACK, white=(213, 238, 255))
+        parts.append(ring((s * 0.14, 0.18, 0.27), 0.11, 0.02, PALE, to=(0, 0, 1)))
+    parts += cheeks((-0.26, 0.26), 0.06, 0.24, r=0.05)
+    return parts
+
+
+def sunflower():
+    """Sunflower: a ring of yellow petals round a brown face, a green stem and two leaves"""
+    parts = [blob((0, 0.24, 0.02), (0.20, 0.20, 0.10), painted(MIDBROWN, (smile(0, 0.16, 0.08, 0.06), INK))),
+             rod((0, 0.04, 0), (0, -0.80, 0), 0.04, DGREEN)]
+    for k in range(10):
+        a = 2 * math.pi * k / 10
+        col = YELLOW if k % 2 else (255, 178, 24)
+        parts.append(blob((0.30 * math.cos(a), 0.24 + 0.30 * math.sin(a), -0.02), (0.15, 0.08, 0.04), col, axis=(0, 0, 1), ang=a))
+    for s in (1, -1):
+        parts.append(blob((s * 0.22, -0.48, 0), (0.20, 0.08, 0.04), GREEN, axis=(0, 0, 1), ang=-s * 0.25))
+        parts += eye_white((s * 0.08, 0.27, 0.10), 0.055, (s * 0.15, 0, 1), 0.035)
+    parts += cheeks((-0.13, 0.13), 0.20, 0.10, r=0.03)
+    return parts
+
+
+def rainbowmom():
+    """Rainbow Mom: long brown hair, a friendly face, a rainbow over her head"""
+    parts = [box((0, -0.24, -0.10), (0.50, 0.52, 0.22), 0.16, painted(MIDBROWN, (lambda x, y, z: x > 0.3, HAIR))),
+             blob((-0.02, -0.18, 0.12), (0.34, 0.40, 0.18), painted(SKIN, (smile(-0.02, -0.40, 0.2, 0.07), INK)))]
+    parts += arch((0, 0.20, 0), 0.62, 0.22, depth=0.08)
+    parts += whites([(-0.14, -0.10, 0.25), (0.12, -0.10, 0.25)], 0.08, 0.05)
+    parts += cheeks((-0.26, 0.24), -0.26, 0.24, r=0.05)
+    return parts
+
+
+def dragonduck():
+    """Dragon Duck: Ducky's shape in green, a lime belly, cream horns, purple dragon wings"""
+    body = painted(GREEN, (lambda x, y, z: y < -0.42 and abs(z) < 0.3, LIME), (lambda x, y, z: y < -0.65, DGREEN))
+    parts, hc, hr = duck_shape(body, (148, 89, 230), ORANGE, RUST, PINK)
+    for sz in (1, -1):
+        parts.append(rod((-0.18, 0.48, sz * 0.12), (-0.08, 0.70, sz * 0.16), 0.05, CREAM, r2=0.005))
+        for k in range(3):
+            parts.append(rod((0.30, -0.05, sz * 0.30), (0.40 + 0.14 * k, 0.55 - 0.1 * k, sz * 0.36), 0.08, DPURPLE, r2=0.01))
+    return parts
+
+
+def greengranny():
+    """Green Granny: a cloud of silver curls, round green glasses, a green cardigan with a white collar"""
+    parts = [blob((0, 0.06, 0), (0.32, 0.34, 0.28), painted(SKIN, (smile(0, -0.12, 0.2, 0.06), INK))),
+             box((0, -0.60, 0), (0.40, 0.20, 0.24), 0.10, painted(GREEN, (lambda x, y, z: y > -0.46 and abs(x) < 0.18, WHITE)))]
+    for x, y, z, r in ((-0.38, 0.10, -0.05, 0.18), (0.38, 0.10, -0.05, 0.18), (-0.30, 0.40, -0.05, 0.18), (0.30, 0.40, -0.05, 0.18),
+                       (0, 0.48, -0.05, 0.20), (-0.40, -0.18, -0.05, 0.16), (0.40, -0.18, -0.05, 0.16), (0, 0.18, -0.22, 0.30)):
+        parts.append(blob((x, y, z), (r, r, r), PALE))
+    for s in (1, -1):
+        parts += eye((s * 0.12, 0.10, 0.25), 0.05, (s * 0.1, 0, 1))
+        parts.append(ring((s * 0.12, 0.10, 0.28), 0.085, 0.015, DGREEN, to=(0, 0, 1)))
+    parts += cheeks((-0.22, 0.22), -0.04, 0.24, r=0.05)
+    return parts
+
+
+def frog_royal():
+    """Green Queen and King Axolotl: a green body, a gold crown, a rainbow cape"""
+    gold = (255, 178, 24)
+    parts = [blob((0, 0.14, 0.05), (0.38, 0.28, 0.30), painted(GREEN, (smile(0, 0.04, 0.25, 0.1), INK))),
+             rod((0, 0.38, 0), (0, 0.48, 0), 0.18, gold)]
+    for k in range(5):
+        a = 2 * math.pi * k / 5
+        parts.append(rod((0.17 * math.cos(a), 0.46, 0.17 * math.sin(a)), (0.18 * math.cos(a), 0.60, 0.18 * math.sin(a)), 0.04, gold, r2=0.005))
+    for s in (1, -1):
+        parts += eye((s * 0.14, 0.18, 0.30), 0.06, (s * 0.15, 0, 1))
+    return parts
+
+
+def greenqueen():
+    """Green Queen: a green frog queen, lime frills, a lime belly, a gold crown, a rainbow cape"""
+    parts = frog_royal()
+    parts.append(blob((0, -0.42, 0.05), (0.34, 0.38, 0.28), painted(GREEN, (lambda x, y, z: z > 0.12 and abs(x) < 0.16, LEAF))))
+    cape = lambda x, y, z: RAINBOW6[min(5, max(0, int((x + 0.5) / (1.0 / 6))))]
+    parts.append(box((0, -0.36, -0.22), (0.50, 0.42, 0.05), 0.04, cape))
+    for s in (1, -1):
+        for k, (tx, ty) in enumerate(((0.70, 0.40), (0.62, 0.18))):
+            parts.append(rod((s * 0.28, 0.16, 0), (s * tx, ty, 0), 0.07, LIME, r2=0.005))
+        parts.append(blob((s * 0.20, -0.78, 0.15), (0.12, 0.05, 0.10), DGREEN))
+    return parts
+
+
+def kingaxolotl():
+    """King Axolotl: a green axolotl king, red gills, a gold crown, a rainbow arch behind, a golden podium"""
+    parts = frog_royal()
+    parts += arch((0, -0.10, -0.25), 0.78, 0.26, depth=0.06)
+    parts += [blob((0, -0.30, 0), (0.26, 0.24, 0.22), GREEN),
+              box((0, -0.60, 0.05), (0.46, 0.20, 0.26), 0.04, painted((238, 165, 24), (lambda x, y, z: y > -0.44, (255, 178, 24)))),
+              blob((-0.24, -0.50, 0.30), (0.12, 0.12, 0.04), RED), blob((0.24, -0.50, 0.30), (0.12, 0.12, 0.04), RED),
+              box((0, -0.38, 0.25), (0.20, 0.03, 0.03), 0.01, WHITE)]
+    for s in (1, -1):
+        for tx, ty in ((0.62, 0.50), (0.70, 0.24), (0.60, 0.02)):
+            parts.append(rod((s * 0.30, 0.18, 0), (s * tx, ty, 0), 0.03, BERRY))
+            parts.append(blob((s * tx, ty, 0), (0.07, 0.07, 0.07), BERRY))
+    return parts
+
+
+def pixie():
+    """Pixie: a little face under a pointed green hat, elf ears, lilac wings, a green dress"""
+    parts = [blob((0, 0.02, 0), (0.28, 0.28, 0.26), painted(SKIN, (smile(0, -0.14, 0.2, 0.05), INK))),
+             rod((0, 0.24, 0), (0, 0.32, 0), 0.32, DGREEN),
+             rod((0, 0.32, 0), (0.20, 0.56, 0), 0.30, DGREEN, r2=0.06),
+             rod((0.20, 0.56, 0), (0.56, 0.66, 0), 0.06, DGREEN, r2=0.01),
+             rod((0, -0.78, 0), (0, -0.26, 0), 0.36, GREEN, r2=0.16)]
+    for s in (1, -1):
+        parts.append(rod((s * 0.24, 0.04, 0), (s * 0.46, 0.14, 0), 0.07, SKIN, r2=0.01))
+        parts.append(blob((s * 0.44, -0.30, -0.18), (0.24, 0.32, 0.04), LAV, axis=(0, 0, 1), ang=s * 0.3))
+        parts += eye_white((s * 0.10, 0.04, 0.22), 0.08, (s * 0.15, 0, 1), 0.05)
+    parts += cheeks((-0.18, 0.18), -0.08, 0.22, r=0.04)
+    return parts
+
+
+def morningglory():
+    """Morning Glory: three purple trumpet flowers with white star throats on a vine, the top one smiling"""
+    def flower(c, r, face=False):
+        x, y, z = c
+        throat = painted(WHITE, (lambda xx, yy, zz: math.sin(math.atan2(yy - y, xx - x) * 5) > 0.7, LAV))
+        out = [rod((x, y, z - 0.10), (x, y, z), r * 0.5, PURPLE, r2=r), blob((x, y, z + 0.01), (r * 0.85, r * 0.85, 0.03),
+                                                                              painted(PURPLE, (lambda xx, yy, zz: math.hypot(xx - x, yy - y) < r * 0.4, LAV))),
+               blob((x, y, z + 0.03), (r * 0.25, r * 0.25, 0.02), throat if not face else WHITE)]
+        if face:
+            out += eyes([(x - 0.07, y + 0.04, z + 0.06), (x + 0.07, y + 0.04, z + 0.06)], 0.035)
+            out.append(blob((x, y - 0.06, z + 0.06), (0.04, 0.012, 0.015), INK))
+        return out
+    parts = flower((0.18, 0.42, 0.05), 0.24, face=True) + flower((-0.42, 0.10, 0.05), 0.18) + flower((0.34, -0.22, 0.05), 0.20)
+    parts += [rod((0.14, -0.78, -0.05), (-0.10, -0.30, -0.05), 0.03, DGREEN), rod((-0.10, -0.30, -0.05), (0.10, 0.20, -0.05), 0.03, DGREEN),
+              rod((-0.10, -0.30, -0.05), (-0.36, 0.0, -0.05), 0.025, DGREEN), rod((0.0, -0.45, -0.05), (0.26, -0.30, -0.05), 0.025, DGREEN)]
+    for x, y in ((-0.48, 0.50), (-0.52, -0.30), (-0.08, -0.58)):
+        parts.append(blob((x, y, -0.05), (0.15, 0.14, 0.03), painted(GREEN, (lambda xx, yy, zz, x=x: abs(xx - x) < 0.01, DGREEN))))
+    return parts
+
+
+def alleycat():
+    """Alley Cat: a grey cat peeking out of a ribbed bin, eyes with whites, a pink nose, whiskers"""
+    parts = [blob((0, 0.22, 0), (0.44, 0.34, 0.36), LGREY),
+             rod((0, -0.80, 0), (0, -0.14, 0), 0.40, painted(PALE, (lambda x, y, z: math.sin(math.atan2(x, z) * 10) > 0.8, LGREY)), r2=0.44),
+             rod((0, -0.16, 0), (0, -0.06, 0), 0.48, LGREY),
+             blob((0, 0.10, 0.34), (0.05, 0.035, 0.03), ROSE)]
+    for s in (1, -1):
+        parts.append(rod((s * 0.26, 0.42, 0), (s * 0.38, 0.70, 0), 0.14, LGREY, r2=0.01))
+        parts.append(rod((s * 0.27, 0.44, 0.06), (s * 0.36, 0.64, 0.05), 0.07, LIGHTPINK, r2=0.01))
+        for k in (0, 1):
+            parts.append(rod((s * 0.26, 0.06 - 0.05 * k, 0.28), (s * 0.66, 0.10 - 0.10 * k, 0.16), 0.012, INK))
+        parts += eye_white((s * 0.16, 0.24, 0.30), 0.09, (s * 0.15, 0, 1), 0.06)
+    return parts
+
+
+def lioncub():
+    """Lion Cub: an amber face in a scalloped orange mane, a cream muzzle, a little body below"""
+    parts = [blob((0, 0.20, -0.05), (0.40, 0.40, 0.25), (213, 89, 24)),
+             blob((0, 0.20, 0.05), (0.30, 0.30, 0.28), (255, 178, 24)),
+             blob((0, 0.06, 0.26), (0.16, 0.12, 0.12), painted(CREAM, (smile(0, 0.0, 0.3, 0.05), INK))),
+             blob((0, 0.12, 0.37), (0.05, 0.035, 0.03), HAIR),
+             blob((0, -0.48, 0), (0.30, 0.28, 0.26), (255, 178, 24))]
+    for k in range(12):
+        a = 2 * math.pi * k / 12
+        parts.append(blob((0.46 * math.cos(a), 0.20 + 0.46 * math.sin(a), -0.08), (0.13, 0.13, 0.12), (213, 89, 24)))
+    for s in (1, -1):
+        parts += eye_white((s * 0.13, 0.26, 0.24), 0.08, (s * 0.15, 0, 1), 0.05)
+        parts.append(blob((s * 0.14, -0.74, 0.1), (0.10, 0.06, 0.10), (238, 165, 24)))
+    return parts
+
+
+def squirrel():
+    """Squirrel: an orange squirrel with a big curled tail, a cream belly, an acorn in its paws"""
+    parts = [blob((-0.12, -0.36, 0), (0.30, 0.38, 0.28), painted(ORANGE, (lambda x, y, z: z > 0.1 and y < -0.30, CREAM))),
+             blob((-0.12, 0.18, 0), (0.30, 0.26, 0.26), ORANGE),
+             blob((0.34, -0.10, -0.15), (0.30, 0.56, 0.22), painted(ORANGE, (lambda x, y, z: x > 0.4, RUST)), axis=(0, 0, 1), ang=-0.2),
+             blob((0.40, 0.40, -0.12), (0.22, 0.20, 0.18), ORANGE),
+             blob((-0.12, -0.30, 0.30), (0.09, 0.09, 0.08), MIDBROWN), blob((-0.12, -0.20, 0.30), (0.10, 0.04, 0.08), HAIR),
+             blob((-0.12, 0.08, 0.26), (0.04, 0.03, 0.03), HAIR)]
+    for s in (1, -1):
+        parts.append(rod((-0.12 + s * 0.16, 0.36, 0), (-0.12 + s * 0.22, 0.58, 0), 0.08, ORANGE, r2=0.01))
+        parts += eye_white((-0.12 + s * 0.12, 0.20, 0.22), 0.08, (s * 0.15, 0, 1), 0.05)
+    return parts
+
+
+def goldenrod():
+    """Goldenrod: a fluffy yellow flower head with a face, on green stems with leaves"""
+    parts = [blob((0, 0.30, 0), (0.30, 0.24, 0.22), painted(YELLOW, (smile(0, 0.20, 0.15, 0.07), INK)))]
+    for k in range(9):
+        a = 2 * math.pi * k / 9
+        parts.append(blob((0.34 * math.cos(a), 0.30 + 0.22 * math.sin(a), -0.05), (0.13, 0.11, 0.12),
+                          painted((255, 178, 24), (lambda x, y, z: math.sin(x * 40) * math.sin(y * 40) > 0.5, YELLOW))))
+    for x in (-0.20, 0.0, 0.20):
+        parts.append(rod((x * 0.3, -0.80, 0), (x, 0.08, 0), 0.025, DGREEN))
+    for s in (1, -1):
+        for y in (-0.22, -0.50):
+            parts.append(blob((s * 0.16, y, 0), (0.14, 0.035, 0.03), GREEN, axis=(0, 0, 1), ang=-s * 0.6))
+        parts += eye_white((s * 0.10, 0.34, 0.20), 0.07, (s * 0.15, 0, 1), 0.045)
+    parts += cheeks((-0.20, 0.20), 0.26, 0.18, r=0.04)
+    return parts
+
+
+def pianopal():
+    """Piano Pal: a brown upright piano, a cream panel with a face, black and white keys, little legs"""
+    keys = painted(WHITE, (lambda x, y, z: y > -0.30 and math.sin((x + 0.03) * 26) > 0.55 and abs(x) < 0.42, BLACK),
+                   (lambda x, y, z: math.sin(x * 26 * 2) > 0.97, LGREY))
+    parts = [box((0, -0.06, 0), (0.56, 0.52, 0.26), 0.05, MIDBROWN),
+             box((0, 0.18, 0.22), (0.44, 0.20, 0.06), 0.03, painted(CREAM, (smile(0, 0.10, 0.2, 0.07), INK))),
+             box((0, -0.32, 0.26), (0.46, 0.14, 0.08), 0.01, keys),
+             box((0, -0.48, 0.26), (0.52, 0.03, 0.10), 0.01, HAIR)]
+    for x in (-0.40, 0.40):
+        parts.append(box((x, -0.68, 0.05), (0.06, 0.12, 0.08), 0.01, HAIR))
+    parts += whites([(-0.15, 0.22, 0.28), (0.15, 0.22, 0.28)], 0.08, 0.05)
+    parts += cheeks((-0.32, 0.32), 0.14, 0.28, r=0.05)
+    return parts
+
+
+def flutebird():
+    """Flute Bird: a round blue bird looking left, a pale belly, a dark tail, a silver flute in its beak"""
+    body = painted(BLUE, (lambda x, y, z: z > 0.1 and ((x - 0.05) / 0.32) ** 2 + ((y + 0.30) / 0.28) ** 2 < 1, SKY))
+    parts = [blob((0.05, -0.18, 0), (0.46, 0.44, 0.40), body), blob((-0.20, 0.30, 0), (0.28, 0.26, 0.26), BLUE),
+             rod((-0.44, 0.30, 0), (-0.62, 0.26, 0), 0.06, ORANGE, r2=0.005),
+             rod((-0.20, 0.14, 0.32), (-0.72, 0.0, 0.32), 0.025, PALE),
+             blob((0.64, -0.20, 0), (0.24, 0.12, 0.04), DBLUE, axis=(0, 0, 1), ang=0.3)]
+    for sz in (1, -1):
+        parts += eye((-0.30, 0.38, sz * 0.18), 0.06, (-0.4, 0.05, sz))
+        parts.append(blob((-0.30, 0.22, sz * 0.22), (0.05, 0.03, 0.02), PINK))
+        parts.append(rod((0.0, -0.58, sz * 0.12), (0.0, -0.78, sz * 0.12), 0.02, ORANGE))
+        parts.append(blob((0.20, -0.18, sz * 0.38), (0.24, 0.16, 0.05), DBLUE, axis=(0, 0, 1), ang=0.3))
+    return parts
+
+
+def saxcat():
+    """Sax Cat: a grey cat sitting up, a golden saxophone, eyes with whites, a pink nose"""
+    gold = (255, 178, 24)
+    parts = [blob((0, 0.22, 0), (0.32, 0.28, 0.28), LGREY), blob((0, -0.40, 0), (0.30, 0.38, 0.28), LGREY),
+             blob((0, 0.12, 0.27), (0.04, 0.03, 0.03), ROSE),
+             rod((0.10, 0.02, 0.28), (0.30, -0.30, 0.25), 0.03, gold), rod((0.30, -0.30, 0.25), (0.30, -0.66, 0.2), 0.06, gold),
+             rod((0.30, -0.66, 0.2), (0.48, -0.70, 0.2), 0.07, gold), rod((0.48, -0.70, 0.2), (0.54, -0.50, 0.2), 0.08, (238, 165, 24), r2=0.12)]
+    for s in (1, -1):
+        parts.append(rod((s * 0.18, 0.40, 0), (s * 0.30, 0.66, 0), 0.12, LGREY, r2=0.01))
+        parts.append(rod((s * 0.19, 0.42, 0.05), (s * 0.28, 0.60, 0.04), 0.06, LIGHTPINK, r2=0.01))
+        parts += eye_white((s * 0.13, 0.24, 0.23), 0.08, (s * 0.15, 0, 1), 0.05)
+    return parts
+
+
+def cow():
+    """Cow: a white cow's face with black patches, cream horns, a big pink muzzle"""
+    face = painted(WHITE, (lambda x, y, z: ((x + 0.30) / 0.2) ** 2 + ((y - 0.32) / 0.12) ** 2 < 1, BLACK),
+                   (lambda x, y, z: ((x - 0.22) / 0.16) ** 2 + ((y - 0.06) / 0.15) ** 2 < 1 and z > 0, BLACK))
+    parts = [blob((0, 0.08, 0), (0.48, 0.48, 0.40), face),
+             blob((0, -0.30, 0.22), (0.38, 0.22, 0.24), painted(PINK, (smile(0, -0.44, 0.4, 0.12), INK))),
+             blob((-0.12, -0.28, 0.45), (0.04, 0.06, 0.02), HOTPINK), blob((0.12, -0.28, 0.45), (0.04, 0.06, 0.02), HOTPINK)]
+    for s in (1, -1):
+        parts.append(rod((s * 0.30, 0.40, 0), (s * 0.40, 0.64, 0), 0.07, CREAM, r2=0.01))
+        parts.append(blob((s * 0.58, 0.14, 0), (0.18, 0.08, 0.08), WHITE))
+        parts.append(blob((s * 0.60, 0.14, 0.04), (0.11, 0.045, 0.05), PINK))
+        parts += eye_white((s * 0.20, 0.08, 0.38), 0.09, (s * 0.15, 0, 1), 0.055)
+    return parts
+
+
+def pig():
+    """Pig: a round pink pig's face, ears, a pale snout with two nostrils"""
+    parts = [blob((0, -0.02, 0), (0.56, 0.50, 0.44), painted(PINK, (lambda x, y, z: y < -0.42, HOTPINK), (smile(0, -0.46, 0.3, 0.08), INK))),
+             rod((0, -0.18, 0.36), (0, -0.18, 0.48), 0.20, LIGHTPINK),
+             blob((-0.07, -0.18, 0.48), (0.035, 0.06, 0.02), HOTPINK), blob((0.07, -0.18, 0.48), (0.035, 0.06, 0.02), HOTPINK)]
+    for s in (1, -1):
+        parts.append(rod((s * 0.34, 0.34, 0), (s * 0.50, 0.62, 0.04), 0.16, PINK, r2=0.01))
+        parts += eye_white((s * 0.22, 0.14, 0.37), 0.09, (s * 0.15, 0, 1), 0.055)
+    return parts
+
+
+def sheep():
+    """Sheep: a cloud of white wool round a slate face, eyes with whites, a pink nose, slate legs"""
+    parts = [blob((0, 0.05, -0.12), (0.50, 0.50, 0.36), WHITE)]
+    for k in range(12):
+        a = 2 * math.pi * k / 12
+        parts.append(blob((0.50 * math.cos(a), 0.05 + 0.50 * math.sin(a), -0.1), (0.18, 0.18, 0.2), painted(WHITE, (lambda x, y, z: y < -0.3, PALE))))
+    parts += [blob((0, -0.10, 0.18), (0.26, 0.28, 0.22), SLATE), blob((0, -0.26, 0.38), (0.06, 0.04, 0.03), PINK)]
+    for s in (1, -1):
+        parts.append(blob((s * 0.30, -0.02, 0.08), (0.13, 0.06, 0.06), SLATE))
+        parts.append(rod((s * 0.18, -0.50, 0), (s * 0.18, -0.78, 0), 0.06, SLATE))
+        parts += eye_white((s * 0.11, -0.06, 0.34), 0.08, (s * 0.15, 0, 1), 0.05)
+    return parts
+
+
+def shark():
+    """Shark: a blue shark looking left, a white belly, a tall fin, a tail, a toothy grin"""
+    body = painted(BLUE, (lambda x, y, z: y < -0.30, WHITE), (lambda x, y, z: z > 0 and abs(x - 0.10 + 0.04 * round((x - 0.10) / 0.04)) < 0.004, DBLUE))
+    parts = [blob((-0.05, -0.30, 0), (0.62, 0.32, 0.30), body),
+             rod((0.04, -0.02, 0), (0.18, 0.40, 0), 0.16, BLUE, r2=0.01),
+             rod((0.50, -0.30, 0), (0.70, -0.24, 0), 0.12, BLUE, r2=0.06),
+             rod((0.70, -0.24, 0), (0.88, 0.10, 0), 0.06, BLUE, r2=0.01), rod((0.70, -0.24, 0), (0.86, -0.56, 0), 0.06, BLUE, r2=0.01)]
+    for sz in (1, -1):
+        parts += eye_white((-0.40, -0.16, sz * 0.18), 0.09, (-0.3, 0.05, sz), 0.055)
+        parts.append(blob((-0.36, -0.30, sz * 0.22), (0.05, 0.035, 0.02), PINK))
+        parts.append(blob((0.02, -0.44, sz * 0.26), (0.16, 0.05, 0.10), BLUE, axis=(0, 0, 1), ang=0.4))
+    return parts
+
+
+# ------------------------------------------------------------ 86..101 ---
+GOLDEN, ICE = (255, 178, 24), (213, 238, 255)
+
+
+def sparkle(c, r, colour=YELLOW):
+    """a little four-pointed twinkle"""
+    x, y, z = c
+    return [rod((x - r, y, z), (x + r, y, z), r * 0.25, colour), rod((x, y - r, z), (x, y + r, z), r * 0.25, colour),
+            blob((x, y, z), (r * 0.3,) * 3, WHITE)]
+
+
+def wheel(c, r, w=0.10):
+    x, y, z = c
+    sz = 1 if z >= 0 else -1
+    return [rod((x, y, z - sz * w / 2), (x, y, z + sz * w / 2), r, BLACK), rod((x, y, z + sz * w / 2), (x, y, z + sz * (w / 2 + 0.02)), r * 0.5, PALE)]
+
+
+def seahorse():
+    """Seahorse: an orange seahorse looking left, a long snout, a yellow belly, a fin, a curled tail"""
+    body = painted(ORANGE, (lambda x, y, z: z > 0.1 and x < -0.05 and y < 0.1, YELLOW),
+                   (lambda x, y, z: x > 0.05 and math.sin(y * 30) > 0.6, RUST))
+    parts = [blob((0.0, -0.10, 0), (0.28, 0.40, 0.24), body), blob((-0.10, 0.36, 0), (0.24, 0.22, 0.20), ORANGE),
+             rod((-0.24, 0.40, 0), (-0.66, 0.42, 0), 0.07, ORANGE, r2=0.06),
+             blob((0.30, 0.0, 0), (0.18, 0.16, 0.03), YELLOW, axis=(0, 0, 1), ang=-0.4)]
+    for k in range(3):
+        parts.append(rod((0.02 + 0.06 * k, 0.48 - 0.12 * k, 0), (0.10 + 0.08 * k, 0.66 - 0.12 * k, 0), 0.05, RUST, r2=0.005))
+    for k in range(10):                                          # the tail, curling in
+        a = -math.pi / 2 + k * 0.6
+        rr = 0.22 * (1 - k / 14)
+        parts.append(blob((0.10 + rr * math.cos(a) * 0.9, -0.62 + rr * math.sin(a) + 0.18, 0), (0.07 * (1 - k / 16),) * 3, ORANGE))
+    for sz in (1, -1):
+        parts += eye_white((-0.12, 0.42, sz * 0.15), 0.08, (-0.3, 0.05, sz), 0.05)
+        parts.append(blob((-0.16, 0.28, sz * 0.17), (0.04, 0.03, 0.02), PINK))
+    return parts
+
+
+def starfish():
+    """Starfish: a plump orange starfish with yellow dots and a happy face"""
+    skin = painted(ORANGE, (lambda x, y, z: math.sin(x * 23) * math.sin(y * 23 + 1) > 0.85, YELLOW),
+                   (smile(0, -0.16, 0.2, 0.09), INK))
+    parts = [blob((0, -0.05, 0), (0.36, 0.34, 0.22), skin)]
+    for k in range(5):
+        a = math.pi / 2 + 2 * math.pi * k / 5
+        tip = (0.74 * math.cos(a), -0.05 + 0.72 * math.sin(a), 0)
+        parts.append(rod((0, -0.05, 0), tip, 0.22, skin, r2=0.11))
+        parts.append(blob(tip, (0.11, 0.11, 0.10), skin))
+    parts += whites([(-0.13, 0.04, 0.18), (0.13, 0.04, 0.18)], 0.09, 0.06)
+    parts += cheeks((-0.24, 0.24), -0.10, 0.17, r=0.05)
+    return parts
+
+
+def snail():
+    """Snail: a lime snail with eyes on stalks, an orange spiral shell"""
+    def shell(x, y, z):
+        r = math.hypot(x - 0.24, y - 0.05)
+        return [ORANGE, (230, 178, 115)][int(r / 0.09) % 2] if r > 0.06 else RUST
+    parts = [blob((0.24, 0.05, 0), (0.46, 0.46, 0.30), shell),
+             blob((0.0, -0.58, 0), (0.80, 0.16, 0.30), painted(LIME, (lambda x, y, z: y < -0.66, OLIVE))),
+             blob((-0.48, -0.30, 0), (0.24, 0.30, 0.24), painted(LIME, (smile(-0.52, -0.36, 0.15, 0.06), INK)))]
+    for sz in (1, -1):
+        parts.append(rod((-0.50, -0.06, sz * 0.10), (-0.56, 0.34, sz * 0.12), 0.03, OLIVE))
+        parts += eye_white((-0.56, 0.42, sz * 0.12), 0.10, (-0.2, 0, sz * 0.6 + 0.4), 0.06)
+        parts.append(blob((-0.40, -0.36, sz * 0.20), (0.05, 0.035, 0.02), PINK))
+    return parts
+
+
+def caterpillar():
+    """Caterpillar: a green caterpillar, a big head with red-tipped antennae, lime and green segments"""
+    parts = [blob((-0.40, 0.05, 0), (0.36, 0.34, 0.32), painted(GREEN, (smile(-0.40, -0.10, 0.25, 0.08), INK)))]
+    for k, (x, y) in enumerate(((-0.02, -0.22), (0.26, -0.18), (0.52, -0.24), (0.74, -0.36))):
+        parts.append(blob((x, y, 0), (0.22, 0.24, 0.22), painted(GREEN if k % 2 else LIME, (lambda xx, yy, zz: yy < y - 0.12, DGREEN))))
+        parts.append(blob((x, -0.48 + (0.05 if k < 2 else -0.04 * (k - 1)), 0.08), (0.06, 0.05, 0.06), DGREEN))
+    for s in (1, -1):
+        parts.append(rod((-0.40 + s * 0.14, 0.34, 0), (-0.40 + s * 0.22, 0.64, 0), 0.02, DGREEN))
+        parts.append(blob((-0.40 + s * 0.22, 0.66, 0), (0.07, 0.07, 0.07), RED))
+        parts += eye_white((-0.40 + s * 0.13, 0.10, 0.27), 0.10, (s * 0.15, 0, 1), 0.06)
+    parts += cheeks((-0.64, -0.16), -0.02, 0.26, r=0.05)
+    return parts
+
+
+def firefly():
+    """Firefly: a slate bug, a big eye with its white, pale wings, a glowing yellow tail, twinkles"""
+    parts = [blob((-0.40, 0.08, 0), (0.28, 0.26, 0.24), SLATE), blob((-0.02, -0.06, 0), (0.24, 0.22, 0.20), SLATE),
+             blob((0.34, -0.26, 0), (0.30, 0.24, 0.24), painted(YELLOW, (lambda x, y, z: y < -0.36, GOLDEN), (lambda x, y, z: y > -0.10, ICE))),
+             blob((0.18, 0.12, -0.05), (0.26, 0.14, 0.04), ICE, axis=(0, 0, 1), ang=-0.3)]
+    for s in (1, -1):
+        parts.append(rod((-0.48 + s * 0.08, 0.30, 0), (-0.46 + s * 0.20, 0.62, 0), 0.02, BLACK))
+        parts += sparkle((-0.46 + s * 0.20, 0.66, 0), 0.06)
+        parts += eye_white((-0.50, 0.12, s * 0.16), 0.10, (-0.5, 0.05, s), 0.07)
+        for k in range(3):
+            parts.append(rod((-0.10 + 0.12 * k, -0.20, s * 0.10), (-0.14 + 0.12 * k, -0.52, s * 0.16), 0.02, BLACK))
+    parts += sparkle((0.60, -0.10, 0.1), 0.06) + sparkle((0.70, -0.50, 0.1), 0.05) + sparkle((0.20, -0.72, 0.1), 0.05)
+    return parts
+
+
+def dino_body():
+    """Triceratops and Stegosaurus: a green four-legged dino looking left, a pale belly"""
+    body = painted(GREEN, (lambda x, y, z: z > 0.12 and y < -0.16 and abs(x - 0.18) < 0.30, LEAF))
+    parts = [blob((0.18, -0.20, 0), (0.50, 0.32, 0.34), body),
+             rod((0.62, -0.30, 0), (0.88, -0.44, 0), 0.14, GREEN, r2=0.03),
+             blob((-0.42, -0.18, 0), (0.26, 0.22, 0.22), painted(GREEN, (smile(-0.52, -0.28, 0.1, 0.06), INK)))]
+    for x in (-0.05, 0.42):
+        for sz in (1, -1):
+            parts.append(rod((x, -0.40, sz * 0.18), (x, -0.76, sz * 0.18), 0.10, DGREEN))
+    for sz in (1, -1):
+        parts += eye_white((-0.48, -0.10, sz * 0.15), 0.09, (-0.4, 0.05, sz), 0.06)
+        parts.append(blob((-0.38, -0.24, sz * 0.19), (0.05, 0.035, 0.02), PINK))
+    return parts
+
+
+def triceratops():
+    """Triceratops: a frill of orange with yellow knobs, three cream horns"""
+    parts = dino_body()
+    parts.append(blob((-0.18, 0.18, -0.02), (0.32, 0.36, 0.10), painted(ORANGE, (lambda x, y, z: y > 0.32, RUST)), axis=(0, 0, 1), ang=0.3))
+    for k in range(5):
+        a = math.pi * (0.15 + 0.7 * k / 4)
+        parts.append(blob((-0.18 + 0.36 * math.cos(a), 0.18 + 0.36 * math.sin(a), -0.02), (0.07, 0.07, 0.07), YELLOW))
+    parts += [rod((-0.56, -0.06, 0), (-0.72, 0.08, 0), 0.04, CREAM, r2=0.005)]
+    for sz in (1, -1):
+        parts.append(rod((-0.36, 0.06, sz * 0.10), (-0.48, 0.40, sz * 0.12), 0.05, CREAM, r2=0.005))
+    return parts
+
+
+def stegosaurus():
+    """Stegosaurus: a row of orange plates down its back, a spiky cream tail"""
+    parts = dino_body()
+    for k in range(7):
+        x = -0.18 + 0.12 * k
+        h = 0.20 + 0.10 * math.sin(math.pi * k / 6)
+        parts.append(prism((x, 0.10 + h * 0.5 - 0.02 * abs(k - 3), 0), h * 0.6, 0.04, painted(ORANGE, (lambda xx, yy, zz: yy < 0.18, YELLOW)),
+                           ang=0.0))
+    for sz in (1, -1):
+        parts.append(rod((0.84, -0.42, 0), (0.92, -0.26, sz * 0.10), 0.03, CREAM, r2=0.005))
+    return parts
+
+
+def pizza():
+    """Pizza: a slice pointing down, a tan crust, yellow cheese, pepperoni, a face"""
+    cheese = painted(YELLOW, *[(lambda x, y, z, cx=cx, cy=cy: z > 0 and (x - cx) ** 2 + (y - cy) ** 2 < 0.010, RED)
+                               for cx, cy in ((-0.38, 0.28), (0.30, 0.28), (0.0, -0.10))],
+                     (lambda x, y, z: z > 0 and math.sin(x * 30) * math.sin(y * 27) > 0.93, GREEN))
+    parts = [prism((0, 0.04, 0), 0.62, 0.10, cheese, ang=math.pi),
+             rod((-0.66, 0.40, 0), (0.66, 0.40, 0), 0.10, (230, 178, 115))]
+    for cx, cy in ((-0.38, 0.28), (0.30, 0.28), (0.0, -0.10)):
+        parts.append(blob((cx, cy, 0.05), (0.10, 0.10, 0.03), RED))
+    parts += whites([(-0.12, 0.08, 0.06), (0.12, 0.08, 0.06)], 0.08, 0.05)
+    return parts
+
+
+def donut():
+    """Donut: a ring of dough with pink icing and sprinkles, a face on the front"""
+    icing = painted(ROSE, *[(lambda x, y, z, a=a, c=c: (x - 0.36 * math.cos(a)) ** 2 + (y + 0.08 - 0.36 * math.sin(a)) ** 2 < 0.0018 and z > 0.1, c)
+                            for a, c in ((0.5, SKY), (1.6, YELLOW), (2.6, WHITE), (3.6, LIME), (5.0, SKY), (5.8, YELLOW))])
+    parts = [ring((0, -0.10, -0.04), 0.40, 0.24, (189, 129, 65), to=(0, 0, 1)),
+             ring((0, -0.08, 0.04), 0.40, 0.21, icing, to=(0, 0, 1))]
+    parts += whites([(-0.18, -0.30, 0.24), (0.18, -0.30, 0.24)], 0.08, 0.05)
+    parts += cheeks((-0.34, 0.34), -0.38, 0.22, r=0.05)
+    parts.append(blob((0, -0.46, 0.25), (0.05, 0.015, 0.02), INK))
+    return parts
+
+
+def banana():
+    """Banana: a curved banana, a brown stem, a happy face"""
+    parts = []
+    for k in range(13):
+        a = math.radians(70 - 115 * k / 12)
+        r = 0.20 * math.sin(math.pi * (k + 1) / 14) + 0.06
+        parts.append(blob((-0.62 + 0.70 * math.cos(a), -0.08 + 0.70 * math.sin(a), 0), (r, r, r * 0.9),
+                          painted(YELLOW, (lambda x, y, z: x > 0.05 + 0.2 * (y + 0.1), (238, 165, 24)))))
+    parts += [rod((-0.38, 0.56, 0), (-0.40, 0.70, 0), 0.04, HAIR)]
+    parts += eyes([(-0.08, 0.10, 0.18), (0.10, 0.08, 0.18)], 0.05)
+    parts += cheeks((-0.16, 0.18), -0.04, 0.17, r=0.04)
+    parts.append(blob((0.01, -0.04, 0.19), (0.04, 0.012, 0.015), INK))
+    return parts
+
+
+def train():
+    """Train: a blue engine with yellow bands, a red cab with a driver, a chimney puffing, black wheels"""
+    boiler = painted(BLUE, (lambda x, y, z: abs(x + 0.40) < 0.03 or abs(x + 0.10) < 0.03, YELLOW))
+    parts = [rod((-0.62, -0.26, 0), (0.06, -0.26, 0), 0.22, boiler), blob((-0.66, -0.26, 0), (0.05, 0.08, 0.08), YELLOW),
+             box((0.36, -0.12, 0), (0.30, 0.40, 0.26), 0.03, painted(RED, (lambda x, y, z: y > 0.22, CRIMSON))),
+             box((0.38, 0.06, 0.24), (0.14, 0.13, 0.03), 0.01, ICE), blob((0.38, 0.04, 0.24), (0.07, 0.07, 0.04), SKIN),
+             blob((0.38, 0.11, 0.25), (0.08, 0.03, 0.04), NAVY),
+             rod((-0.40, -0.04, 0), (-0.40, 0.28, 0), 0.07, BLACK, r2=0.09), rod((-0.40, 0.28, 0), (-0.40, 0.34, 0), 0.10, SLATE),
+             blob((-0.28, 0.52, 0), (0.16, 0.09, 0.08), WHITE), blob((-0.42, 0.46, 0), (0.10, 0.07, 0.07), WHITE)]
+    for x in (-0.48, -0.10, 0.36):
+        for sz in (1, -1):
+            parts += wheel((x, -0.56, sz * 0.22), 0.16)
+    return parts
+
+
+def firetruck():
+    """Fire Truck: a red truck, a white stripe, a ladder on top, a driver in a yellow helmet, a pink light"""
+    body = painted(RED, (lambda x, y, z: abs(y + 0.16) < 0.035, WHITE), (lambda x, y, z: y < -0.30, CRIMSON))
+    parts = [box((-0.18, -0.18, 0), (0.56, 0.22, 0.28), 0.04, body), box((0.56, -0.06, 0), (0.24, 0.34, 0.28), 0.05, RED),
+             box((0.60, 0.06, 0.26), (0.13, 0.13, 0.03), 0.01, ICE), blob((0.60, 0.02, 0.26), (0.06, 0.06, 0.04), SKIN),
+             blob((0.60, 0.10, 0.26), (0.08, 0.04, 0.05), YELLOW),
+             rod((0.56, 0.28, 0), (0.56, 0.36, 0), 0.06, SLATE), blob((0.56, 0.40, 0), (0.06, 0.05, 0.05), ROSE)]
+    for sz in (1, -1):
+        parts.append(rod((-0.72, 0.12, sz * 0.12), (0.28, 0.12, sz * 0.12), 0.02, PALE))
+    for k in range(8):
+        x = -0.68 + 0.13 * k
+        parts.append(rod((x, 0.12, -0.12), (x, 0.12, 0.12), 0.015, PALE))
+    for x in (-0.44, 0.48):
+        for sz in (1, -1):
+            parts += wheel((x, -0.48, sz * 0.24), 0.17)
+    return parts
+
+
+def schoolbus():
+    """School Bus: a long yellow bus, five children in its windows, a red stop sign, black stripes"""
+    body = painted(YELLOW, (lambda x, y, z: abs(y + 0.06) < 0.025 or abs(y + 0.26) < 0.02, BLACK), (lambda x, y, z: y > 0.32, (238, 165, 24)))
+    parts = [box((0, -0.05, 0), (0.80, 0.40, 0.30), 0.06, body), blob((-0.84, 0.08, 0.1), (0.08, 0.08, 0.03), RED)]
+    for k, col in enumerate((SKIN, PINK, (189, 129, 65), LIGHTPINK, SKIN)):
+        x = -0.62 + 0.31 * k
+        for sz in (1, -1):
+            parts.append(box((x, 0.14, sz * 0.29), (0.12, 0.12, 0.02), 0.01, ICE))
+            parts.append(blob((x, 0.12, sz * 0.29), (0.07, 0.07, 0.03), col))
+    for x in (-0.52, 0.50):
+        for sz in (1, -1):
+            parts += wheel((x, -0.48, sz * 0.26), 0.18)
+    return parts
+
+
+def helicopter():
+    """Helicopter: a red helicopter, a pale cockpit with a pilot, a tail and fin, a rotor and skids"""
+    body = painted(RED, (lambda x, y, z: x < -0.05 and y > -0.08, ICE), (lambda x, y, z: y < -0.26, CRIMSON))
+    parts = [blob((-0.20, -0.06, 0), (0.44, 0.30, 0.30), body), rod((0.18, -0.02, 0), (0.70, 0.06, 0), 0.12, RED, r2=0.05),
+             blob((0.74, 0.20, 0), (0.05, 0.16, 0.03), RED), blob((-0.40, 0.04, 0.14), (0.07, 0.07, 0.07), SKIN),
+             blob((-0.40, 0.11, 0.14), (0.08, 0.03, 0.07), NAVY),
+             rod((-0.16, 0.24, 0), (-0.16, 0.38, 0), 0.05, LGREY), rod((-0.84, 0.40, 0), (0.52, 0.40, 0), 0.03, SLATE)]
+    for sz in (1, -1):
+        parts.append(rod((-0.40, -0.32, sz * 0.16), (-0.40, -0.48, sz * 0.18), 0.02, SLATE))
+        parts.append(rod((0.02, -0.32, sz * 0.16), (0.02, -0.48, sz * 0.18), 0.02, SLATE))
+        parts.append(rod((-0.62, -0.50, sz * 0.18), (0.18, -0.50, sz * 0.18), 0.03, SLATE))
+    return parts
+
+
+def hotdog():
+    """Hot Dog: a bun with a face, a sausage on top with zigzags of mustard and ketchup"""
+    sausage = painted((205, 93, 65), (lambda x, y, z: abs(y - 0.12 - 0.05 * math.asin(math.sin(x * 20))) < 0.018, YELLOW),
+                      (lambda x, y, z: abs(y - 0.20 - 0.04 * math.asin(math.sin(x * 16 + 1))) < 0.012, RED),
+                      (lambda x, y, z: y < 0.02, (156, 56, 49)))
+    parts = [blob((0, -0.24, 0), (0.66, 0.26, 0.34), painted(SKIN, (lambda x, y, z: y < -0.42, (189, 129, 65)), (smile(0, -0.32, 0.25, 0.06), INK))),
+             blob((0, 0.10, 0), (0.74, 0.14, 0.20), sausage), rod((-0.74, 0.10, 0), (0.74, 0.10, 0), 0.13, sausage)]
+    parts += whites([(-0.18, -0.18, 0.28), (0.18, -0.18, 0.28)], 0.10, 0.06)
+    parts += cheeks((-0.36, 0.36), -0.28, 0.27, r=0.05)
+    return parts
+
+
+def goldducky():
+    """Gold Ducky: Ducky's shape in gold, a crown with red and blue gems, twinkles all round"""
+    parts, hc, hr = duck_shape(painted(GOLDEN, (lambda x, y, z: y < -0.60, (238, 165, 24))), (238, 165, 24), ORANGE, RUST, PINK)
+    parts.append(rod((-0.24, 0.50, 0), (-0.24, 0.60, 0), 0.15, YELLOW, r2=0.17))
+    for k in range(5):
+        a = 2 * math.pi * k / 5
+        parts.append(rod((-0.24 + 0.15 * math.cos(a), 0.58, 0.15 * math.sin(a)),
+                         (-0.24 + 0.16 * math.cos(a), 0.70, 0.16 * math.sin(a)), 0.035, YELLOW, r2=0.005))
+    parts += [blob((-0.40, 0.56, 0), (0.035, 0.035, 0.03), RED), blob((-0.34, 0.56, 0.12), (0.03, 0.03, 0.03), SKY),
+              blob((-0.34, 0.56, -0.12), (0.03, 0.03, 0.03), SKY)]
+    parts += sparkle((-0.80, 0.56, 0), 0.06) + sparkle((0.30, 0.60, 0), 0.06) + sparkle((0.50, 0.34, 0), 0.05) + \
+        sparkle((-0.80, -0.10, 0), 0.05)
+    return parts
+
+
+HAND = {"PINK DUCKY": pinkducky, "GIRAFFE": giraffe, "GOO": goo, "GOOBERT": goobert, "SPOTTY PUP": spottypup,
+        "FUZZY": fuzzy, "BIG BLUE": bigblue, "SCISSORS": scissors, "GHOST": ghost, "SPIDER": spider,
+        "BUTTERFLY": butterfly, "FROG": frog, "ROBOT": robot, "RAINBOW": rainbow, "PRINCESS DUCKY": princessducky,
+        "FOX": fox, "CHICK": chick, "PUMPKIN": pumpkin, "BUNNY": bunny, "PANDA": panda, "PENGUIN": penguin, "OWL": owl,
+        "BEE": bee, "LADYBUG": ladybug, "DINO": dino, "WHALE": whale, "OCTOPUS": octopus, "FISH": fish,
+        "TURTLE": turtle, "ICE CREAM": icecream, "CUPCAKE": cupcake, "ROCKET": rocket, "STRAWBERRY": strawberry,
+        "STAR": star, "T-REX": trex, "BAT": bat, "HORSE": horse, "CACTUS": cactus, "VACUUM": vacuum, "ALIEN": alien,
+        "BEAT BOT": beatbot, "TOY DRUM": toydrum, "BONGO": bongo, "MONKEY": monkey, "ELEPHANT": elephant,
+        "RACE CAR": racecar, "JELLYFISH": jellyfish, "BEAR": bear, "SNOWMAN": snowman, "CRAB": crab, "WOLF": wolf,
+        "CAMEL": camel, "SCIENTIST": scientist, "SUNFLOWER": sunflower, "RAINBOW MOM": rainbowmom,
+        "DRAGON DUCK": dragonduck, "GREEN GRANNY": greengranny, "GREEN QUEEN": greenqueen, "KING AXOLOTL": kingaxolotl,
+        "PIXIE": pixie, "MORNING GLORY": morningglory, "ALLEY CAT": alleycat, "LION CUB": lioncub, "SQUIRREL": squirrel,
+        "GOLDENROD": goldenrod, "PIANO PAL": pianopal, "FLUTE BIRD": flutebird, "SAX CAT": saxcat, "COW": cow, "PIG": pig,
+        "SHEEP": sheep, "SHARK": shark, "SEAHORSE": seahorse, "STARFISH": starfish, "SNAIL": snail,
+        "CATERPILLAR": caterpillar, "FIREFLY": firefly, "TRICERATOPS": triceratops, "STEGOSAURUS": stegosaurus,
+        "PIZZA": pizza, "DONUT": donut, "BANANA": banana, "TRAIN": train, "FIRE TRUCK": firetruck,
+        "SCHOOL BUS": schoolbus, "HELICOPTER": helicopter, "HOT DOG": hotdog, "GOLD DUCKY": goldducky}

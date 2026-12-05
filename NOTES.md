@@ -25,10 +25,13 @@ the friend's sound in Rainbow mode. Run it again with a felucca-rainbow checkout
 
     RAINBOW_DIR=../felucca-rainbow python3 app/tools/crew_art.py
 
-Then the 3D models: `app/tools/blender_friends.py` (Blender as a Python module: `pip install bpy==5.3.0`) builds the
-first fourteen by hand and the rest as plush from their icons, slices them and packs them into `app/sculpt_art.h`
-(about 3.8 KB a friend; the FM-1 unpacks one when it is picked). It reads the pictures from crew_art.h, so it needs
-no Rainbow mode checkout. Name friends after it to just render their turntables (`app/build/blender_turntable_*.png`).
+Then the 3D models: `app/tools/blender_friends.py` (Blender as a Python module: `pip install bpy==5.3.0`) has the
+tools and the first fourteen, and `app/tools/blender_crew.py` the other 88, every one modelled by hand from its icon
+(its colors, its eyes as the icon draws them). A friend with no model yet would come out as plush, puffed up from its
+icon. It slices them and packs them into `app/sculpt_art.h` (the FM-1 unpacks one when it is picked); a full run takes
+a while. It reads the pictures from crew_art.h, so it needs no Rainbow mode checkout. Name friends after it to just
+render their turntables (`app/build/blender_turntable_*.png`). The turntables paint a part a face at a time, so a
+pattern on a big flat face (Fire Truck's stripe, the bus's) can look wrong there and still slice right.
 
 ## Things to know
 
@@ -54,8 +57,6 @@ no Rainbow mode checkout. Name friends after it to just render their turntables 
 
 - Try it on a real FM-1. Listen for clicks when notes are stolen, the second core starting, and how loud each friend
   is next to the others.
-- The other 88 friends modelled by hand in Blender like the first fourteen, in place of the plush ones made from
-  their icons.
 - The copy game: a friend plays a shape and a sound, and the child matches it.
 - A release list like Rainbow mode's, and its first release.
 - More engines beside the wavetable.

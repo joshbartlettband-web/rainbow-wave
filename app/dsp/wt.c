@@ -34,7 +34,7 @@ static volatile uint8_t vwant[WV_N];     /* the voice pedals: 0 off, 1, 2 */
 static volatile float vprm[WV_N][4] = {{0.5f, 0.5f, 0.5f, 0.5f}, {0.5f, 0.5f, 0.5f, 0.5f},
                                        {0.5f, 0.5f, 0.5f, 0.5f}, {0.5f, 0.5f, 0.5f, 0.5f}};
 static uint32_t table_kind;
-static float pic[48][48];                /* the picture, each row a wave (WT_PICTURE) */
+static float pic[48][48] PLAT_POOL;      /* the picture, each row a wave (WT_PICTURE; only read while building) */
 
 #define COPIES 5u
 typedef struct {

@@ -630,11 +630,34 @@ HAND = {"DUCKY": ducky, "KITTY": kitty, "POM-POM": pompom, "WOBBLE": wobble, "ST
 
 
 def friends():
-    """every friend in PRESET's order: the first fourteen modelled by hand, the rest as plush from their icons"""
-    return [(k, nm, HAND[nm] if nm in HAND else (lambda nm=nm: plush(nm))) for k, nm in enumerate(crew_names())]
+    """every friend in PRESET's order: modelled by hand (the first fourteen here, the rest in blender_crew.py), any
+    not yet as plush from their icons"""
+    import blender_crew
+    hand = dict(HAND, **blender_crew.HAND)
+    return [(k, nm, hand[nm] if nm in hand else (lambda nm=nm: plush(nm))) for k, nm in enumerate(crew_names())]
 
 
 # --------------------------------------------------------- the turntable ---
+def paint_preview(parts):
+    """for the turntable: each painted part's faces coloured as the slices will colour them (a face at a time)"""
+    bpy.context.view_layer.update()
+    for p in parts:
+        if not callable(p.colour) or p.obj.data.color_attributes.get("col"):
+            continue
+        me, mw = p.obj.data, p.obj.matrix_world
+        ca = me.color_attributes.new("col", "BYTE_COLOR", "CORNER")
+        for poly in me.polygons:
+            cc = mw @ poly.center
+            col = p.rgb((cc.x, cc.z, -cc.y))
+            for li in poly.loop_indices:
+                ca.data[li].color = [(v / 255) ** 2.2 for v in col] + [1.0]
+        m = me.materials[0]
+        nt = m.node_tree
+        attr = nt.nodes.new("ShaderNodeAttribute")
+        attr.attribute_name = "col"
+        nt.links.new(attr.outputs["Color"], nt.nodes["Principled BSDF"].inputs["Base Color"])
+
+
 def turntable(name):
     """Cycles renders of the parts from six sides"""
     scn = bpy.context.scene
@@ -884,6 +907,7 @@ def main():
         print(name, flush=True)
         bpy.ops.wm.read_factory_settings(use_empty=True)
         parts = build()
+        paint_preview(parts)
         sheets.append((name, turntable(name)))
         if not only:
             made.append((f, name) + slice_model(parts))
