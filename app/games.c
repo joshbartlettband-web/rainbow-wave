@@ -13,6 +13,12 @@
  *             (its bass on the root), the next chord blinking a beat early. SEQ: the next lesson.
  *   COPY ME   the friend plays a pattern, lighting each key, the child plays it back; a note more each time, up to
  *             eight (a star, then from two again). Three wrong in a row and it gets a note shorter. PLAY: again.
+ * and two of Rainbow Wave's own:
+ *   ECHO BEAT the friend plays a rhythm on one key (lit), the child taps it back on any key, at any speed: what counts
+ *             is the notes' spacing against each other. Two right in a row and harder rhythms join in. PLAY: again.
+ *   HIGH OR LOW  two notes: OCT+ if the second is higher, OCT- if lower. A big leap first (an octave), smaller as
+ *             three in a row come right, down to a half step; two wrong and it gets a step easier, and after a miss
+ *             the keys light as the notes play. PLAY: again.
  * A win: confetti and a cheer, a few notes up the C chord. */
 
 /* the cards: up to three lines of 17 */
@@ -20,7 +26,8 @@ static const char *const MODE_CARD[KM_N] = {
     "EVERY KEY PLAYS\nONE NOTE\nTRY THE KNOBS TOO",  "EVERY KEY PLAYS\nA BIG CHORD\nFIND MAGIC ONES",
     "BLACK KEY CHORDS\nSWEEP THE WHITE\nKEYS TO STRUM", "HOLD A BLACK KEY\nPLAY A TUNE ON\nTHE WHITE KEYS",
     "A FRIEND SINGS\nFIND THE NOTE\nPLAY HEARS AGAIN", "PLAY THE KEY\nTHAT LIGHTS UP\nSEQ PICKS A SONG",
-    "HOLD ALL THE KEYS\nTHAT LIGHT UP\nSEQ PICKS LESSONS", "LISTEN TO THE\nFRIEND\nTHEN PLAY IT BACK"};
+    "HOLD ALL THE KEYS\nTHAT LIGHT UP\nSEQ PICKS LESSONS", "LISTEN TO THE\nFRIEND\nTHEN PLAY IT BACK",
+    "LISTEN TO THE\nRHYTHM THEN TAP\nIT ON ANY KEY",   "TWO NOTES PLAY\nHIGHER PRESS OCT+\nLOWER PRESS OCT-"};
 #define CARD_MS 7000u
 #define PARTY_MS 1600u
 
@@ -183,7 +190,16 @@ static const uint8_t COPY_KEY[5] = {7, 9, 11, 14, 16};                 /* C D E 
 static const uint8_t CHEER_KEY[4] = {19, 23, 26, 31};                  /* C5 E5 G5 C6 */
 #define COPY_MAX 8u
 enum { GS_IDLE, GS_SING, GS_WAIT };      /* GUESS */
-enum { MS_PAUSE, MS_SHOW, MS_WAIT };     /* COPY ME */
+enum { MS_PAUSE, MS_SHOW, MS_WAIT };     /* COPY ME, and ECHO BEAT */
+enum { HS_PAUSE, HS_PLAY, HS_WAIT };     /* HIGH OR LOW */
+
+/* ECHO BEAT's rhythms, easiest first: the gaps between the notes, in eighths */
+static const char *const RHYTHM[] = {"22", "222", "211", "112", "121", "2211", "1122", "2112", "312", "1212"};
+#define NRHYTHMS (sizeof RHYTHM / sizeof RHYTHM[0])
+#define ECHO_KEY 14u                     /* G4: the friend's drum */
+#define ECHO_EIGHTH 240u                 /* ms */
+#define ECHO_TAPS 8u
+static const uint8_t HILO_STEP[7] = {12, 7, 5, 4, 3, 2, 1};   /* HIGH OR LOW's leaps, a level each */
 
 static struct {
     uint32_t card_at, party_at;          /* the card since (0 none), the confetti since (0 none) */
@@ -197,6 +213,10 @@ static struct {
     uint32_t m_at, m_yes, m_try, m_done;
     uint8_t c_lesson, c_pos, c_ok, c_beat;
     uint32_t c_held, c_yes;
+    uint8_t e_rhythm, e_level, e_streak, e_wrong, e_state, e_i, e_on, e_taps;   /* ECHO BEAT */
+    uint32_t e_at, e_yes, e_try, e_tap[ECHO_TAPS];
+    uint8_t h_lo, h_hi, h_up, h_level, h_streak, h_wrong, h_state, h_i, h_on, h_new;   /* HIGH OR LOW: the two keys, */
+    uint32_t h_at, h_yes, h_try;         /* .. which is first (h_up: the second higher), a new pair wanted */
     uint32_t rng;
 } gm = {.rng = 0x1234567u};
 
@@ -295,11 +315,48 @@ static void beat_set(int on)
     gm.c_pos = gm.c_ok = 0;
 }
 
+static void echo_stop(void)
+{
+    if (gm.e_on) {
+        sing(ECHO_KEY, 0);
+        gm.e_on = 0;
+    }
+}
+
+static void echo_again(uint32_t now, uint32_t in)   /* the friend plays the rhythm, in ms */
+{
+    echo_stop();
+    gm.e_state = MS_PAUSE;
+    gm.e_at = now + in;
+    gm.e_i = gm.e_taps = 0;
+}
+
+static uint32_t hilo_key(uint32_t i) { return (gm.h_up ? i == 0u : i != 0u) ? gm.h_lo : gm.h_hi; }   /* note i's key */
+
+static void hilo_stop(void)
+{
+    if (gm.h_on) {
+        sing(hilo_key(gm.h_i), 0);
+        gm.h_on = 0;
+    }
+}
+
+static void hilo_again(uint32_t now, uint32_t in, int fresh)   /* the two notes, in ms; fresh: a new pair */
+{
+    hilo_stop();
+    gm.h_state = HS_PAUSE;
+    gm.h_at = now + in;
+    gm.h_i = 0;
+    gm.h_new = (uint8_t)(fresh || gm.h_new);
+}
+
 static void game_stop(void)             /* everything the games sound, off */
 {
     if (gm.g_state == GS_SING)
         sing(gm.g_target, 0);
     copy_stop();
+    echo_stop();
+    hilo_stop();
     cheer_off();
     gm.cheer_n = 0;
     if (gm.c_beat)
@@ -322,6 +379,13 @@ static void game_mode_set(uint32_t now)   /* a mode chosen (ALGORITHM): its card
     gm.c_pos = gm.c_ok = 0;
     gm.c_held = ui.keys;
     gm.c_yes = 0;
+    gm.e_level = gm.e_streak = gm.e_wrong = 0;
+    gm.e_yes = gm.e_try = 0;
+    gm.e_rhythm = 0;
+    echo_again(now, 900u);
+    gm.h_level = gm.h_streak = gm.h_wrong = 0;
+    gm.h_yes = gm.h_try = 0;
+    hilo_again(now, 900u, 1);
     gm.rng ^= now * 2654435761u;
 }
 
@@ -349,6 +413,160 @@ static void game_button(uint32_t b, uint32_t now)   /* SEQ or PLAY, in a game */
         copy_again(now, 100u);
     } else if (b == B_PLAY && set.mode == KM_CHORDS) {  /* the beat, on or off */
         beat_set(!gm.c_beat);
+    } else if (b == B_PLAY && set.mode == KM_ECHO) {    /* the rhythm again */
+        echo_again(now, 100u);
+    } else if (b == B_PLAY && set.mode == KM_HILO) {    /* the two notes again */
+        hilo_again(now, 100u, 0);
+    } else if ((b == B_OCTUP || b == B_OCTDN) && set.mode == KM_HILO && gm.h_state != HS_PAUSE &&
+               (gm.h_state == HS_WAIT || gm.h_i > 0u)) {   /* an answer, once the second note has begun */
+        hilo_stop();
+        if ((b == B_OCTUP) == (gm.h_up != 0)) {   /* right */
+            gm.h_yes = now | 1u;
+            gm.h_try = 0;
+            gm.h_wrong = 0;
+            game_win(now, 0);
+            if (++gm.h_streak >= 3u && gm.h_level < sizeof HILO_STEP - 1u) {
+                gm.h_level++;
+                gm.h_streak = 0;
+            }
+            hilo_again(now, 1600u, 1);
+        } else {                         /* not that way: the same two again */
+            gm.h_try = now | 1u;
+            gm.h_yes = 0;
+            gm.h_streak = 0;
+            if (++gm.h_wrong >= 2u && gm.h_level > 0u) {
+                gm.h_level--;
+                gm.h_wrong = 1;          /* (still a miss: the keys light) */
+            }
+            hilo_again(now, 1300u, 0);
+        }
+    }
+}
+
+/* ECHO BEAT: a tap's gaps against the rhythm's, the child's own speed found from the whole (anywhere from about half
+ * the friend's speed to twice it), each gap within a third of where it should be (and a little more, for small hands) */
+static int echo_match(void)
+{
+    const char *r = RHYTHM[gm.e_rhythm];
+    uint32_t i, n = gm.e_taps - 1u, sum = 0, want = 0;
+    float s;
+    for (i = 0; i < n; i++) {
+        sum += gm.e_tap[i + 1u] - gm.e_tap[i];
+        want += (uint32_t)(r[i] - '0');
+    }
+    s = (float)sum / (float)want;        /* the child's eighth, ms */
+    if (s < 110.0f || s > 520.0f)
+        return 0;
+    for (i = 0; i < n; i++) {
+        float g = (float)(gm.e_tap[i + 1u] - gm.e_tap[i]), p = s * (float)(r[i] - '0');
+        if (fm_fabsf(g - p) > 0.34f * p + 50.0f)
+            return 0;
+    }
+    return 1;
+}
+
+static void echo_judge(uint32_t now, int ok)
+{
+    if (ok) {
+        gm.e_yes = now | 1u;
+        gm.e_try = 0;
+        gm.e_wrong = 0;
+        game_win(now, 0);
+        if (++gm.e_streak >= 2u && gm.e_level < NRHYTHMS - 2u) {
+            gm.e_level++;
+            gm.e_streak = 0;
+        }
+        {                                /* the next rhythm, not this one */
+            uint32_t pool = 2u + gm.e_level, t = g_rand() % pool;
+            while (t == gm.e_rhythm)
+                t = g_rand() % pool;
+            gm.e_rhythm = (uint8_t)t;
+        }
+        echo_again(now, 1800u);
+    } else {
+        gm.e_try = now | 1u;
+        gm.e_yes = 0;
+        gm.e_streak = 0;
+        if (++gm.e_wrong >= 3u && gm.e_level > 0u) {   /* three misses: an easier one */
+            gm.e_level--;
+            gm.e_rhythm = (uint8_t)(g_rand() % (2u + gm.e_level));
+            gm.e_wrong = 0;
+        }
+        echo_again(now, 1400u);
+    }
+}
+
+static void echo_tick(int32_t lo, uint32_t now)
+{
+    const char *r = RHYTHM[gm.e_rhythm];
+    uint32_t n = 1u;
+    while (r[n - 1u])
+        n++;                             /* the notes: a gap fewer */
+    if (gm.e_state == MS_PAUSE && (int32_t)(now - gm.e_at) >= 0) {
+        gm.e_state = MS_SHOW;
+        gm.e_i = 0;
+        gm.e_on = 0;
+        gm.e_at = now;
+    } else if (gm.e_state == MS_SHOW) {
+        if (!gm.e_on && (int32_t)(now - gm.e_at) >= 0) {
+            sing(ECHO_KEY, 1);
+            gm.e_on = 1;
+            gm.e_at = now + 130u;
+        } else if (gm.e_on && (int32_t)(now - gm.e_at) >= 0) {
+            sing(ECHO_KEY, 0);
+            gm.e_on = 0;
+            if (gm.e_i + 1u >= n) {
+                gm.e_state = MS_WAIT;    /* the child's turn */
+                gm.e_taps = 0;
+                gm.e_at = now;
+            } else {
+                gm.e_at += (uint32_t)(r[gm.e_i] - '0') * ECHO_EIGHTH - 130u;
+                gm.e_i++;
+            }
+        }
+    } else if (gm.e_state == MS_WAIT) {
+        if (lo >= 0 && gm.e_taps < ECHO_TAPS) {
+            gm.e_tap[gm.e_taps++] = now;
+            gm.e_at = now;
+            if (gm.e_taps >= n)
+                echo_judge(now, echo_match());
+        } else if (gm.e_taps && now - gm.e_at > 1600u) {   /* stopped short */
+            echo_judge(now, 0);
+        } else if (!gm.e_taps && now - gm.e_at > 6000u) {  /* nothing yet: the rhythm again */
+            echo_again(now, 0u);
+        }
+    }
+}
+
+/* HIGH OR LOW: two notes, 600 ms each, a little apart */
+static void hilo_tick(uint32_t now)
+{
+    if (gm.h_state == HS_PAUSE && (int32_t)(now - gm.h_at) >= 0) {
+        if (gm.h_new) {                  /* a new pair: the leap for this level, up or down, somewhere on the keys */
+            uint32_t step = HILO_STEP[gm.h_level];
+            gm.h_lo = (uint8_t)(2u + g_rand() % (23u - step));
+            gm.h_hi = (uint8_t)(gm.h_lo + step);
+            gm.h_up = (uint8_t)(g_rand() & 1u);
+            gm.h_new = 0;
+            gm.h_wrong = 0;
+        }
+        gm.h_state = HS_PLAY;
+        gm.h_i = 0;
+        gm.h_on = 0;
+        gm.h_at = now;
+    } else if (gm.h_state == HS_PLAY) {
+        if (!gm.h_on && (int32_t)(now - gm.h_at) >= 0) {
+            sing(hilo_key(gm.h_i), 1);
+            gm.h_on = 1;
+            gm.h_at = now + 600u;
+        } else if (gm.h_on && (int32_t)(now - gm.h_at) >= 0) {
+            sing(hilo_key(gm.h_i), 0);
+            gm.h_on = 0;
+            if (++gm.h_i >= 2u)
+                gm.h_state = HS_WAIT;
+            else
+                gm.h_at = now + 250u;
+        }
     }
 }
 
@@ -438,6 +656,10 @@ static void game_tick(int32_t lo, uint32_t keys, uint32_t now)
                 }
             }
         }
+    } else if (set.mode == KM_ECHO) {
+        echo_tick(lo, now);
+    } else if (set.mode == KM_HILO) {
+        hilo_tick(now);
     } else if (set.mode == KM_COPY) {
         if (gm.m_state == MS_PAUSE && (int32_t)(now - gm.m_at) >= 0) {
             if (!gm.m_len) {             /* a new game: two notes */
@@ -503,6 +725,10 @@ static uint32_t game_lit(uint32_t now)  /* the keys a game lights */
         return 1u << gm.g_target;
     if (set.mode == KM_COPY && gm.m_state == MS_SHOW && gm.m_on)
         return 1u << gm.m_seq[gm.m_i];
+    if (set.mode == KM_ECHO && gm.e_state == MS_SHOW && gm.e_on)
+        return 1u << ECHO_KEY;
+    if (set.mode == KM_HILO && gm.h_on && gm.h_wrong)   /* (after a miss: where the notes are) */
+        return 1u << hilo_key(gm.h_i);
     if (set.mode == KM_CHORDS) {
         float pos = wt_beat_pos();
         if (gm.c_beat && pos >= 0.0f && (pos - 4.0f * fm_floorf(pos * 0.25f)) >= 3.0f)   /* the bar's last beat: the next chord blinks */
@@ -517,11 +743,12 @@ static uint32_t game_buttons(uint32_t now)   /* the buttons a game lights: SEQ w
     uint32_t b = 0;
     if (set.mode == KM_FOLLOW || set.mode == KM_CHORDS)
         b |= 1u << B_SEQ;
-    if (set.mode == KM_GUESS || set.mode == KM_COPY)
+    if (set.mode == KM_GUESS || set.mode == KM_COPY || set.mode == KM_ECHO || set.mode == KM_HILO)
         b |= 1u << B_PLAY;
+    if (set.mode == KM_HILO && gm.h_state == HS_WAIT && (now / 300u) & 1u)   /* the answers, blinking */
+        b |= 1u << B_OCTDN | 1u << B_OCTUP;
     if (set.mode == KM_CHORDS && (!gm.c_beat || (wt_beat_pos() - fm_floorf(wt_beat_pos())) < 0.5f))
         b |= 1u << B_PLAY;               /* (the beat on: PLAY blinks with it) */
-    (void)now;
     return b;
 }
 
@@ -535,6 +762,16 @@ static int32_t game_word(char *t, uint32_t now)
         text_cat(t, gm.m_yes && now - gm.m_yes < 1500u ? (gm.m_done ? "STAR!" : "YES!")
                     : gm.m_try && now - gm.m_try < 1300u ? "TRY AGAIN"
                     : gm.m_state == MS_WAIT              ? "YOUR TURN"
+                                                         : "LISTEN");
+    } else if (set.mode == KM_ECHO) {
+        text_cat(t, gm.e_yes && now - gm.e_yes < 1500u   ? "YES!"
+                    : gm.e_try && now - gm.e_try < 1300u ? "TRY AGAIN"
+                    : gm.e_state == MS_WAIT              ? "YOUR TURN"
+                                                         : "LISTEN");
+    } else if (set.mode == KM_HILO) {
+        text_cat(t, gm.h_yes && now - gm.h_yes < 1400u   ? "YES!"
+                    : gm.h_try && now - gm.h_try < 1200u ? "TRY AGAIN"
+                    : gm.h_state == HS_WAIT              ? "UP OR DOWN?"
                                                          : "LISTEN");
     } else if (set.mode == KM_CHORDS) {
         if (gm.c_yes && now - gm.c_yes < 700u)

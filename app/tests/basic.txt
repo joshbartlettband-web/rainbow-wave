@@ -316,7 +316,7 @@ key 16 up
 wait 3000
 turn ALGO 5
 wait 30
-expect mode 7
+expect mode 8
 turn ALGO -9
 wait 30
 expect mode 0
@@ -395,3 +395,58 @@ wait 2500
 expect gstate 2
 expect glen 2
 expect gkey 16
+# ECHO BEAT: the friend plays ta ta ta; tapped back slower but even, it's right; uneven, it's not
+turn ALGO 1
+wait 30
+expect mode 8
+wait 2300
+expect gstate 2
+key 3 down
+wait 60
+key 3 up
+wait 540
+key 3 down
+wait 60
+key 3 up
+wait 540
+key 3 down
+wait 60
+key 3 up
+expect party 1
+expect glen 0
+wait 3500
+expect gstate 2
+key 3 down
+wait 60
+key 3 up
+wait 140
+key 3 down
+wait 60
+key 3 up
+wait 740
+key 3 down
+wait 60
+key 3 up
+expect party 0
+wait 1700
+expect gstate 0
+expect party 0
+# HIGH OR LOW: two notes, then OCT+ or OCT- answers; the octave doesn't move
+turn ALGO 1
+wait 30
+expect mode 9
+wait 2500
+expect gstate 2
+expect gkey 1
+expect octave 1
+tap OCT-
+wait 60
+expect party 0
+expect gstate 0
+expect octave 1
+wait 3000
+expect gstate 2
+tap OCT+
+wait 60
+expect party 1
+expect octave 1

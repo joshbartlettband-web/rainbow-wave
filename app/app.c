@@ -38,9 +38,9 @@ static const char *const BG_NAME[BG_N] = {"RAINBOW", "SUNSET", "OCEAN", "FOREST"
 static const char *const FILL_NAME[FILL_N] = {"RAINBOW", "DARK", "GLOW", "STRIPES", "SOLID"};
 static const char *const TABLE_NAME[WT_TABLES] = {"OWN", "VOWELS", "PICTURE"};
 /* how the keys play (ALGORITHM): below, key_notes; the four games after them (games.c) */
-enum { KM_ONE, KM_CHOIR, KM_STRUM, KM_ACCORD, KM_GUESS, KM_FOLLOW, KM_CHORDS, KM_COPY, KM_N };
-static const char *const MODE_NAME[KM_N] = {"1 FRIEND", "3 FRIENDS", "STRUM",  "ACCORDION",
-                                            "GUESS",    "FOLLOW",    "CHORDS", "COPY ME"};
+enum { KM_ONE, KM_CHOIR, KM_STRUM, KM_ACCORD, KM_GUESS, KM_FOLLOW, KM_CHORDS, KM_COPY, KM_ECHO, KM_HILO, KM_N };
+static const char *const MODE_NAME[KM_N] = {"1 FRIEND", "3 FRIENDS", "STRUM",   "ACCORDION", "GUESS",
+                                            "FOLLOW",   "CHORDS",    "COPY ME", "ECHO BEAT", "HIGH OR LOW"};
 static settings_t set;
 static uint8_t set_dirty;
 
@@ -548,7 +548,8 @@ static void input(void)
         uint32_t bit = 1u << k;
         if (!(btn & bit) || (ui.btn & bit))
             continue;
-        if (game_on() && (k == B_SEQ || k == B_PLAY)) {   /* a game's: SEQ picks, PLAY plays (not their pedals) */
+        if (game_on() && (k == B_SEQ || k == B_PLAY || (set.mode == KM_HILO && (k == B_OCTDN || k == B_OCTUP)))) {
+                                         /* a game's: SEQ picks, PLAY plays (not their pedals); HIGH OR LOW's answers */
             game_button(k, now);
             pedal_used |= bit;
         } else if (k == B_OCTDN)
@@ -726,8 +727,9 @@ static void lights(void)
         b_lit |= 1u << B_OCTUP;
     if (set_dirty)
         b_lit |= 1u << B_SAVE;
-    if (game_on())                       /* a game's SEQ and PLAY, not their pedals */
-        b_lit = (b_lit & ~(1u << B_SEQ | 1u << B_PLAY)) | game_buttons(now);
+    if (game_on())                       /* a game's SEQ and PLAY, not their pedals (HIGH OR LOW: OCT- and OCT+) */
+        b_lit = (b_lit & ~(1u << B_SEQ | 1u << B_PLAY | (set.mode == KM_HILO ? 1u << B_OCTDN | 1u << B_OCTUP : 0u))) |
+                game_buttons(now);
     b_lit |= ui.btn;
     plat_lights(b_lit, lit, 0, 0, 1);
     plat_lights_mid(b_mid, mid & ~lit);
@@ -1109,11 +1111,14 @@ int app_expect(const char *what, int *got)
         *got = gm.party_at != 0;
     else if (!strcmp(what, "gkey"))     /* the key the game wants now: GUESS's note, FOLLOW's next, COPY ME's next */
         *got = set.mode == KM_GUESS ? gm.g_target : set.mode == KM_FOLLOW ? (int)song_key(gm.f_song, gm.f_pos)
-             : set.mode == KM_COPY  ? gm.m_seq[gm.m_pos % COPY_MAX] : -1;
+             : set.mode == KM_COPY  ? gm.m_seq[gm.m_pos % COPY_MAX]
+             : set.mode == KM_HILO  ? gm.h_up : -1;   /* (HIGH OR LOW: 1 up, 0 down) */
     else if (!strcmp(what, "gstate"))   /* GUESS: GS_*; COPY ME: MS_* */
-        *got = set.mode == KM_COPY ? gm.m_state : gm.g_state;
+        *got = set.mode == KM_COPY ? gm.m_state : set.mode == KM_ECHO ? gm.e_state : set.mode == KM_HILO ? gm.h_state
+             : gm.g_state;
     else if (!strcmp(what, "glen"))     /* COPY ME's pattern; FOLLOW's place; CHORDS' chord */
-        *got = set.mode == KM_COPY ? gm.m_len : set.mode == KM_FOLLOW ? gm.f_pos : gm.c_pos;
+        *got = set.mode == KM_COPY ? gm.m_len : set.mode == KM_FOLLOW ? gm.f_pos : set.mode == KM_ECHO ? gm.e_taps
+             : set.mode == KM_HILO ? gm.h_level : gm.c_pos;
     else if (!strcmp(what, "gsong"))    /* FOLLOW's song, CHORDS' lesson */
         *got = set.mode == KM_FOLLOW ? gm.f_song : gm.c_lesson;
     else if (!strcmp(what, "chord"))    /* CHORDS: the keys of the chord to play */

@@ -100,6 +100,36 @@ def pack(im):
     return pal + [0] * (16 - len(pal)), bytes(idx[i] << 4 | idx[i + 1] for i in range(0, 48 * 48, 2))
 
 
+def icon_echo():                        # ECHO BEAT: a drum, and its beat coming back as rings
+    p = g.Pic()
+    for r, c in ((22, "lpurple"), (18, "purple")):          # the echo: rings behind it
+        p.ell(24, 24, r, r, c)
+    p.ell(24, 24, 15, 15, "dpurple")
+    p.rect(11, 22, 37, 38, "red")                            # the drum: its side
+    for x in (14, 20, 26, 32):                               # its laces
+        p.line([(x, 23), (x + 4, 37)], "cream", 1)
+    p.ell(24, 38, 13, 4, "dred")
+    p.ell(24, 22, 13, 5, "cream")                            # its head
+    p.line([(8, 6), (21, 20)], "tan", 2)                     # two sticks
+    p.line([(40, 6), (28, 20)], "tan", 2)
+    p.ell(8, 6, 2, 2, "dtan"); p.ell(40, 6, 2, 2, "dtan")
+    return p.done()
+
+
+def icon_hilo():                        # HIGH OR LOW: a note going up, a note going down
+    p = g.Pic()
+    p.poly([(12, 2), (22, 15), (16, 15), (16, 24), (8, 24), (8, 15), (2, 15)], "green")
+    p.poly([(35, 45), (45, 32), (39, 32), (39, 23), (31, 23), (31, 32), (25, 32)], "orange")
+    def note(x, y, c):
+        p.ell(x, y, 4, 3, c); p.rect(x + 3, y - 10, x + 4, y, c); p.rect(x + 3, y - 10, x + 8, y - 9, c)
+    note(30, 14, "blue")
+    note(10, 40, "purple")
+    return p.done()
+
+
+EXTRA_ICONS = [icon_echo, icon_hilo]    # ALGORITHM's pictures after Rainbow mode's: Rainbow Wave's own games
+
+
 def main():
     friends = crew()
     pix, pals, rows = [], [], []
@@ -145,14 +175,15 @@ def main():
             h.append("        " + ",".join(str(b) for b in p[i:i + 48]) + ",")
         h.append("    },")
     h.append("};")
-    modes = [pack(f().im.convert("RGBA")) for f in g.ICONS]      # ALGORITHM's pictures
-    h.append(f"/* ALGORITHM's pictures, one for each way the keys play (Rainbow mode's ICONS, in its order) */")
+    icons = list(g.ICONS) + EXTRA_ICONS
+    modes = [pack(f().im.convert("RGBA")) for f in icons]        # ALGORITHM's pictures
+    h.append(f"/* ALGORITHM's pictures, one for each way the keys play (Rainbow mode's ICONS, in its order, then ours) */")
     h.append(f"static const uint16_t MODE_PAL[{len(modes)}][16] = {{")
     for pal, _ in modes:
         h.append("    {" + ",".join(f"0x{v:04X}" for v in pal) + "},")
     h.append("};")
     h.append(f"static const uint8_t MODE_PIX[{len(modes)}][48 * 48 / 2] = {{")
-    for (_, px), f in zip(modes, g.ICONS):
+    for (_, px), f in zip(modes, icons):
         h.append(f"    {{ /* {f.__name__} */")
         for i in range(0, len(px), 48):
             h.append("        " + ",".join(str(b) for b in px[i:i + 48]) + ",")
