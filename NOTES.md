@@ -63,7 +63,9 @@ pattern on a big flat face (Fire Truck's stripe, the bus's) can look wrong there
   (`MODE_PIX`, `tools/crew_art.py` from Rainbow mode's `gen_kid_art.py`; `RAINBOW_DIR` points at a checkout). In a
   game the keys stay at OCT 0, SEQ and PLAY are the game's instead of UNISON and GLIDE, and the band stays up. The
   LOFI beat is made in the sound (`beat_block` in wt.c, after the pedals) so it keeps time whatever the screen does.
-  No stars or secrets yet.
+  No stars or secrets yet. Then two of Rainbow Wave's own: ECHO BEAT (a rhythm tapped back on any key, judged by its
+  spacing only, at the child's own speed: `echo_match`) and HIGH OR LOW (OCT+ or OCT- for the second note; the leap
+  shrinks from an octave to a half step). Their pictures are drawn in `tools/crew_art.py` (`EXTRA_ICONS`).
 - Each friend has a buddy, a second table under its own (another friend's), hand-picked in `app/buddies.txt`
   (`app/tools/buddies.py` checks it and writes `buddies.h`): whose table, octave, level, how it moves (with the
   friend, its own pace, opposite, still), detune, pace, place. One copy of it plays, no UNISON, so the CPU stays
@@ -88,7 +90,13 @@ pattern on a big flat face (Fire Truck's stripe, the bus's) can look wrong there
 - The host simulator's scripts (`app/tests/*.txt`) can wait, press keys, turn knobs, tap buttons, check values, take
   screenshots, record a WAV, read the lights and the MIDI, and reboot. `app/docs/img/screen.png` (the picture firmware
   catalogs show) and the site's pictures in `app/site/img/` come from its screenshots.
-- The site's front page is `app/site/landing.md`. fm1-base fills in the version and the package's name.
+- The site's front page is `app/site/index.html`, written by hand: the FM-1's colors, its band letters and friends'
+  pictures, and rainbow waves that slide (each wave one curve as a mask, moved sideways, so the browser doesn't draw
+  it again; they stop off the screen and for reduced motion). fm1-base's `make_site.py` makes the site from
+  `app/site/landing.md`; then `app/tools/site_page.py` (the Build workflow runs it) moves that page to `controls/`
+  ("Every control", restyled to match) and puts index.html in front, filling in the version, the package, the title
+  and the friends. `app/tools/site_art.py` makes the friends' and modes' pictures, the screenshots (from
+  `app/site/shots.txt`) and the share picture: run it after the friends or the screen change.
 - `app/web/words/` holds the screen reader's words files. The build writes a new one whenever `app/words.tsv`
   changes. Commit every one and never delete one: an FM-1 out there points at its own.
 
@@ -100,7 +108,8 @@ Josh has played it on an FM-1 and it works well. The list, roughly in order:
   screen is next: each strip waits for the one before it to finish going out.
 - PUMP: sidechain-style ducking in time, as a pedal. Needs a tempo (a setting, or MIDI clock).
 - Try the games on an FM-1: the beat's level against the friends, the card's words, whether COPY ME's pace suits
-  small hands. Then new ones (pitched to Josh on December 6): ECHO BEAT, WHO SAID THAT?, FREEZE, HIGH OR LOW.
+  small hands, whether ECHO BEAT is too strict or too loose. Two more pitched on December 6: WHO SAID THAT? (which
+  friend sang) and FREEZE (musical statues for a room full of kids).
 - TALK: the VOWELS table swept in rhythm, a robot voice like Daft Punk's.
 - A simple sequencer on the bottom row (SEQ, PLAY, REC are named for it): move the voice pedals off it first
   (the best idea so far: all four on ARP, a tap for the next). An arpeggiator with it.

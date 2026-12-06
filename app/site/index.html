@@ -1,0 +1,315 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: GPL-3.0-only
+     Rainbow Wave's front page. fm1-base's tools/make_site.py makes the site; then app/tools/site_page.py puts this
+     page at its front, filling in {{VERSION}}, {{PKG}}, {{TITLE}} and the friends, and moves make_site's own page
+     (site/landing.md: every control) to controls/. The pictures are in img/ (app/tools/site_art.py makes most).
+     The waves are tiles of one curve, slid sideways: the browser moves them without drawing them again. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rainbow Wave for the FM-1</title>
+<meta name="description" content="A wavetable synth for kids on the M-VAVE FM-1. 102 friends from Rainbow mode, each a sound that changes shape as it plays, on a screen full of rippling rainbow lines. It's free, and you can try it in your browser.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Rainbow Wave for the FM-1">
+<meta property="og:description" content="A wavetable synth for kids on the M-VAVE FM-1. 102 friends, ten ways to play, and a screen full of rippling rainbow lines.">
+<meta property="og:image" content="https://joshbartlettband-web.github.io/rainbow-wave/img/card.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='4' fill='%231c1230'/%3E%3Cg fill='none' stroke-width='2'%3E%3Cpath d='M1 5q3.5-3 7 0t7 0' stroke='%23ec3440'/%3E%3Cpath d='M1 8.5q3.5-3 7 0t7 0' stroke='%23ffd82e'/%3E%3Cpath d='M1 12q3.5-3 7 0t7 0' stroke='%233880f4'/%3E%3C/g%3E%3C/svg%3E">
+<style>
+  /* the palette: the FM-1 screen's RAINBOW colors on a night sky */
+  :root {
+    --bg: #1c1230; --bg-2: #241640; --panel: #2b1d45; --panel-2: #3a2856; --ink: #fff4e0; --soft: #dccbf2; --dim: #a891c8;
+    --red: #ec3440; --orange: #ff8c1e; --yellow: #ffd82e; --green: #50c85a; --blue: #3880f4; --purple: #9658e2;
+    --pink: #ff6fb5; --teal: #24c4be; --outline: #2a1638;
+    --font: ui-rounded, "SF Pro Rounded", "Nunito", "Varela Round", "Segoe UI", system-ui, -apple-system, sans-serif;
+    /* one curve, a tile wide: every wave on the page is this, colored and slid */
+    --curve: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 24' preserveAspectRatio='none'%3E%3Cpath d='M0 12Q30 1 60 12T120 12' fill='none' stroke='%23000' stroke-width='3.6'/%3E%3C/svg%3E");
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  html { background: var(--bg); }
+  body { margin: 0; color: var(--ink); font: 500 18px/1.55 var(--font); overflow-x: hidden;
+         background: radial-gradient(1200px 600px at 80% -10%, #3b1f5e 0, transparent 60%), var(--bg); }
+  a { color: var(--yellow); text-underline-offset: 3px; }
+  :focus-visible { outline: 3px solid var(--teal); outline-offset: 3px; border-radius: 6px; }
+  .vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  main, .foot { width: 100%; max-width: 980px; margin: 0 auto; padding-inline: 16px; }
+
+  /* a wave: a line the width of the page and a tile more, the curve as its mask, sliding a tile and round again */
+  .wave { display: block; height: var(--h, 24px); width: calc(100% + var(--p, 120px)); background: var(--c, var(--yellow));
+          -webkit-mask: var(--curve) 0 0 / var(--p, 120px) 100% repeat-x; mask: var(--curve) 0 0 / var(--p, 120px) 100% repeat-x;
+          animation: slide var(--d, 6s) linear infinite; will-change: transform; }
+  .wave.back { animation-direction: reverse; }
+  @keyframes slide { to { transform: translateX(calc(-1 * var(--p, 120px))); } }
+
+  /* the top: three waves for a stripe */
+  .stripe { overflow: hidden; padding-top: 4px; }
+  .stripe .wave { --h: 14px; margin-bottom: -6px; }
+
+  /* the hero: the title on the left, the FM-1's screen on the right, and the landscape of lines running under both */
+  .hero { position: relative; overflow: hidden; padding: 28px 0 0; }
+  .hero-in { position: relative; z-index: 2; max-width: 980px; margin: 0 auto; padding: 0 16px; }
+  h1 { margin: 18px 0 14px; line-height: 1; font-size: 0; }
+  h1 .w { display: inline-block; white-space: nowrap; }
+  h1 .ch { display: inline-block; width: clamp(28px, 7vw, 60px); height: auto; aspect-ratio: 7 / 9; margin-right: -.2%;
+           shape-rendering: crispEdges; animation: bob 2.6s ease-in-out infinite; animation-delay: calc(var(--n) * -.22s); }
+  h1 .sp { display: inline-block; width: clamp(14px, 3.2vw, 26px); }
+  @keyframes bob { 0%, 100% { transform: translateY(-10%) rotate(-3deg); } 50% { transform: translateY(10%) rotate(3deg); } }
+  .lede { font-size: 1.22rem; color: var(--soft); max-width: 34em; margin: 0 0 24px; }
+  .lede b { color: var(--ink); }
+  .buttons { display: flex; flex-wrap: wrap; gap: 12px; margin: 0 0 20px; }
+  .btn { display: inline-flex; align-items: center; min-height: 52px; padding: 0 26px; border-radius: 999px; font-weight: 800;
+         text-decoration: none; color: var(--outline); background: var(--yellow); box-shadow: 0 4px 0 #b88a00; }
+  .btn:nth-child(2) { background: var(--pink); box-shadow: 0 4px 0 #b83a7a; }
+  .btn:nth-child(3) { background: var(--teal); box-shadow: 0 4px 0 #13807b; }
+  .btn:hover { transform: translateY(-2px) rotate(-1deg); }
+  .btn:active { transform: translateY(2px); box-shadow: none; }
+  .note { font-size: .95rem; color: var(--dim); margin: 0 0 8px; max-width: 40em; }
+  .screen { position: relative; width: min(300px, 78vw); margin: 26px auto 0; padding: 14px; border-radius: 30px;
+            background: linear-gradient(160deg, #4a3570, #2a1c44); box-shadow: 0 20px 50px rgba(0, 0, 0, .45), inset 0 0 0 2px #5d4688;
+            animation: float 6s ease-in-out infinite; }
+  .screen img { display: block; width: 100%; height: auto; border-radius: 16px; image-rendering: pixelated; }
+  @keyframes float { 0%, 100% { transform: translateY(0) rotate(-2deg); } 50% { transform: translateY(-10px) rotate(1.5deg); } }
+  .land { position: relative; z-index: 1; margin-top: -70px; padding-top: 10px; overflow: hidden;
+          background: linear-gradient(180deg, transparent, rgba(0, 0, 0, .25)); }
+  .land .wave { margin-top: -11px; }
+  .land .wave.lit { background: #fff; animation-duration: 3.2s; }
+
+  /* a heading in the FM-1's band: the friend's color, its picture at the left, the words white on a dark edge */
+  .band { display: flex; align-items: center; gap: 14px; min-height: 72px; margin: 64px 0 18px; padding: 10px 18px 10px 12px;
+          border-radius: 20px 20px 20px 6px; background: var(--c); font: 900 clamp(1.4rem, 4.6vw, 2rem)/1.05 var(--font);
+          letter-spacing: .04em; text-transform: uppercase; color: #fff;
+          text-shadow: 3px 0 var(--outline), -3px 0 var(--outline), 0 3px var(--outline), 0 -3px var(--outline),
+                       2px 2px var(--outline), -2px -2px var(--outline), 2px -2px var(--outline), -2px 2px var(--outline);
+          transform: rotate(-.6deg); }
+  .band:nth-of-type(even) { transform: rotate(.6deg); border-radius: 20px 20px 6px 20px; }
+  .pic { flex: none; width: var(--s, 48px); height: var(--s, 48px); image-rendering: pixelated;
+         background: url(img/friends.png) calc(var(--i) * -1 * var(--s, 48px)) 0 / calc(var(--s, 48px) * {{NFRIENDS}}) var(--s, 48px) no-repeat; }
+  .pic.mode { background-image: url(img/modes.png); background-size: calc(var(--s, 48px) * 10) var(--s, 48px); }
+  .band .pic { --s: 52px; }
+
+  /* what it does: a wavy line for each, its own color */
+  .facts { display: grid; gap: 14px; margin: 0; padding: 0; list-style: none; }
+  .facts li { position: relative; padding-left: 46px; max-width: 46em; }
+  .facts li::before { content: ""; position: absolute; left: 0; top: .45em; width: 34px; height: 12px; background: var(--c);
+                      -webkit-mask: var(--curve) 0 0 / 34px 12px; mask: var(--curve) 0 0 / 34px 12px; }
+  .facts li:nth-child(6n+1) { --c: var(--red); } .facts li:nth-child(6n+2) { --c: var(--orange); }
+  .facts li:nth-child(6n+3) { --c: var(--yellow); } .facts li:nth-child(6n+4) { --c: var(--green); }
+  .facts li:nth-child(6n+5) { --c: var(--blue); } .facts li:nth-child(6n+6) { --c: var(--purple); }
+
+  /* screens */
+  .screens { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; margin: 0; padding: 0; list-style: none; }
+  .screens li { background: var(--panel); border-radius: 22px; overflow: hidden; }
+  .screens li:nth-child(odd) { transform: rotate(-1deg); } .screens li:nth-child(even) { transform: rotate(1deg); }
+  .screens img { display: block; width: 100%; height: auto; image-rendering: pixelated; }
+  .screens p { margin: 0; padding: 10px 14px 14px; font-size: .95rem; color: var(--soft); line-height: 1.35; }
+  .screens b { display: block; color: var(--ink); font-size: 1.05rem; }
+
+  /* the ten ways to play */
+  .modes { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; }
+  .modes li { display: grid; grid-template-columns: 64px 1fr; gap: 14px; align-items: center; padding: 12px 16px 12px 12px;
+              border-radius: 22px; background: var(--panel); }
+  .modes .pic { --s: 64px; }
+  .modes b { display: block; font-size: 1.1rem; letter-spacing: .03em; }
+  .modes span { color: var(--soft); font-size: .98rem; line-height: 1.4; }
+  .new { display: inline-block; margin-left: 8px; padding: 1px 9px; border-radius: 999px; font-size: .75rem; vertical-align: 2px;
+         background: var(--pink); color: var(--outline); letter-spacing: .06em; }
+  .games { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; margin: 16px 0 0; padding: 0; list-style: none; }
+  .games img { display: block; width: 100%; height: auto; border-radius: 16px; image-rendering: pixelated; }
+
+  /* the friends: each in its own color, a wiggle when touched */
+  .crew { display: grid; grid-template-columns: repeat(auto-fill, minmax(102px, 1fr)); gap: 10px; margin: 0; padding: 0; list-style: none; }
+  .crew li { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px 6px 10px; border-radius: 18px;
+             background: linear-gradient(180deg, var(--c), color-mix(in srgb, var(--c) 70%, #000)); }
+  .crew .pic { --s: 72px; }
+  .crew li:hover .pic { animation: wiggle .5s ease-in-out 2; }
+  @keyframes wiggle { 25% { transform: rotate(-9deg) scale(1.06); } 75% { transform: rotate(9deg) scale(1.06); } }
+  .nm { font: 900 .8rem/1.1 var(--font); letter-spacing: .05em; text-align: center; color: #fff;
+        text-shadow: 2px 0 var(--outline), -2px 0 var(--outline), 0 2px var(--outline), 0 -2px var(--outline),
+                     1px 1px var(--outline), -1px -1px var(--outline), 1px -1px var(--outline), -1px 1px var(--outline); }
+
+  /* try it */
+  .cards { display: grid; gap: 16px; }
+  .card { background: var(--panel); border-radius: 24px; padding: 22px 20px; }
+  .card h3 { margin: 0 0 6px; font-size: 1.3rem; }
+  .card p { margin: 0 0 14px; color: var(--soft); }
+  .card .btn { min-height: 48px; padding: 0 22px; }
+  .card:nth-child(1) .btn { background: var(--yellow); box-shadow: 0 4px 0 #b88a00; }
+  .card:nth-child(2) .btn { background: var(--pink); box-shadow: 0 4px 0 #b83a7a; }
+  .card small { display: block; margin-top: 12px; color: var(--dim); font-size: .9rem; line-height: 1.4; }
+  .squiggle { overflow: hidden; margin: 56px 0 0; padding-top: 10px; }
+  .squiggle .wave { --h: 18px; margin-top: -8px; }
+
+  /* other projects, Rainbow mode's way */
+  .more { max-width: 980px; margin: 0 auto; padding: 10px 16px 0; display: flex; justify-content: flex-end; position: relative; z-index: 5; }
+  .more details { position: relative; }
+  .more summary { list-style: none; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; min-height: 40px;
+                  padding: 0 14px; border-radius: 999px; font-weight: 700; font-size: .92rem; background: rgba(255, 255, 255, .08);
+                  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .18); }
+  .more summary::-webkit-details-marker { display: none; }
+  .more ul { position: absolute; right: 0; top: calc(100% + 8px); width: min(320px, calc(100vw - 32px)); margin: 0; padding: 8px;
+             list-style: none; background: #1b1430; border-radius: 16px; box-shadow: 0 12px 40px rgba(0, 0, 0, .5), inset 0 0 0 1px rgba(255, 255, 255, .12); }
+  .more li a { display: flex; gap: 12px; align-items: center; padding: 8px; border-radius: 12px; text-decoration: none; color: var(--ink); }
+  .more li a:hover { background: rgba(255, 255, 255, .08); }
+  .more img { width: 52px; height: 52px; object-fit: cover; border-radius: 10px; flex: none; image-rendering: pixelated; }
+  .more b { display: block; font-size: 1rem; line-height: 1.25; }
+  .more li span span { display: block; font-size: .82rem; line-height: 1.35; color: var(--soft); }
+
+  .foot { margin-top: 0; padding-block: 28px 44px; color: var(--dim); font-size: .95rem; }
+  .foot p { margin: 0 0 10px; max-width: 46em; }
+
+  @media (min-width: 680px) {
+    body { font-size: 19px; }
+    .hero-in { display: grid; grid-template-columns: 1.3fr 1fr; gap: 28px; align-items: center; padding-bottom: 34px; }
+    .screen { margin: 0 auto; }
+    .screens { grid-template-columns: repeat(4, 1fr); }
+    .modes { grid-template-columns: repeat(2, 1fr); }
+    .games { grid-template-columns: repeat(5, 1fr); }
+    .cards { grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); }
+    .land { margin-top: -36px; }
+  }
+  /* still, for those who'd rather (and while off the screen: the script below) */
+  @media (prefers-reduced-motion: reduce) {
+    .wave, h1 .ch, .screen, .crew li:hover .pic { animation: none !important; }
+  }
+  .still .wave, .still .ch, .still .screen { animation-play-state: paused; }
+</style>
+</head>
+<body>
+<div class="stripe moves" aria-hidden="true">
+  <i class="wave" style="--c:var(--red);--p:110px;--d:5s"></i>
+  <i class="wave back" style="--c:var(--yellow);--p:150px;--d:7s"></i>
+  <i class="wave" style="--c:var(--blue);--p:90px;--d:4s"></i>
+</div>
+<nav class="more" aria-label="Other projects by Josh">
+  <details>
+    <summary>Other projects by Josh</summary>
+    <ul>
+      <li><a href="https://joshbartlettband-web.github.io/felucca-rainbow/"><img src="img/more/rainbow-mode.gif" width="52" height="52" alt=""><span><b>Rainbow mode</b><span>A music toy for little hands, on the FM-1</span></span></a></li>
+      <li><a href="https://joshbartlettband-web.github.io/Double-Rainbow/"><img src="img/more/double-rainbow.gif" width="52" height="52" alt=""><span><b>Double Rainbow</b><span>Synth characters for the FM-1, ten and up</span></span></a></li>
+      <li><a href="https://joshbartlettband-web.github.io/Fretbound/"><img src="img/more/fretbound.gif" width="52" height="52" alt=""><span><b>Fretbound</b><span>Ear training for guitarists, in your browser</span></span></a></li>
+      <li><a href="https://joshbartlettband-web.github.io/album-fm1/"><img src="img/more/album.gif" width="52" height="52" alt=""><span><b>Album</b><span>Sounds made from photographs, for the FM-1</span></span></a></li>
+    </ul>
+  </details>
+</nav>
+
+<header class="hero moves">
+  <div class="hero-in">
+    <div>
+      <h1><span class="vh">Rainbow Wave</span>{{TITLE}}</h1>
+      <p class="lede">A wavetable synth for kids, on the M-VAVE FM-1. Each of the <b>{{NFRIENDS}} friends</b> from Rainbow mode is a sound that changes shape while it plays, and the screen shows it as a landscape of rainbow lines that ripple with every note.</p>
+      <div class="buttons">
+        <a class="btn" href="emu/">Try it in your browser</a>
+        <a class="btn" href="install/">Put it on an FM-1</a>
+        <a class="btn" href="controls/">Every control</a>
+      </div>
+      <p class="note">Version {{VERSION}}, an early one. It hasn't been tried on many FM-1s yet, so you install it at your own risk. The installer can put M-VAVE's own firmware back.</p>
+    </div>
+    <div class="screen"><img src="img/s-ducky.png" width="240" height="240" alt="Ducky on the FM-1's screen: its name in a yellow band at the top, and below it a 3D duck made of rainbow lines that run edge to edge"></div>
+  </div>
+  <div class="land" aria-hidden="true">
+    <i class="wave" style="--c:#ec3440;--p:180px;--d:9s;--h:30px"></i>
+    <i class="wave back" style="--c:#f45a34;--p:140px;--d:7s;--h:26px"></i>
+    <i class="wave" style="--c:#ff8c1e;--p:200px;--d:11s;--h:32px"></i>
+    <i class="wave back" style="--c:#ffb227;--p:120px;--d:6s;--h:24px"></i>
+    <i class="wave" style="--c:#ffd82e;--p:160px;--d:8s;--h:28px"></i>
+    <i class="wave lit back" style="--p:130px;--h:30px"></i>
+    <i class="wave" style="--c:#9ad044;--p:190px;--d:10s;--h:30px"></i>
+    <i class="wave back" style="--c:#50c85a;--p:150px;--d:7.5s;--h:26px"></i>
+    <i class="wave" style="--c:#24c4be;--p:110px;--d:5.5s;--h:22px"></i>
+    <i class="wave back" style="--c:#3880f4;--p:210px;--d:12s;--h:34px"></i>
+    <i class="wave" style="--c:#5a6cf0;--p:140px;--d:8.5s;--h:26px"></i>
+    <i class="wave back" style="--c:#9658e2;--p:170px;--d:9.5s;--h:30px"></i>
+    <i class="wave" style="--c:#c05ad8;--p:125px;--d:6.5s;--h:24px"></i>
+    <i class="wave back" style="--c:#ff6fb5;--p:230px;--d:13s;--h:36px"></i>
+  </div>
+</header>
+
+<main>
+  <h2 class="band" style="--c:#ffd82e"><span class="pic" style="--i:0" aria-hidden="true"></span>What it does</h2>
+  <ul class="facts">
+    <li>Every friend is a wave that moves. Ducky's quack narrows, Kitty goes "mee-ow" and Boombox opens from a round bass into a buzz. KNOB 1 picks which of the friend's 16 waves a note starts on, and the screen names it, from Ducky's BATH TIME to MEGA QUACK.</li>
+    <li>The friends are modeled in 3D and turn slowly in the lines, their own colors where the light falls and the rainbow in their shadows. They blink, and their mouths open when they sing.</li>
+    <li>Every friend has a buddy too: a second wave under its own, borrowed from another friend and picked by hand. Boombox gets T-Rex's growl an octave down. Unicorn gets Star's bell an octave up.</li>
+    <li>The top row of buttons is a pedalboard: echo, chorus, drive, tremolo, a backwards reverb and a toy-computer crush. The bottom row bends the voice itself. Every pedal changes the picture as well.</li>
+    <li>Hold HOME and the knobs pick the screen's colors (RAINBOW, SUNSET, OCEAN, FOREST, CANDY, NIGHT, FIRE or MONO) and what fills in under the lines.</li>
+    <li>It plays from MIDI too, from a computer or tablet over USB or a keyboard on the TRS jack, and the FM-1's keys send their notes back out.</li>
+  </ul>
+
+  <h2 class="band" style="--c:#c88cff"><span class="pic" style="--i:9" aria-hidden="true"></span>On the FM-1's screen</h2>
+  <ul class="screens">
+    <li><img src="img/s-unicorn.png" width="240" height="240" alt="Unicorn in pink and purple lines, mid-chord" loading="lazy"><p><b>SUNSET</b>Unicorn, with a chord ringing</p></li>
+    <li><img src="img/s-trex.png" width="240" height="240" alt="T-Rex in orange lines with dark stripes under them" loading="lazy"><p><b>FIRE</b>T-Rex, with stripes under the lines</p></li>
+    <li><img src="img/s-whale.png" width="240" height="240" alt="A whale in blue lines, the ripples doubled" loading="lazy"><p><b>OCEAN</b>Whale, with the ECHO pedal on</p></li>
+    <li><img src="img/s-frog.png" width="240" height="240" alt="A frog in green lines, gone blocky" loading="lazy"><p><b>FOREST</b>Frog, with CRUSH: blocky</p></li>
+  </ul>
+
+  <h2 class="band" style="--c:#50c85a"><span class="pic mode" style="--i:4" aria-hidden="true"></span>Ten ways to play</h2>
+  <p>Turn ALGORITHM. The first four change how the keys play, as in Rainbow mode. The rest are games, and each one shows a card with a few words for a grown-up to read out.</p>
+  <ul class="modes">
+    <li><span class="pic mode" style="--i:0" aria-hidden="true"></span><span><b>1 FRIEND</b>Every key plays its own note.</span></li>
+    <li><span class="pic mode" style="--i:1" aria-hidden="true"></span><span><b>3 FRIENDS</b>Every key plays a whole chord. Some pairs sound like magic.</span></li>
+    <li><span class="pic mode" style="--i:2" aria-hidden="true"></span><span><b>STRUM</b>A black key picks a chord, then sweep the white keys like an Omnichord.</span></li>
+    <li><span class="pic mode" style="--i:3" aria-hidden="true"></span><span><b>ACCORDION</b>Hold a black key for a chord and play a tune on the white keys.</span></li>
+    <li><span class="pic mode" style="--i:4" aria-hidden="true"></span><span><b>GUESS</b>The friend sings a note. Find it on the keys.</span></li>
+    <li><span class="pic mode" style="--i:5" aria-hidden="true"></span><span><b>FOLLOW</b>34 old songs. The next key lights up.</span></li>
+    <li><span class="pic mode" style="--i:6" aria-hidden="true"></span><span><b>CHORDS</b>Five lessons, from a first C to lofi jazz, with a slow beat to play over.</span></li>
+    <li><span class="pic mode" style="--i:7" aria-hidden="true"></span><span><b>COPY ME</b>The friend plays a few notes and you play them back, one more each round.</span></li>
+    <li><span class="pic mode" style="--i:8" aria-hidden="true"></span><span><b>ECHO BEAT<span class="new">NEW</span></b>The friend plays a rhythm. Tap it back on any key, as fast or slow as you like.</span></li>
+    <li><span class="pic mode" style="--i:9" aria-hidden="true"></span><span><b>HIGH OR LOW<span class="new">NEW</span></b>Two notes. Was the second one higher or lower? Press OCT+ or OCT-.</span></li>
+  </ul>
+  <ul class="games">
+    <li><img src="img/s-guess.png" width="240" height="240" alt="GUESS's card: A friend sings, find the note, PLAY hears again" loading="lazy"></li>
+    <li><img src="img/s-follow.png" width="240" height="240" alt="FOLLOW: a star for Twinkle and the letter C" loading="lazy"></li>
+    <li><img src="img/s-chords.png" width="240" height="240" alt="CHORDS: YES!" loading="lazy"></li>
+    <li><img src="img/s-echo.png" width="240" height="240" alt="ECHO BEAT's card: Listen to the rhythm, then tap it on any key" loading="lazy"></li>
+    <li><img src="img/s-hilo.png" width="240" height="240" alt="HIGH OR LOW asks: up or down?" loading="lazy"></li>
+  </ul>
+
+  <h2 class="band" style="--c:#3981f6"><span class="pic" style="--i:39" aria-hidden="true"></span>Meet the friends</h2>
+  <p>All {{NFRIENDS}} of them, in the order PRESETS brings them. Rainbow mode's crew, minus the ones that look like TV and film characters.</p>
+  <ul class="crew">
+{{FRIENDS}}
+  </ul>
+
+  <h2 class="band" style="--c:#ee3441"><span class="pic" style="--i:27" aria-hidden="true"></span>Try it</h2>
+  <div class="cards">
+    <div class="card">
+      <h3>In your browser</h3>
+      <p>The same code that runs on the FM-1, so you don't need one.</p>
+      <a class="btn" href="emu/">Open it</a>
+      <small>Turn your sound on. You might need to tap once to get it going.</small>
+    </div>
+    <div class="card">
+      <h3>On an FM-1</h3>
+      <p>Install it from Chrome or Edge, with the FM-1 plugged in by USB.</p>
+      <a class="btn" href="install/">The installer</a>
+      <small>Or <a href="firmware/{{PKG}}">download {{PKG}}</a> for the command-line installer.</small>
+    </div>
+    <div class="card">
+      <h3>For grown-ups</h3>
+      <p>Every knob and button, in words. The <a href="companion/">companion page</a> changes each friend's buddy over USB.</p>
+      <a class="btn" href="controls/">Every control</a>
+      <small>The <a href="https://github.com/joshbartlettband-web/rainbow-wave">source</a> is under GPL-3.0.</small>
+    </div>
+  </div>
+</main>
+
+<div class="squiggle moves" aria-hidden="true">
+  <i class="wave back" style="--c:var(--pink);--p:140px;--d:8s"></i>
+  <i class="wave" style="--c:var(--teal);--p:100px;--d:6s"></i>
+</div>
+<footer class="foot">
+  <p>Made by Josh Bartlett, who also makes <a href="https://joshbartlettband-web.github.io/felucca-rainbow/">Rainbow mode</a>. Built on <a href="https://github.com/charlesvestal/fm1-base">fm1-base</a> by Charles Vestal and <a href="https://github.com/hugelton/felucca-bsp">felucca-bsp</a> by Leo Kuroshita and Hügelton Instruments, from their Felucca firmware.</p>
+  <p>M-VAVE and FM-1 are trademarks of their owners. Rainbow Wave is not affiliated with M-VAVE.</p>
+</footer>
+<script>
+  /* the waves hold still while they're off the screen */
+  if ("IntersectionObserver" in window) {
+    const io = new IntersectionObserver(es => es.forEach(e => e.target.classList.toggle("still", !e.isIntersecting)));
+    document.querySelectorAll(".moves").forEach(el => io.observe(el));
+  }
+</script>
+</body>
+</html>

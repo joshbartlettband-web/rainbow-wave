@@ -5,7 +5,7 @@ Rainbow Wave turns the M-VAVE FM-1 into a wavetable synth for kids, with 102 fri
 the note plays: Ducky's quack narrows, Kitty goes "mee-ow", Boombox opens from a round bass into a buzz. The screen
 shows the friend's whole wave as a rainbow landscape, and the part that's playing lights up white.
 
-![Ducky on the FM-1's screen: its name at the top, and below it a landscape of rainbow lines, one of them white](img/ducky.png "Ducky")
+![Ducky on the FM-1's screen: its name in a yellow band at the top, and below it a 3D duck made of rainbow lines](img/s-ducky.png "Ducky")
 
 This is version {{VERSION}}, an early one: it hasn't been tried on many FM-1s yet. You install it at your own risk, and
 the installer can put M-VAVE's own firmware back.
@@ -36,12 +36,17 @@ white keys play its notes upward, so a hand drawn across them strums it. ACCORDI
 while it's held, plain chords on the lowest row, jazz ninths on the next and a stack of fourths on the top key, and the
 white keys play a tune over it. The band names each chord as it plays.
 
-Keep turning ALGORITHM and there are four games, also from Rainbow mode. Each mode shows a card when you land on it,
+Keep turning ALGORITHM and there are six games, the first four from Rainbow mode. Each mode shows a card when you land on it,
 a few words for a grown-up to read out. GUESS: the friend sings a note and you find it; PLAY hears it again, and two
 misses light the key. FOLLOW: a song to learn, 34 of them, the next key lit and its letter in the band; SEQ picks the
 next song. CHORDS: hold all the keys that light up, four chords a lesson from FIRST CHORDS to LOFI JAZZ; PLAY starts
 a slow, swung beat with a bass on each chord's root, and the next chord blinks a beat early. COPY ME: the friend plays
-a few notes and you play them back, one more each round, up to eight. A win gets confetti and a little cheer.
+a few notes and you play them back, one more each round, up to eight. Then two of Rainbow Wave's own. ECHO BEAT: the
+friend plays a rhythm on one key and you tap it back on any key, as fast or slow as you like, since only the spacing
+counts; get two right and harder rhythms join in. HIGH OR LOW: two notes, and you press OCT+ if the second was higher
+or OCT- if it was lower. It starts with a whole octave and gets closer as you get them right, down to a half step;
+after a miss, the keys light up as the notes play. In every game PLAY hears it again. A win gets confetti and a little
+cheer.
 
 Every pedal changes the picture too. ECHO doubles the ripples, CHORUS shimmers the colors, DRIVE clips the
 ripples flat, REVERSE turns the friend the other way, CRUSH goes blocky and RADIO goes brown like an old photo.

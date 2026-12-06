@@ -1,0 +1,121 @@
+# The site's screenshots (app/site/img/s-*.png): app/tools/site_art.py runs this with the host build, from fresh
+# settings, and copies them in. Each is a moment of the FM-1's screen.
+wait 3000
+key 12 down
+wait 500
+shot s-ducky.png
+key 12 up
+wait 2500
+# Unicorn, the SUNSET colors, a chord ringing
+turn PRESET 9
+wait 400
+press HOME
+turn K1 1
+release HOME
+wait 2000
+key 7 down
+key 11 down
+key 14 down
+wait 700
+shot s-unicorn.png
+key 7 up
+key 11 up
+key 14 up
+wait 2500
+# T-Rex in FIRE, STRIPES under the lines
+turn PRESET 39
+wait 400
+press HOME
+turn K1 5
+turn K2 3
+release HOME
+wait 2000
+key 3 down
+wait 600
+shot s-trex.png
+key 3 up
+wait 2500
+# Whale in OCEAN, the ECHO pedal on: the ripples doubled
+turn PRESET -9
+wait 400
+press HOME
+turn K1 4
+turn K2 -1
+release HOME
+tap FX
+wait 2000
+key 9 down
+wait 700
+shot s-whale.png
+key 9 up
+wait 1500
+tap FX
+tap FX
+wait 2500
+# Frog in FOREST, CRUSH: blocky
+turn PRESET -14
+wait 400
+press HOME
+turn K1 -7
+turn K2 -2
+release HOME
+tap GLO
+wait 2000
+key 14 down
+wait 600
+shot s-frog.png
+key 14 up
+wait 600
+tap GLO
+tap GLO
+wait 2000
+# back to RAINBOW, then the games: GUESS's card
+press HOME
+turn K1 -3
+release HOME
+turn PRESET -25
+wait 2500
+turn ALGO 4
+wait 500
+shot s-guess.png
+wait 7000
+# FOLLOW: Twinkle, its first note played
+turn ALGO 1
+wait 1500
+key 7 down
+wait 80
+key 7 up
+wait 600
+shot s-follow.png
+# CHORDS: its first chord held, with the beat
+turn ALGO 1
+wait 1500
+key 0 down
+wait 80
+key 0 up
+wait 300
+tap PLAY
+wait 1200
+key 7 down
+key 11 down
+key 14 down
+wait 300
+shot s-chords.png
+key 7 up
+key 11 up
+key 14 up
+tap PLAY
+wait 500
+# ECHO BEAT's card
+turn ALGO 2
+wait 600
+shot s-echo.png
+# HIGH OR LOW: the question
+wait 1000
+turn ALGO 1
+wait 300
+key 0 down
+wait 80
+key 0 up
+wait 2600
+shot s-hilo.png

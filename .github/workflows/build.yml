@@ -118,6 +118,7 @@ jobs:
           v="${{ steps.ver.outputs.version }}"
           python3 base/tools/build.py app --web --release "$v"
           python3 base/tools/make_site.py app "app/build/wave-$v.fwsc" "$v" app/build/site
+          python3 app/tools/site_page.py app/build/site "$v"
 
       - uses: actions/upload-artifact@v4
         with:
