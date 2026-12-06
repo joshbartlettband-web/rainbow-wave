@@ -23,7 +23,16 @@
 #define NQ 32u                           /* the note queue */
 #define SHAPE_N 512u                     /* a wave sampled this finely before its harmonics are taken */
 
-static int16_t tab[WT_MIPS][WT_FRAMES][WT_LEN + 1u];   /* + 1: the first sample again, for the blend */
+/* The table: WT_FRAMES waves at WT_MIPS widths, each width only as long as it needs (64 >> m harmonics in WT_LEN >> m
+ * samples: the same sound, a third of the room), + 1 sample each: the first again, for the blend. Width m's waves
+ * start at MIP_AT(m), one after the other. */
+#define MIP_LEN(m) (WT_LEN >> (m))
+#define MIP_W(m) (WT_FRAMES * (MIP_LEN(m) + 1u))   /* a width's room */
+#define TAB_N (MIP_W(0) + MIP_W(1) + MIP_W(2) + MIP_W(3) + MIP_W(4))   /* (WT_MIPS is 5) */
+static const uint32_t mip_at[WT_MIPS] = {0, MIP_W(0), MIP_W(0) + MIP_W(1), MIP_W(0) + MIP_W(1) + MIP_W(2),
+                                         MIP_W(0) + MIP_W(1) + MIP_W(2) + MIP_W(3)};
+static int16_t tab[TAB_N];
+static const int16_t *wave_at(uint32_t m, uint32_t f) { return &tab[mip_at[m] + f * (MIP_LEN(m) + 1u)]; }
 static float sin_t[SHAPE_N];
 static volatile int ready;
 static const wt_sound_t *snd;
@@ -169,7 +178,7 @@ static float vowel_spec(uint32_t h, float t, const float *p)   /* a, e, i, o, u 
     }
     return a / fm_sqrtf((float)h);
 }
-const int16_t *wt_frame(uint32_t f) { return tab[0][f % WT_FRAMES]; }
+const int16_t *wt_frame(uint32_t f) { return wave_at(0, f % WT_FRAMES); }
 
 /* Each wave's name, a word for how it sounds, from what it is made of (its harmonics' strengths): almost all the
  * fundamental is PURE; the rest by where its sound's weight sits (its brightness: SOFT, ROUND, WARM, BRASSY,
@@ -230,7 +239,7 @@ const char *wt_wave_name(uint32_t f) { return WNAME[wname[f % WT_FRAMES]]; }
 
 void wt_build(const wt_sound_t *s)
 {
-    static float phs_c[WT_HARM + 1u], phs_s[WT_HARM + 1u], w[SHAPE_N], acc[WT_LEN];
+    static float phs_c[WT_HARM + 1u], phs_s[WT_HARM + 1u], w[SHAPE_N], acc[WT_LEN], lift[WT_HARM + 1u];
     uint32_t f, h, i, m;
     ready = 0;                           /* the render plays nothing until the new table is whole */
     wt_panic();
@@ -260,14 +269,21 @@ void wt_build(const wt_sound_t *s)
             }
         }
         wname[f] = table_kind == WT_VOWELS ? (uint8_t)(N_AH + (uint32_t)(t * 4.0f + 0.5f)) : wave_name(phs_s, phs_c);
-        for (m = 0; m < WT_MIPS; m++) {  /* the widths: 64 >> m harmonics (down to 4) */
-            uint32_t top = WT_HARM >> m;
-            for (i = 0; i < WT_LEN; i++) {
+        for (m = 0; m < WT_MIPS; m++) {  /* the widths: 64 >> m harmonics (down to 4) in WT_LEN >> m samples */
+            uint32_t top = WT_HARM >> m, len = MIP_LEN(m);
+            int16_t *dst = (int16_t *)wave_at(m, f);
+            for (h = 1; h <= top; h++) { /* a short width's harmonics lifted by what reading it in straight lines
+                                            between fewer samples takes off them, so it sounds as the full length did */
+                float u0 = FM_PI * (float)h / (float)WT_LEN, u1 = FM_PI * (float)h / (float)len;
+                float s0 = fm_sinf(u0) / u0, s1 = fm_sinf(u1) / u1;
+                lift[h] = m ? (s0 * s0) / (s1 * s1) : 1.0f;
+            }
+            for (i = 0; i < len; i++) {
                 float v = 0.0f;
-                uint32_t k = 0, step = SHAPE_N / WT_LEN;
+                uint32_t k = 0, step = SHAPE_N / len;
                 for (h = 1; h <= top; h++) {
                     k = (h * i * step) % SHAPE_N;
-                    v += phs_s[h] * sin_t[k] + phs_c[h] * sin_t[(k + SHAPE_N / 4u) % SHAPE_N];
+                    v += (phs_s[h] * sin_t[k] + phs_c[h] * sin_t[(k + SHAPE_N / 4u) % SHAPE_N]) * lift[h];
                 }
                 acc[i] = v;
                 if (m == 0 && fm_fabsf(v) > peak)
@@ -275,9 +291,9 @@ void wt_build(const wt_sound_t *s)
             }
             if (m == 0)                  /* each wave as loud at its peak as the next (the narrow ones scaled alike) */
                 scale = peak > 1e-6f ? 32000.0f / peak : 0.0f;
-            for (i = 0; i < WT_LEN; i++)
-                tab[m][f][i] = (int16_t)fm_clampf(acc[i] * scale, -32767.0f, 32767.0f);
-            tab[m][f][WT_LEN] = tab[m][f][0];
+            for (i = 0; i < len; i++)
+                dst[i] = (int16_t)fm_clampf(acc[i] * scale, -32767.0f, 32767.0f);
+            dst[len] = dst[0];
         }
     }
     wt_knobs(k_shape, k_swoosh, k_wiggle, k_ring);
@@ -459,7 +475,8 @@ static void render(voice_t *v0, uint32_t nv, float (*out)[BLOCK_MAX])
     for (k = 0; k < nv; k++) {
         voice_t *v = &v0[k];
         float pos, fp, ff, env = v->env, vel = v->vel, warp_amt = 0.0f, ffc = 0.0f;
-        uint32_t f0, mip = v->mip;
+        uint32_t f0, mip = v->mip, lmask;
+        float lenf;
         const int16_t *a, *b;
         if (v->stage == ENV_OFF)
             continue;
@@ -484,8 +501,10 @@ static void render(voice_t *v0, uint32_t nv, float (*out)[BLOCK_MAX])
             float hz = fc0 * fm_exp2f(fenv * env + fkey * v->key * 1.5f);
             ffc = fm_minf(2.0f * fm_sin_turns(fm_minf(hz, 7000.0f) / SR * 0.5f), 1.2f);
         }
-        a = tab[mip][f0];
-        b = tab[mip][f0 + 1u];
+        a = wave_at(mip, f0);
+        b = wave_at(mip, f0 + 1u);
+        lenf = (float)MIP_LEN(mip);
+        lmask = MIP_LEN(mip) - 1u;
         for (i = 0; i < n; i++) {
             float l = 0.0f, r = 0.0f, inc;
             switch (v->stage) {
@@ -527,8 +546,8 @@ static void render(voice_t *v0, uint32_t nv, float (*out)[BLOCK_MAX])
                     float d = 0.5f - 0.47f * warp_amt, bx = x < d ? 0.5f * x / d : 0.5f + 0.5f * (x - d) / (1.0f - d);
                     x = x + (bx - x) * wmix;
                 }
-                x *= (float)WT_LEN;
-                j = (uint32_t)x & (WT_LEN - 1u);
+                x *= lenf;
+                j = (uint32_t)x & lmask;
                 fr = x - fm_floorf(x);
                 sa = (float)a[j] + ((float)a[j + 1u] - (float)a[j]) * fr;
                 sb = (float)b[j] + ((float)b[j + 1u] - (float)b[j]) * fr;
