@@ -78,8 +78,22 @@ pattern on a big flat face (Fire Truck's stripe, the bus's) can look wrong there
 
 ## Next
 
-- Try it on a real FM-1. Listen for clicks when notes are stolen, the second core starting, and how loud each friend
-  is next to the others.
+Josh has played it on an FM-1 and it works well. The list, roughly in order:
+
+- Check the frame rate on the FM-1 (HOME) after the faster screen; the aim is 30. If it falls short, sending the
+  screen is next: each strip waits for the one before it to finish going out.
+- A second wavetable for each friend, its "buddy": a hand-picked partner table (Ducky with a breathy one, Boombox
+  with a growl an octave down), mixed in, with its own octave. Room for it: store each of a table's five band-limited
+  copies only as long as it needs (each half the one before), 41 KB to 16 KB a table, so two fit where one is now.
+  `ram_layout = "packed"` frees about 28 KB more if ever needed. Mind the CPU with UNISON on both.
+- PUMP: sidechain-style ducking in time, as a pedal. Needs a tempo (a setting, or MIDI clock).
+- CHORD: one key plays a chord (major, minor, power) for big stabs.
+- TALK: the VOWELS table swept in rhythm, a robot voice like Daft Punk's.
+- A simple sequencer on the bottom row (SEQ, PLAY, REC are named for it): move the voice pedals off it first
+  (the best idea so far: all four on ARP, a tap for the next). An arpeggiator with it.
+- MIDI: sync to MIDI clock (with the sequencer); a channel to listen on. Maybe: USB host (a keyboard straight into
+  the FM-1) and USB audio (the sound to a computer over the same cable), each if the RAM allows. Bluetooth MIDI needs
+  16 to 24 KB of RAM.
 - The copy game: a friend plays a shape and a sound, and the child matches it.
 - A release list like Rainbow mode's, and its first release.
 - More engines beside the wavetable.
