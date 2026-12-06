@@ -32,6 +32,13 @@ octave down, for Boombox's sake.
 Every pedal changes the picture too. ECHO doubles the ripples, CHORUS shimmers the colors, DRIVE clips the
 ripples flat, REVERSE turns the friend the other way, CRUSH goes blocky and RADIO goes brown like an old photo.
 
+Every friend has a buddy too: a second wavetable under its own, another friend's, picked by hand for what the friend's
+sound needs. Ducky's is Pink Ducky's breathy flute, Boombox has T-Rex's growl an octave down, Unicorn Star's bell an
+octave up. Hold HOME and turn KNOB 4 for how much of the buddy you hear; all the way down is the friend alone. For
+grown-ups, the [companion page](companion/) (Chrome or Edge, the FM-1 on USB) changes a friend's buddy: whose table,
+its octave and detune, and whether it moves through its table with the friend, at its own pace, the opposite way or
+not at all. It keeps the table, the sub, the colors and the fill there too.
+
 Hold HOME and turn KNOB 1 for the colors (RAINBOW, SUNSET, OCEAN, FOREST, CANDY, NIGHT, FIRE or MONO), KNOB 2 for the
 fill under the lines (RAINBOW, DARK, GLOW, STRIPES or SOLID) and KNOB 3 for the wave table: the friend's OWN, VOWELS
 (a, e, i, o, u along the table) or PICTURE, where each row of the friend's icon becomes a wave. This version starts

@@ -31,8 +31,9 @@
 #define TAB_N (MIP_W(0) + MIP_W(1) + MIP_W(2) + MIP_W(3) + MIP_W(4))   /* (WT_MIPS is 5) */
 static const uint32_t mip_at[WT_MIPS] = {0, MIP_W(0), MIP_W(0) + MIP_W(1), MIP_W(0) + MIP_W(1) + MIP_W(2),
                                          MIP_W(0) + MIP_W(1) + MIP_W(2) + MIP_W(3)};
-static int16_t tab[TAB_N];
-static const int16_t *wave_at(uint32_t m, uint32_t f) { return &tab[mip_at[m] + f * (MIP_LEN(m) + 1u)]; }
+static int16_t tab[TAB_N], tab_b[TAB_N];   /* the friend's table, and its buddy's (wt_buddy_build) */
+static const int16_t *wave_in(const int16_t *t, uint32_t m, uint32_t f) { return &t[mip_at[m] + f * (MIP_LEN(m) + 1u)]; }
+static const int16_t *wave_at(uint32_t m, uint32_t f) { return wave_in(tab, m, f); }
 static float sin_t[SHAPE_N];
 static volatile int ready;
 static const wt_sound_t *snd;
@@ -40,6 +41,13 @@ static const wt_sound_t *snd;
 static float k_shape = 0.5f, k_swoosh = 0.5f, k_wiggle = 0.5f, k_ring = 0.5f;
 static volatile float sub_l;             /* the sub oscillator's level */
 static volatile float bend_mul = 1.0f;   /* MIDI pitch bend, as a step's multiplier */
+/* the buddy: a second table under the first, one copy of it, its own octave and detune, and how it moves through its
+   table (WB_*): with the first, at its own pace, the opposite way, or held still at a place */
+static volatile int b_ready;
+static volatile float b_level, b_mul = 1.0f, b_pace, b_place;
+static volatile int32_t b_oct;
+static volatile uint32_t b_moves;
+static float b_lfo;
 static volatile uint8_t vwant[WV_N];     /* the voice pedals: 0 off, 1, 2 */
 static volatile float vprm[WV_N][4] = {{0.5f, 0.5f, 0.5f, 0.5f}, {0.5f, 0.5f, 0.5f, 0.5f},
                                        {0.5f, 0.5f, 0.5f, 0.5f}, {0.5f, 0.5f, 0.5f, 0.5f}};
@@ -51,7 +59,7 @@ typedef struct {
     int32_t note;                        /* -1: free */
     uint32_t ph[COPIES], sph;            /* phases, 32 bits a cycle: each copy's (UNISON), the sub's */
     float inc, tinc;                     /* the step now, and where GLIDE takes it */
-    uint32_t mip;
+    uint32_t mip, bph, bmip;             /* the table's width; the buddy's phase and width */
     float vel, env, pos, key;            /* key: how high, -1 .. 1 */
     uint8_t stage;                       /* ENV_* */
     float lfo;                           /* the wiggle's phase, 0..1 */
@@ -237,17 +245,14 @@ static uint8_t wave_name(const float *s, const float *c)
 
 const char *wt_wave_name(uint32_t f) { return WNAME[wname[f % WT_FRAMES]]; }
 
-void wt_build(const wt_sound_t *s)
+static void build_into(int16_t *tb, const wt_sound_t *s, uint32_t kind, int named)
 {
     static float phs_c[WT_HARM + 1u], phs_s[WT_HARM + 1u], w[SHAPE_N], acc[WT_LEN], lift[WT_HARM + 1u];
     uint32_t f, h, i, m;
-    ready = 0;                           /* the render plays nothing until the new table is whole */
-    wt_panic();
-    snd = s;
     for (f = 0; f < WT_FRAMES; f++) {
         float t = (float)f / (float)(WT_FRAMES - 1u), peak = 0.0f, scale = 0.0f;
-        float (*shape)(float, float, const float *) = table_kind == WT_PICTURE ? pic_shape : table_kind == WT_VOWELS ? 0 : s->shape;
-        float (*spec)(uint32_t, float, const float *) = table_kind == WT_VOWELS ? vowel_spec : s->spec;
+        float (*shape)(float, float, const float *) = kind == WT_PICTURE ? pic_shape : kind == WT_VOWELS ? 0 : s->shape;
+        float (*spec)(uint32_t, float, const float *) = kind == WT_VOWELS ? vowel_spec : s->spec;
         if (shape) {                     /* the shape's harmonics: a plain DFT, WT_HARM of them */
             for (i = 0; i < SHAPE_N; i++)
                 w[i] = shape((float)i / (float)SHAPE_N, t, s->p);
@@ -268,10 +273,11 @@ void wt_build(const wt_sound_t *s)
                 phs_c[h] = 0.0f;
             }
         }
-        wname[f] = table_kind == WT_VOWELS ? (uint8_t)(N_AH + (uint32_t)(t * 4.0f + 0.5f)) : wave_name(phs_s, phs_c);
+        if (named)
+            wname[f] = kind == WT_VOWELS ? (uint8_t)(N_AH + (uint32_t)(t * 4.0f + 0.5f)) : wave_name(phs_s, phs_c);
         for (m = 0; m < WT_MIPS; m++) {  /* the widths: 64 >> m harmonics (down to 4) in WT_LEN >> m samples */
             uint32_t top = WT_HARM >> m, len = MIP_LEN(m);
-            int16_t *dst = (int16_t *)wave_at(m, f);
+            int16_t *dst = (int16_t *)wave_in(tb, m, f);
             for (h = 1; h <= top; h++) { /* a short width's harmonics lifted by what reading it in straight lines
                                             between fewer samples takes off them, so it sounds as the full length did */
                 float u0 = FM_PI * (float)h / (float)WT_LEN, u1 = FM_PI * (float)h / (float)len;
@@ -296,8 +302,33 @@ void wt_build(const wt_sound_t *s)
             dst[len] = dst[0];
         }
     }
+}
+
+void wt_build(const wt_sound_t *s)
+{
+    ready = 0;                           /* the render plays nothing until the new table is whole */
+    wt_panic();
+    snd = s;
+    build_into(tab, s, table_kind, 1);
     wt_knobs(k_shape, k_swoosh, k_wiggle, k_ring);
     ready = 1;
+}
+
+void wt_buddy_build(const wt_sound_t *s)
+{
+    b_ready = 0;                         /* (the render leaves the buddy out meanwhile) */
+    build_into(tab_b, s, WT_OWN, 0);
+    b_ready = 1;
+}
+
+void wt_buddy(float level, int32_t octave, float cents, uint32_t moves, float pace, float place)
+{
+    b_level = fm_clampf(level, 0.0f, 1.0f);
+    b_oct = octave < -2 ? -2 : octave > 2 ? 2 : octave;
+    b_mul = fm_exp2f((float)b_oct + cents * (1.0f / 1200.0f));
+    b_moves = moves < WB_N ? moves : WB_TOGETHER;
+    b_pace = fm_exp2f(-5.0f + 6.5f * fm_clampf(pace, 0.0f, 1.0f));   /* 1/32 Hz .. 2.8 Hz */
+    b_place = fm_clampf(place, 0.0f, 1.0f);
 }
 
 /* ------------------------------------------------------------------- voices --- */
@@ -332,6 +363,15 @@ static void voice_start(voice_t *v, int32_t note, uint32_t vel, int glide)
     while (m + 1u < WT_MIPS && (float)top * hz > 18000.0f) {   /* the widest table under the line */
         m++;
         top >>= 1;
+    }
+    {                                    /* the buddy's widest under the line, at its octave */
+        float bhz = hz * fm_exp2f((float)b_oct);
+        uint32_t bt = WT_HARM;
+        v->bmip = 0;
+        while (v->bmip + 1u < WT_MIPS && (float)bt * bhz > 18000.0f) {
+            v->bmip++;
+            bt >>= 1;
+        }
     }
     v->tinc = fm_clampf(note_inc(note), 1.0f, 1.0e9f);
     if (!glide || v->inc < 1.0f)          /* GLIDE: from where the voice was (or the last note played) */
@@ -382,6 +422,9 @@ void wt_begin(uint32_t n)
     uint32_t i, q;
     int legato = vwant[WV_GLIDE] == 2u, glide = vwant[WV_GLIDE] != 0u;
     blk_n = n > BLOCK_MAX ? BLOCK_MAX : n;
+    b_lfo += b_pace * (float)blk_n / SR;     /* the buddy's own pace */
+    if (b_lfo >= 1.0f)
+        b_lfo -= 1.0f;
     warp_lfo += vprm[WV_WARP][2] * 8.0f * (float)blk_n / SR;   /* WOBBLE's pace: faster as it turns up */
     if (warp_lfo >= 1.0f)
         warp_lfo -= 1.0f;
@@ -460,6 +503,7 @@ static void render(voice_t *v0, uint32_t nv, float (*out)[BLOCK_MAX])
     float fc0 = fm_exp2f(lerpf(7.6f, 13.5f, vprm[WV_FILTER][0])), fq = lerpf(1.5f, 0.06f, vprm[WV_FILTER][1]);
     float fenv = (vprm[WV_FILTER][2] - 0.2f) * 6.0f, fkey = vprm[WV_FILTER][3] * 2.0f, sub = sub_l * 0.5f;
     float mul[COPIES], pan[COPIES], cg[COPIES], wob = 0.0f;
+    float bl = b_ready ? b_level : 0.0f, bmul = b_mul, mainl = 1.0f - 0.35f * bl, bgain = bl * 1.6f;
     for (c = 0; c < copies; c++) {       /* each copy's tuning, place and level (BLEND: the outer ones), out from the middle */
         float o = copies == 1u ? 0.0f : ((float)c / (float)(copies - 1u)) * 2.0f - 1.0f;
         mul[c] = fm_exp2f(o * det);
@@ -475,9 +519,9 @@ static void render(voice_t *v0, uint32_t nv, float (*out)[BLOCK_MAX])
     for (k = 0; k < nv; k++) {
         voice_t *v = &v0[k];
         float pos, fp, ff, env = v->env, vel = v->vel, warp_amt = 0.0f, ffc = 0.0f;
-        uint32_t f0, mip = v->mip, lmask;
-        float lenf;
-        const int16_t *a, *b;
+        uint32_t f0, mip = v->mip, lmask, bmask = 0;
+        float lenf, bff = 0.0f, blen = 0.0f;
+        const int16_t *a, *b, *ba = 0, *bb = 0;
         if (v->stage == ENV_OFF)
             continue;
         /* the place in the table, once a block: the envelope's sweep, the wiggle, how hard and how high */
@@ -500,6 +544,19 @@ static void render(voice_t *v0, uint32_t nv, float (*out)[BLOCK_MAX])
         if (filt) {                      /* the filter's cutoff: the knob, the envelope, the key */
             float hz = fc0 * fm_exp2f(fenv * env + fkey * v->key * 1.5f);
             ffc = fm_minf(2.0f * fm_sin_turns(fm_minf(hz, 7000.0f) / SR * 0.5f), 1.2f);
+        }
+        if (bl > 0.0f) {                 /* the buddy: where it is in its table, as it moves */
+            float bp = b_moves == WB_OWN ? fm_clampf(b_place + 0.45f * fm_sin_turns(b_lfo + (float)k * 0.13f), 0.0f, 1.0f)
+                     : b_moves == WB_OPPOSITE ? 1.0f - pos : b_moves == WB_STILL ? b_place : pos;
+            float bfp = bp * (float)(WT_FRAMES - 1u);
+            uint32_t bf0 = (uint32_t)bfp;
+            if (bf0 >= WT_FRAMES - 1u)
+                bf0 = WT_FRAMES - 2u;
+            bff = bfp - (float)bf0;
+            ba = wave_in(tab_b, v->bmip, bf0);
+            bb = wave_in(tab_b, v->bmip, bf0 + 1u);
+            blen = (float)MIP_LEN(v->bmip);
+            bmask = MIP_LEN(v->bmip) - 1u;
         }
         a = wave_at(mip, f0);
         b = wave_at(mip, f0 + 1u);
@@ -558,6 +615,18 @@ static void render(voice_t *v0, uint32_t nv, float (*out)[BLOCK_MAX])
             }
             if (copies == 1u)            /* (one copy: in the middle, as loud as before) */
                 l = r = l * 2.0f;
+            if (bl > 0.0f) {             /* the buddy, one copy, in the middle; the friend a little quieter under it */
+                uint32_t bj;
+                float bx = (float)v->bph * (1.0f / 4294967296.0f) * blen, bfr, s0, s1, yb;
+                bj = (uint32_t)bx & bmask;
+                bfr = bx - fm_floorf(bx);
+                s0 = (float)ba[bj] + ((float)ba[bj + 1u] - (float)ba[bj]) * bfr;
+                s1 = (float)bb[bj] + ((float)bb[bj + 1u] - (float)bb[bj]) * bfr;
+                yb = (s0 + (s1 - s0) * bff) * bgain;
+                l = l * mainl + yb;
+                r = r * mainl + yb;
+                v->bph += (uint32_t)(inc * bmul);
+            }
             if (sub > 0.0f) {            /* the sub: a sine an octave down */
                 float sv = sin_t[v->sph >> 23] * 32000.0f * sub;
                 l += sv;

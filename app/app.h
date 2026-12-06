@@ -17,6 +17,15 @@ enum { OBJ_SETTINGS, OBJ_PANEL, OBJ_BLE, OBJ_NOBJ };
 int app_file_busy(void);
 void app_file_changed(uint32_t obj);
 
+/* the companion page's settings (docs/COMPANION.md in fm1-base): the friend's buddy, and the sound's and the screen's
+   settings that hide behind HOME on the FM-1 */
+#define APP_PARAMS
+#define APP_PARAM_MAX 16
+int app_param(uint32_t i, plat_param_t *p);
+const char *app_param_group(uint32_t g);
+int32_t app_param_get(uint32_t i);
+int32_t app_param_set(uint32_t i, int32_t v);
+
 void app_init(void);
 void app_render(int32_t *lr, uint32_t n, uint32_t master_q12);
 void app_panic(void);

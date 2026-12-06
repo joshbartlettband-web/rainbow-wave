@@ -40,6 +40,13 @@ void wt_knobs(float shape, float swoosh, float wiggle, float ring);
 void wt_sub(float level);                /* the sub oscillator, an octave down: 0 off .. 1 */
 void wt_bend(float semis);               /* every note bent up or down (MIDI pitch bend; any core) */
 
+/* the buddy: a second table under the friend's (another friend's own), one copy of it. Main loop: wt_buddy_build
+   after wt_build; wt_buddy any time: level 0 (off) .. 1, octave -2 .. 2, cents of detune, how it moves through its
+   table (WB_*), the pace of WB_OWN (0..1: 1/32 Hz .. 2.8 Hz) and the place it moves round or stays (0..1) */
+enum { WB_TOGETHER, WB_OWN, WB_OPPOSITE, WB_STILL, WB_N };
+void wt_buddy_build(const wt_sound_t *s);
+void wt_buddy(float level, int32_t octave, float cents, uint32_t moves, float pace, float place);
+
 /* the voice pedals: like the pedalboard's (fx.h), each a first and a second flavour, four settings 0..1 (0.5 as made) */
 enum { WV_WARP, WV_UNISON, WV_GLIDE, WV_FILTER, WV_N };
 void wt_vset(uint32_t which, uint32_t flavour);   /* 0 off, 1, 2 */

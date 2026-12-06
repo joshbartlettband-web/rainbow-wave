@@ -14,10 +14,11 @@
 #include "crew_art.h"
 #include "screen.h"
 #include "wave_names.h"
+#include "buddies.h"
 #include "kidfont.h"
 
 #define WAVE_VERSION "0.1"
-#define SET_MAGIC 0x52575632u            /* "RWV2": the colours, the fill, the table and the sub */
+#define SET_MAGIC 0x52575633u            /* "RWV3": with each friend's buddy */
 #define KNOB_STEPS 32
 #define BAND_MS 2500u                    /* how long the band shows a new friend's name */
 typedef struct {
@@ -29,6 +30,8 @@ typedef struct {
     uint8_t bg, fill;                    /* the screen's colours (HOME held, KNOB 1 and 2): BG_N and FILL_N of them */
     uint8_t table;                       /* the friend's table: its own, vowels, its picture (HOME held, KNOB 3; WT_*) */
     uint8_t sub;                         /* the sub oscillator (ALGORITHM): 0 .. KNOB_STEPS */
+    uint8_t buddy[CREW_N][7];            /* each friend's buddy, as BUDDY_PICK (buddies.h): whose table, octave + 2,
+                                            level, moves, detune, pace, place; hand-picked to start */
 } settings_t;
 static const char *const BG_NAME[BG_N] = {"RAINBOW", "SUNSET", "OCEAN", "FOREST", "CANDY", "NIGHT", "FIRE", "MONO"};
 static const char *const FILL_NAME[FILL_N] = {"RAINBOW", "DARK", "GLOW", "STRIPES", "SOLID"};
@@ -142,6 +145,14 @@ static void settings_defaults(void)
         set.knob[i] = KNOB_STEPS / 2;
     set.one_core = 0;
     set.bg = set.fill = set.table = set.sub = 0;
+    for (i = 0; i < CREW_N * 7u; i++)
+        set.buddy[i / 7u][i % 7u] = BUDDY_PICK[i / 7u][i % 7u];
+}
+
+static int buddy_ok(const uint8_t *b)
+{
+    return b[0] < CREW_N && b[1] <= 4u && b[2] <= KNOB_STEPS && b[3] < WB_N && b[4] <= 50u && b[5] <= KNOB_STEPS &&
+           b[6] <= KNOB_STEPS;
 }
 
 static void settings_load(void)
@@ -151,6 +162,8 @@ static void settings_load(void)
         bad = 1;
     for (i = 0; i < 4u; i++)
         bad |= set.knob[i] > KNOB_STEPS;
+    for (i = 0; !bad && i < CREW_N; i++)
+        bad |= !buddy_ok(set.buddy[i]);
     if (bad || set.friend >= CREW_N || set.octave < -2 || set.octave > 2 || set.one_core > 1u || set.bg >= BG_N ||
         set.fill >= FILL_N || set.table >= WT_TABLES || set.sub > KNOB_STEPS)
         settings_defaults();
@@ -160,6 +173,13 @@ static void knobs_to_engine(void)
 {
     wt_knobs((float)set.knob[0] / KNOB_STEPS, (float)set.knob[1] / KNOB_STEPS, (float)set.knob[2] / KNOB_STEPS,
              (float)set.knob[3] / KNOB_STEPS);
+}
+
+static void buddy_apply(void)            /* the friend's buddy's settings to the engine (its table: sound_build) */
+{
+    const uint8_t *b = set.buddy[set.friend];
+    wt_buddy((float)b[2] / KNOB_STEPS, (int32_t)b[1] - 2, (float)b[4], b[3], (float)b[5] / KNOB_STEPS,
+             (float)b[6] / KNOB_STEPS);
 }
 
 /* the friend's table: its own, the vowels, or its picture (each row of the icon a wave, light up and dark down) */
@@ -176,6 +196,8 @@ static void sound_build(void)
     wt_table(set.table, lum);
     wt_sub((float)set.sub / KNOB_STEPS);
     wt_build(&CREW[set.friend].sound);
+    wt_buddy_build(&CREW[set.buddy[set.friend][0]].sound);
+    buddy_apply();
 }
 
 static uint8_t c2_runs;
@@ -440,6 +462,14 @@ static void input(void)
             wt_sub((float)set.sub / KNOB_STEPS);
             int_text((int32_t)set.sub, t);
             band_note("SUB", t);
+        } else if (k == EN_K4 && (btn >> B_HOME & 1u)) {   /* HOME held, KNOB 4: how much of the buddy */
+            uint8_t *b = set.buddy[set.friend];
+            char t[8];
+            b[2] = (uint8_t)clamp((int32_t)b[2] + e, 0, KNOB_STEPS);
+            set_dirty = 1;
+            buddy_apply();
+            int_text((int32_t)b[2], t);
+            band_note("BUDDY", t);
         } else if (k >= EN_K1 && k <= EN_K3 && (btn >> B_HOME & 1u)) {   /* HOME held: the colours, the table */
             uint32_t i = k - EN_K1;
             set_dirty = 1;
@@ -650,8 +680,12 @@ static void band_draw(void)
         text_cat(t, n);
         text_cat(t, " FPS");
         kf_text(BAND_X, 6, t, str_n(t), 2);
-        kf_text(BAND_X, 30, plat_cpu2_on() ? "TWO CORES" : c2_lost ? "ONE CORE LOST" : "ONE CORE",
-                plat_cpu2_on() ? 9u : c2_lost ? 13u : 8u, 2);
+        t[0] = 0;                        /* the cores, and how much of the sound's time the sound takes */
+        text_cat(t, plat_cpu2_on() ? "2 CORES " : c2_lost ? "1 CORE LOST " : "1 CORE ");
+        int_text((int32_t)plat_cpu_pct(), n);
+        text_cat(t, n);
+        text_cat(t, " PCT");
+        kf_text(BAND_X, 30, t, str_n(t), 2);
     } else if (plat_ms() < ui.msg_until) {   /* a knob or a button: its word and value, for a moment */
         t[0] = 0;
         text_cat(t, ui.msg[0]);
@@ -749,6 +783,127 @@ void app_file_changed(uint32_t obj)
     ui.redraw_band = 1;
 }
 
+/* ------------------------------------------------------------- the companion page's settings --- */
+/* What the FM-1 keeps behind HOME, and the buddy's settings beyond its level, for grown-ups on the companion page
+ * (the site's companion/, over USB): the friend shown, its buddy (whose table, level, octave, detune, how it moves,
+ * its pace and place, and back to the hand-picked one), the table and the sub, the colours and the fill. The ids
+ * stay the same from one version to the next. */
+enum { P_FRIEND, P_WITH, P_LEVEL, P_OCTAVE, P_DETUNE, P_MOVES, P_PACE, P_PLACE, P_PICKED, P_TABLE, P_SUB, P_COLORS,
+       P_FILL, P_N };
+static const char *const MOVES_NAME[WB_N] = {"TOGETHER", "OWN PACE", "OPPOSITE", "STILL"};
+static const char *const PICKED_NAME[2] = {"CHANGED", "HAND-PICKED"};
+static const char *crew_names[CREW_N];
+
+int app_param(uint32_t i, plat_param_t *p)
+{
+    static const struct {
+        uint8_t type, group;
+        int8_t min;
+        uint8_t max;
+        const char *name, *unit;
+    } P[P_N] = {
+        {PLAT_PT_ENUM, 0, 0, CREW_N - 1u, "FRIEND", 0},   {PLAT_PT_ENUM, 0, 0, CREW_N - 1u, "BUDDY", 0},
+        {PLAT_PT_NUMBER, 0, 0, KNOB_STEPS, "LEVEL", 0},   {PLAT_PT_NUMBER, 0, -2, 2, "OCTAVE", 0},
+        {PLAT_PT_NUMBER, 0, 0, 50, "DETUNE", "cents"},    {PLAT_PT_ENUM, 0, 0, WB_N - 1u, "MOVES", 0},
+        {PLAT_PT_NUMBER, 0, 0, KNOB_STEPS, "PACE", 0},    {PLAT_PT_NUMBER, 0, 0, KNOB_STEPS, "PLACE", 0},
+        {PLAT_PT_ENUM, 0, 0, 1, "HAND-PICKED", 0},        {PLAT_PT_ENUM, 1, 0, WT_TABLES - 1u, "TABLE", 0},
+        {PLAT_PT_NUMBER, 1, 0, KNOB_STEPS, "SUB", 0},     {PLAT_PT_ENUM, 2, 0, BG_N - 1u, "COLORS", 0},
+        {PLAT_PT_ENUM, 2, 0, FILL_N - 1u, "FILL", 0}};
+    static const char *const *const LABELS[P_N] = {crew_names, crew_names, 0, 0, 0, MOVES_NAME, 0, 0, PICKED_NAME,
+                                                   TABLE_NAME, 0, BG_NAME, FILL_NAME};
+    uint32_t k;
+    if (i >= P_N)
+        return -1;
+    if (!crew_names[0])
+        for (k = 0; k < CREW_N; k++)
+            crew_names[k] = CREW[k].name;
+    p->id = (uint16_t)(i + 1u);
+    p->type = P[i].type;
+    p->group = P[i].group;
+    p->flags = 0;
+    p->min = P[i].min;
+    p->max = P[i].max;
+    p->def = i == P_LEVEL ? 10 : i == P_PACE ? 10 : i == P_PLACE ? 16 : i == P_PICKED ? 1 : 0;
+    p->name = P[i].name;
+    p->unit = P[i].unit;
+    p->labels = LABELS[i];
+    return 0;
+}
+
+const char *app_param_group(uint32_t g)
+{
+    static const char *const G[3] = {"BUDDY", "SOUND", "SCREEN"};
+    return g < 3u ? G[g] : 0;
+}
+
+int32_t app_param_get(uint32_t i)
+{
+    const uint8_t *b = set.buddy[set.friend];
+    uint32_t k, same = 1;
+    switch (i) {
+    case P_FRIEND: return set.friend;
+    case P_WITH: return b[0];
+    case P_LEVEL: return b[2];
+    case P_OCTAVE: return (int32_t)b[1] - 2;
+    case P_DETUNE: return b[4];
+    case P_MOVES: return b[3];
+    case P_PACE: return b[5];
+    case P_PLACE: return b[6];
+    case P_PICKED:
+        for (k = 0; k < 7u; k++)
+            same &= b[k] == BUDDY_PICK[set.friend][k];
+        return (int32_t)same;
+    case P_TABLE: return set.table;
+    case P_SUB: return set.sub;
+    case P_COLORS: return set.bg;
+    case P_FILL: return set.fill;
+    default: return 0;
+    }
+}
+
+int32_t app_param_set(uint32_t i, int32_t v)
+{
+    uint8_t *b = set.buddy[set.friend];
+    uint32_t k;
+    switch (i) {
+    case P_FRIEND:
+        if (v != (int32_t)set.friend)
+            friend_set(v - (int32_t)set.friend);
+        break;
+    case P_WITH:
+        b[0] = (uint8_t)v;
+        wt_buddy_build(&CREW[b[0]].sound);
+        break;
+    case P_LEVEL: b[2] = (uint8_t)v; break;
+    case P_OCTAVE: b[1] = (uint8_t)(v + 2); break;
+    case P_DETUNE: b[4] = (uint8_t)v; break;
+    case P_MOVES: b[3] = (uint8_t)v; break;
+    case P_PACE: b[5] = (uint8_t)v; break;
+    case P_PLACE: b[6] = (uint8_t)v; break;
+    case P_PICKED:                       /* HAND-PICKED: the buddy as it came */
+        if (v) {
+            for (k = 0; k < 7u; k++)
+                b[k] = BUDDY_PICK[set.friend][k];
+            wt_buddy_build(&CREW[b[0]].sound);
+        }
+        break;
+    case P_TABLE:
+        set.table = (uint8_t)v;
+        sound_build();
+        break;
+    case P_SUB:
+        set.sub = (uint8_t)v;
+        wt_sub((float)set.sub / KNOB_STEPS);
+        break;
+    case P_COLORS: set.bg = (uint8_t)v; break;
+    case P_FILL: set.fill = (uint8_t)v; break;
+    default: return 0;
+    }
+    set_dirty = 1;
+    buddy_apply();
+    return app_param_get(i);
+}
+
 #ifdef PLAT_HOST
 int app_expect(const char *what, int *got)
 {
@@ -770,6 +925,8 @@ int app_expect(const char *what, int *got)
         *got = set.fill;
     else if (!strcmp(what, "table"))
         *got = set.table;
+    else if (!strcmp(what, "buddy"))    /* the friend's buddy's level */
+        *got = set.buddy[set.friend][2];
     else if (!strcmp(what, "mouth"))    /* the face's mouth: 0 shut, 1 a little open, 2 wide */
         *got = (int)screen_mouth();
     else if (!strncmp(what, "fx", 2))   /* fxN: pedal N's flavour */

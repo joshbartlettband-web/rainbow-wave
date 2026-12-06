@@ -255,3 +255,17 @@ midi C0 00 00
 midi B0 46 10
 wait 200
 expect friend 0
+expect buddy 10
+press HOME
+wait 30
+turn K4 -40
+wait 30
+release HOME
+wait 30
+expect buddy 0
+press HOME
+wait 30
+turn K4 10
+wait 30
+release HOME
+expect buddy 10

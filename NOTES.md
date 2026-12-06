@@ -54,6 +54,12 @@ pattern on a big flat face (Fire Truck's stripe, the bus's) can look wrong there
   (`face_fx`). Eyes are parts made by `eye()` and its kin; a mouth is wherever `smile()`, `mouth()`, `grin()` or
   `sing_at()` put one. `app.c` lays a patch over the unpacked friend and keeps what it covered (`sc_keep`, 2,048
   bytes in the pool) to put back. A new friend's mouth needs a `sing_at()` if nothing else records one.
+- Each friend has a buddy, a second table under its own (another friend's), hand-picked in `app/buddies.txt`
+  (`app/tools/buddies.py` checks it and writes `buddies.h`): whose table, octave, level, how it moves (with the
+  friend, its own pace, opposite, still), detune, pace, place. One copy of it plays, no UNISON, so the CPU stays
+  reasonable; HOME shows the sound's load. Each friend's buddy is kept in the settings (`set.buddy`); HOME + KNOB 4
+  sets its level, the companion page the rest (`app_param*` in app.c, ids kept from one version to the next). Room
+  for its table came from keeping each band-limited width only as long as it needs (wt.c, `MIP_LEN`).
 - Each friend's 16 waves have names written by hand (`app/wave_names.txt`: Ducky's BATH TIME to MEGA QUACK), for
   KNOB 1 to show. `app/tools/wave_names.py` checks them against what the band can draw and writes `wave_names.h`
   and the screen reader's words; run it after any change to the file. A new friend needs a line there too.
@@ -82,10 +88,6 @@ Josh has played it on an FM-1 and it works well. The list, roughly in order:
 
 - Check the frame rate on the FM-1 (HOME) after the faster screen; the aim is 30. If it falls short, sending the
   screen is next: each strip waits for the one before it to finish going out.
-- A second wavetable for each friend, its "buddy": a hand-picked partner table (Ducky with a breathy one, Boombox
-  with a growl an octave down), mixed in, with its own octave. Room for it: store each of a table's five band-limited
-  copies only as long as it needs (each half the one before), 41 KB to 16 KB a table, so two fit where one is now.
-  `ram_layout = "packed"` frees about 28 KB more if ever needed. Mind the CPU with UNISON on both.
 - PUMP: sidechain-style ducking in time, as a pedal. Needs a tempo (a setting, or MIDI clock).
 - CHORD: one key plays a chord (major, minor, power) for big stabs.
 - TALK: the VOWELS table swept in rhythm, a robot voice like Daft Punk's.
