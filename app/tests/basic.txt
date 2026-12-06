@@ -316,7 +316,82 @@ key 16 up
 wait 3000
 turn ALGO 5
 wait 30
-expect mode 3
+expect mode 7
 turn ALGO -9
 wait 30
 expect mode 0
+# the games (games.c). GUESS: a card when ALGORITHM turns, gone at the first key; the friend sings, the child finds it
+turn ALGO 4
+wait 30
+expect mode 4
+expect card 1
+wait 1800
+expect gstate 2
+expect gkey 14
+key 7 down
+wait 60
+key 7 up
+expect card 0
+expect party 0
+wait 1300
+key 14 down
+wait 60
+key 14 up
+expect party 1
+tap PLAY
+wait 60
+expect wv2 0
+# FOLLOW: TWINKLE's first notes (C C G), the next key lit; SEQ the next song
+turn ALGO 1
+wait 30
+expect mode 5
+expect gkey 7
+key 7 down
+wait 60
+key 7 up
+wait 60
+key 7 down
+wait 60
+key 7 up
+wait 60
+expect glen 2
+expect gkey 14
+key 0 down
+wait 60
+key 0 up
+expect glen 2
+tap SEQ
+wait 60
+expect gsong 1
+expect glen 0
+expect wv1 0
+# CHORDS: hold exactly C E G, the next chord; PLAY the beat
+turn ALGO 1
+wait 30
+expect mode 6
+expect chord 18560
+key 7 down
+key 11 down
+key 14 down
+wait 100
+expect glen 1
+key 7 up
+key 11 up
+key 14 up
+tap PLAY
+wait 100
+expect beat 1
+tap SEQ
+wait 60
+expect gsong 1
+tap PLAY
+wait 60
+expect beat 0
+# COPY ME: the friend plays two notes, then it is the child's turn
+turn ALGO 1
+wait 30
+expect mode 7
+wait 2500
+expect gstate 2
+expect glen 2
+expect gkey 16

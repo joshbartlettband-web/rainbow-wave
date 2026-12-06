@@ -6,7 +6,8 @@ friends, the ones drawn after TV and film characters swapped for Rainbow mode's 
 Writes, all committed (the release builder needs neither Rainbow mode nor PIL):
 
   crew_art.h       the pictures: 48 by 48, each with its own 16 colours (CREW_PAL, RGB565; index 0 see-through) and
-                   two pixels a byte (CREW_PIX, the left one in the high four bits)
+                   two pixels a byte (CREW_PIX, the left one in the high four bits); and ALGORITHM's pictures, one for
+                   each way the keys play (MODE_PAL, MODE_PIX: Rainbow mode's ICONS, in its order)
   dsp/crew_list.h  the crew in PRESET's order: each friend's name, its band's colour (the picture's commonest) and its
                    sound (dsp/crew.c's S_* recipes, chosen here after its sound in Rainbow mode)
   words.tsv        the names for the screen reader, added below the ones already there
@@ -81,6 +82,24 @@ def crew():
     return [(n, art[n]) for n in FIRST] + rest
 
 
+def pack(im):
+    """a 48 by 48 picture: its palette (index 0 see-through) and its pixels, two a byte"""
+    px = [rgb565(r, gr, b) if a >= 128 else KEY for r, gr, b, a in (im.getpixel((x, y)) for y in range(48) for x in range(48))]
+    counts = {}
+    for v in px:
+        if v != KEY:
+            counts[v] = counts.get(v, 0) + 1
+    pal = [KEY] + sorted(counts, key=lambda v: -counts[v])[:15]
+
+    def near(v):
+        if v in pal:
+            return pal.index(v)
+        r, gg, b = v >> 11, v >> 5 & 63, v & 31
+        return min(range(1, len(pal)), key=lambda i: (r - (pal[i] >> 11)) ** 2 + ((gg - (pal[i] >> 5 & 63)) // 2) ** 2 + (b - (pal[i] & 31)) ** 2)
+    idx = [near(v) for v in px]
+    return pal + [0] * (16 - len(pal)), bytes(idx[i] << 4 | idx[i + 1] for i in range(0, 48 * 48, 2))
+
+
 def main():
     friends = crew()
     pix, pals, rows = [], [], []
@@ -124,6 +143,19 @@ def main():
         h.append(f"    {{ /* {name} */")
         for i in range(0, len(p), 48):
             h.append("        " + ",".join(str(b) for b in p[i:i + 48]) + ",")
+        h.append("    },")
+    h.append("};")
+    modes = [pack(f().im.convert("RGBA")) for f in g.ICONS]      # ALGORITHM's pictures
+    h.append(f"/* ALGORITHM's pictures, one for each way the keys play (Rainbow mode's ICONS, in its order) */")
+    h.append(f"static const uint16_t MODE_PAL[{len(modes)}][16] = {{")
+    for pal, _ in modes:
+        h.append("    {" + ",".join(f"0x{v:04X}" for v in pal) + "},")
+    h.append("};")
+    h.append(f"static const uint8_t MODE_PIX[{len(modes)}][48 * 48 / 2] = {{")
+    for (_, px), f in zip(modes, g.ICONS):
+        h.append(f"    {{ /* {f.__name__} */")
+        for i in range(0, len(px), 48):
+            h.append("        " + ",".join(str(b) for b in px[i:i + 48]) + ",")
         h.append("    },")
     h.append("};")
     (APP / "crew_art.h").write_text("\n".join(h) + "\n", encoding="utf-8")

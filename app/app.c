@@ -37,8 +37,10 @@ typedef struct {
 static const char *const BG_NAME[BG_N] = {"RAINBOW", "SUNSET", "OCEAN", "FOREST", "CANDY", "NIGHT", "FIRE", "MONO"};
 static const char *const FILL_NAME[FILL_N] = {"RAINBOW", "DARK", "GLOW", "STRIPES", "SOLID"};
 static const char *const TABLE_NAME[WT_TABLES] = {"OWN", "VOWELS", "PICTURE"};
-enum { KM_ONE, KM_CHOIR, KM_STRUM, KM_ACCORD, KM_N };   /* how the keys play (ALGORITHM): below, key_notes */
-static const char *const MODE_NAME[KM_N] = {"1 FRIEND", "3 FRIENDS", "STRUM", "ACCORDION"};
+/* how the keys play (ALGORITHM): below, key_notes; the four games after them (games.c) */
+enum { KM_ONE, KM_CHOIR, KM_STRUM, KM_ACCORD, KM_GUESS, KM_FOLLOW, KM_CHORDS, KM_COPY, KM_N };
+static const char *const MODE_NAME[KM_N] = {"1 FRIEND", "3 FRIENDS", "STRUM",  "ACCORDION",
+                                            "GUESS",    "FOLLOW",    "CHORDS", "COPY ME"};
 static settings_t set;
 static uint8_t set_dirty;
 
@@ -229,6 +231,9 @@ static struct {
     uint32_t band_until;                 /* the band shows the name (or a message) until then, then gets out of the way */
     uint8_t band_shown;
     uint8_t redraw_band;
+    uint32_t mode_pic_until;             /* ALGORITHM turned: the mode's picture in the band while its name is up */
+    char game_word[24];                  /* a game's word in the band (games.c: game_word), and its picture */
+    int32_t game_pic;
 } ui;
 
 static void text_cat(char *d, const char *s)
@@ -425,7 +430,8 @@ static void chord_note(uint32_t root, const char *kind)   /* the band: the chord
 
 static uint32_t key_notes(uint32_t k, uint8_t *out)   /* the notes key k plays in this mode, into out: how many */
 {
-    int32_t note = 53 + (int32_t)k + 12 * set.octave, oct = 12 * set.octave;
+    int32_t oct = set.mode >= KM_GUESS ? 0 : 12 * set.octave, note = 53 + (int32_t)k + oct;   /* (the games: OCT 0,
+                                                                                    where their notes are) */
     uint32_t pc = (53u + k) % 12u, i, n = 0;
     switch (set.mode) {
     case KM_CHOIR:                       /* the major chord on the key */
@@ -510,10 +516,15 @@ static void midi_apply(void)            /* main loop: what MIDI asked of the kno
     }
 }
 
+static void game_tick(int32_t lo, uint32_t keys, uint32_t now);   /* games.c */
+static void game_button(uint32_t b, uint32_t now);
+static void game_mode_set(uint32_t now);
+static int game_on(void);
+
 static void input(void)
 {
-    uint32_t keys, btn = plat_buttons(), k, held = 0;
-    int32_t e;
+    uint32_t keys, btn = plat_buttons(), k, held = 0, now = plat_ms();
+    int32_t e, lo = -1;
     midi_apply();
     touch_poll();
     keys = touch_keys();
@@ -521,6 +532,8 @@ static void input(void)
         uint32_t bit = 1u << k, i;
         if ((keys & bit) && !(ui.keys & bit)) {
             uint32_t v = touch_vel(k);
+            if (lo < 0)
+                lo = (int32_t)k;
             kb_n[k] = (uint8_t)key_notes(k, kb_note[k]);
             for (i = 0; i < kb_n[k]; i++)
                 play_on(kb_note[k][i], v);
@@ -535,7 +548,10 @@ static void input(void)
         uint32_t bit = 1u << k;
         if (!(btn & bit) || (ui.btn & bit))
             continue;
-        if (k == B_OCTDN)
+        if (game_on() && (k == B_SEQ || k == B_PLAY)) {   /* a game's: SEQ picks, PLAY plays (not their pedals) */
+            game_button(k, now);
+            pedal_used |= bit;
+        } else if (k == B_OCTDN)
             octave_step(-1);
         else if (k == B_OCTUP)
             octave_step(1);
@@ -554,6 +570,8 @@ static void input(void)
     }
     for (k = 0; k < NB; k++) {           /* a pedal let go after a tap: its next flavour (not spoken: a try) */
         uint32_t bit = 1u << k;
+        if (game_on() && (k == B_SEQ || k == B_PLAY))
+            continue;
         if (PEDAL[k] && (btn & bit))
             held = held ? held : (uint32_t)PEDAL[k];
         if (PEDAL[k] && !(btn & bit) && (ui.btn & bit) && !(pedal_used & bit)) {
@@ -580,7 +598,9 @@ static void input(void)
             keys_off();
             set.mode = (uint8_t)clamp((int32_t)set.mode + (e > 0 ? 1 : -1), 0, KM_N - 1);
             set_dirty = 1;
+            game_mode_set(now);          /* (its card, and its game from the start) */
             app_say(MODE_NAME[set.mode], "");
+            ui.mode_pic_until = ui.msg_until;
         } else if (k == EN_K4 && (btn >> B_HOME & 1u)) {   /* HOME held, KNOB 4: how much of the buddy */
             uint8_t *b = set.buddy[set.friend];
             char t[8];
@@ -635,6 +655,7 @@ static void input(void)
             }
         }
     }
+    game_tick(lo, keys, now);
     ui.keys = keys;
     ui.btn = btn;
 }
@@ -652,6 +673,9 @@ static const uint8_t RING_ORDER[NB] = {B_FX, B_SEL, B_ENV, B_LFO, B_EDIT, B_GLO,
                                        B_PLAY, B_REC, B_OCTDN, B_OCTUP};
 
 static int boot_rolling(void) { return plat_ms() - ui.boot_at < BOOT_MS; }
+
+static uint32_t game_lit(uint32_t now);
+static uint32_t game_buttons(uint32_t now);
 
 static void lights(void)
 {
@@ -675,9 +699,9 @@ static void lights(void)
         plat_lights_mid(b_mid, mid);
         return;
     }
-    lit = ui.keys;
+    lit = ui.keys | game_lit(now);       /* (and the keys a game lights) */
     for (v = 0; v < WT_VOICES; v++) {    /* the notes still ringing */
-        int32_t n = wt_voice_note(v), k2 = n - 53 - 12 * set.octave;
+        int32_t n = wt_voice_note(v), k2 = n - 53 - (game_on() ? 0 : 12 * set.octave);
         if (n >= 0 && k2 >= 0 && k2 < (int32_t)NKEYS)
             mid |= 1u << k2;
     }
@@ -702,6 +726,8 @@ static void lights(void)
         b_lit |= 1u << B_OCTUP;
     if (set_dirty)
         b_lit |= 1u << B_SAVE;
+    if (game_on())                       /* a game's SEQ and PLAY, not their pedals */
+        b_lit = (b_lit & ~(1u << B_SEQ | 1u << B_PLAY)) | game_buttons(now);
     b_lit |= ui.btn;
     plat_lights(b_lit, lit, 0, 0, 1);
     plat_lights_mid(b_mid, mid & ~lit);
@@ -715,6 +741,7 @@ static void lights(void)
  * and the lines answer the notes: the ripples swell with the sound, the line playing the wave now (white) leaps the
  * most, and higher notes make them run faster. */
 #define BAND_H 56
+static void game_overlay(int32_t y0, int32_t h, uint32_t now);
 static void terrain_draw(int32_t top_y)   /* from row top_y down (the band above it, when it shows), a strip at a
                                             time (screen.c fills each) */
 {
@@ -723,6 +750,7 @@ static void terrain_draw(int32_t top_y)   /* from row top_y down (the band above
         int32_t h = 240 - y0 < 56 ? 240 - y0 : 56;
         cv_begin(240, (uint32_t)h, 0);
         screen_strip(cv_px, y0, h);
+        game_overlay(y0, h, plat_ms());  /* (a card, confetti) */
         cv_blit(0, (uint32_t)y0);
     }
 }
@@ -776,13 +804,22 @@ static void band_words(const char *s)
     }
 }
 
+#include "games.c"
+
 static void band_draw(void)
 {
     const crew_t *c = &CREW[set.friend];
-    uint32_t x, y;
+    uint32_t x, y, now = plat_ms(), named = now < ui.mode_pic_until && now < ui.msg_until;
     const uint8_t *pic = CREW_PIX[set.friend];
     const uint16_t *pal = CREW_PAL[set.friend];
     char t[40];
+    if (game_on() && ui.game_pic >= 0 && !named) {   /* FOLLOW: the song's friend */
+        pic = CREW_PIX[ui.game_pic];
+        pal = CREW_PAL[ui.game_pic];
+    } else if (game_on() || named) {     /* a game, or a mode's name: the mode's picture */
+        pic = MODE_PIX[set.mode];
+        pal = MODE_PAL[set.mode];
+    }
     cv_begin(240, BAND_H, c565(c->rgb));
     for (y = 0; y < CREW_ART_W; y++)
         for (x = 0; x < CREW_ART_W; x++)
@@ -813,6 +850,8 @@ static void band_draw(void)
             text_cat(t, ui.msg[1]);
         }
         band_words(t);
+    } else if (game_on()) {              /* a game's word: YES!, the next note, the chord */
+        band_words(ui.game_word);
     } else {
         band_words(c->name);
     }
@@ -848,8 +887,26 @@ void app_frame(void)
         msg_shown = ui.msg_until;
         ui.redraw_band = 1;
     }
-    {                                    /* the band: the name for a moment, a message, or HOME held; else the lines */
-        uint8_t on = (ui.btn >> B_HOME & 1u) || now < ui.band_until;
+    if (game_on()) {                     /* a game: its word, the band drawn again when it changes */
+        char w[24];
+        uint32_t i;
+        int32_t p = game_word(w, now);
+        for (i = 0; w[i] == ui.game_word[i] && w[i]; i++)
+            ;
+        if (w[i] != ui.game_word[i] || p != ui.game_pic) {
+            for (i = 0; (ui.game_word[i] = w[i]) != 0; i++)
+                ;
+            ui.game_pic = p;
+            ui.redraw_band = 1;
+        }
+    }
+    if (ui.mode_pic_until && now >= ui.mode_pic_until) {
+        ui.mode_pic_until = 0;
+        ui.redraw_band = 1;
+    }
+    {                                    /* the band: the name for a moment, a message, HOME held, or a game; else
+                                            the lines */
+        uint8_t on = (ui.btn >> B_HOME & 1u) || now < ui.band_until || game_on();
         if (on && (ui.redraw_band || !ui.band_shown || (ui.btn >> B_HOME & 1u && now - ui.fps_at < 20u))) {
             ui.redraw_band = 0;
             band_draw();
@@ -1046,6 +1103,23 @@ int app_expect(const char *what, int *got)
         *got = set.table;
     else if (!strcmp(what, "mode"))     /* how the keys play: KM_* */
         *got = set.mode;
+    else if (!strcmp(what, "card"))     /* a mode's card is up */
+        *got = gm.card_at != 0;
+    else if (!strcmp(what, "party"))    /* confetti */
+        *got = gm.party_at != 0;
+    else if (!strcmp(what, "gkey"))     /* the key the game wants now: GUESS's note, FOLLOW's next, COPY ME's next */
+        *got = set.mode == KM_GUESS ? gm.g_target : set.mode == KM_FOLLOW ? (int)song_key(gm.f_song, gm.f_pos)
+             : set.mode == KM_COPY  ? gm.m_seq[gm.m_pos % COPY_MAX] : -1;
+    else if (!strcmp(what, "gstate"))   /* GUESS: GS_*; COPY ME: MS_* */
+        *got = set.mode == KM_COPY ? gm.m_state : gm.g_state;
+    else if (!strcmp(what, "glen"))     /* COPY ME's pattern; FOLLOW's place; CHORDS' chord */
+        *got = set.mode == KM_COPY ? gm.m_len : set.mode == KM_FOLLOW ? gm.f_pos : gm.c_pos;
+    else if (!strcmp(what, "gsong"))    /* FOLLOW's song, CHORDS' lesson */
+        *got = set.mode == KM_FOLLOW ? gm.f_song : gm.c_lesson;
+    else if (!strcmp(what, "chord"))    /* CHORDS: the keys of the chord to play */
+        *got = (int)lesson_chord(gm.c_lesson, gm.c_pos, 0, 0, 0);
+    else if (!strcmp(what, "beat"))     /* CHORDS' beat on */
+        *got = gm.c_beat;
     else if (!strcmp(what, "buddy"))    /* the friend's buddy's level */
         *got = set.buddy[set.friend][2];
     else if (!strcmp(what, "mouth"))    /* the face's mouth: 0 shut, 1 a little open, 2 wide */

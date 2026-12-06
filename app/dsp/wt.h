@@ -47,6 +47,11 @@ enum { WB_TOGETHER, WB_OWN, WB_OPPOSITE, WB_STILL, WB_N };
 void wt_buddy_build(const wt_sound_t *s);
 void wt_buddy(float level, int32_t octave, float cents, uint32_t moves, float pace, float place);
 
+/* the games' beat (CHORDS' LOFI): slow, swung, a bass on each bar's root, four bars round. Main loop */
+void wt_beat(int on, float bpm);
+void wt_beat_roots(const uint8_t *pc);   /* four pitch classes, a bar each */
+float wt_beat_pos(void);                 /* beats since it started; -1 off */
+
 /* the voice pedals: like the pedalboard's (fx.h), each a first and a second flavour, four settings 0..1 (0.5 as made) */
 enum { WV_WARP, WV_UNISON, WV_GLIDE, WV_FILTER, WV_N };
 void wt_vset(uint32_t which, uint32_t flavour);   /* 0 off, 1, 2 */

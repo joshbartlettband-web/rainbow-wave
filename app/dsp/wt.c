@@ -676,6 +676,96 @@ void wt_drop_b(void)
         buf_b[0][i] = buf_b[1][i] = 0.0f;
 }
 
+/* The beat, for the games (CHORDS' LOFI): slow and swung, a soft kick on 1 and the "and" of 2, a snare on 2 and 4,
+ * hats on the eighths, the second of each pair late; and a round bass on the bar's root (wt_beat_roots: a bar each,
+ * four, round and round). Made here in the render, so it keeps time whatever the screen is doing. Mono, after the
+ * pedalboard: the pedals leave it dry. */
+static volatile int beat_on;
+static volatile float beat_bpm = 78.0f;
+static volatile uint8_t beat_root[4];
+static volatile uint32_t beat_eighths;   /* eighths begun since it started */
+static float beat_left, kick_ph, kick_f, kick_e, snare_e, hat_e, bass_ph, bass_f, bass_e, bass_lp;
+static uint32_t beat_rng = 0x2545F491u;
+
+void wt_beat(int on, float bpm)
+{
+    if (on && !beat_on) {
+        beat_eighths = 0;
+        beat_left = 0.0f;
+    }
+    beat_bpm = fm_clampf(bpm, 40.0f, 200.0f);
+    beat_on = on;
+}
+
+void wt_beat_roots(const uint8_t *pc)   /* four bars' roots, pitch classes */
+{
+    uint32_t i;
+    for (i = 0; i < 4u; i++)
+        beat_root[i] = (uint8_t)(pc[i] % 12u);
+}
+
+float wt_beat_pos(void)                  /* beats since it started (-1: off) */
+{
+    float eighth = 30.0f / beat_bpm * SR;
+    return beat_on ? ((float)beat_eighths - 1.0f + (1.0f - beat_left / eighth)) * 0.5f : -1.0f;
+}
+
+static void beat_block(float *l, float *r, uint32_t n)
+{
+    uint32_t i;
+    float eighth = 30.0f / beat_bpm * SR, swing = eighth * 0.18f;
+    if (!beat_on && kick_e < 1e-4f && snare_e < 1e-4f && hat_e < 1e-4f && bass_e < 1e-4f)
+        return;
+    for (i = 0; i < n; i++) {
+        float v;
+        if (beat_on && (beat_left -= 1.0f) <= 0.0f) {   /* an eighth begins */
+            uint32_t e = beat_eighths++ % 8u, odd = e & 1u;
+            beat_left = eighth + (odd ? -swing : swing);   /* (swung: the first long, the second short) */
+            if (e == 0u || e == 3u) {    /* kick */
+                kick_e = 1.0f;
+                kick_f = 140.0f;
+            }
+            if (e == 2u || e == 6u)      /* snare */
+                snare_e = 1.0f;
+            hat_e = odd ? 0.35f : 0.55f;
+            if (e == 0u) {               /* the bar's root, low */
+                bass_f = 65.406f * fm_exp2f((float)beat_root[(beat_eighths / 8u) % 4u] / 12.0f);
+                bass_e = 1.0f;
+            }
+        }
+        beat_rng ^= beat_rng << 13;
+        beat_rng ^= beat_rng >> 17;
+        beat_rng ^= beat_rng << 5;
+        v = 0.0f;
+        if (kick_e > 1e-4f) {            /* a sine falling in pitch */
+            kick_ph += kick_f / SR;
+            kick_ph -= fm_floorf(kick_ph);
+            v += fm_sin_turns(kick_ph) * kick_e * 0.8f;
+            kick_f += (48.0f - kick_f) * 0.0009f;
+            kick_e *= 0.99955f;
+        }
+        if (snare_e > 1e-4f) {           /* noise, soft (a brushed snare) */
+            v += ((float)(int32_t)beat_rng * (1.0f / 2147483648.0f)) * snare_e * 0.24f;
+            snare_e *= 0.9993f;
+        }
+        if (hat_e > 1e-4f) {             /* noise, short */
+            v += ((float)(int32_t)(beat_rng >> 1 ^ beat_rng) * (1.0f / 2147483648.0f)) * hat_e * 0.06f;
+            hat_e *= 0.9965f;
+        }
+        if (bass_e > 1e-4f) {            /* a round bass: a triangle, softened */
+            float tri;
+            bass_ph += bass_f / SR;
+            bass_ph -= fm_floorf(bass_ph);
+            tri = 4.0f * fm_fabsf(bass_ph - 0.5f) - 1.0f;
+            bass_lp += (tri - bass_lp) * 0.08f;
+            v += bass_lp * bass_e * 0.45f;
+            bass_e *= 0.99997f;
+        }
+        l[i] += v;
+        r[i] += v;
+    }
+}
+
 void wt_end(int32_t *lr, uint32_t n, float gain)
 {
     static float bl[BLOCK_MAX], br[BLOCK_MAX];
@@ -690,6 +780,7 @@ void wt_end(int32_t *lr, uint32_t n, float gain)
         br[i] = (buf_a[1][i] * 0.42f + buf_b[1][i] * 0.58f) * (0.22f / 32768.0f);
     }
     fx_block(bl, br, n);                 /* the pedalboard (fx.c) */
+    beat_block(bl, br, n);               /* the games' beat, dry */
     for (i = 0; i < n; i++) {            /* then a soft ceiling: tanh */
         if (fm_fabsf(bl[i]) > pk)
             pk = fm_fabsf(bl[i]);

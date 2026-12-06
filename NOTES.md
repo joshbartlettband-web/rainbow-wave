@@ -58,6 +58,12 @@ pattern on a big flat face (Fire Truck's stripe, the bus's) can look wrong there
 - ALGORITHM picks how the keys play, as Rainbow mode's does (its kid.c and seq.c): 1 FRIEND, 3 FRIENDS, STRUM,
   ACCORDION, with Rainbow mode's own chords (`key_notes` in app.c). Each key keeps the notes it started; a note two
   keys hold starts once and ends with the last of them (`play_on`, `play_off`). MIDI in plays notes as they come.
+- ALGORITHM's next four are Rainbow mode's games (`app/games.c`, #included from app.c): GUESS, FOLLOW (its first
+  34 songs, each with a friend's picture), CHORDS (its five lessons) and COPY ME, with its cards and mode pictures
+  (`MODE_PIX`, `tools/crew_art.py` from Rainbow mode's `gen_kid_art.py`; `RAINBOW_DIR` points at a checkout). In a
+  game the keys stay at OCT 0, SEQ and PLAY are the game's instead of UNISON and GLIDE, and the band stays up. The
+  LOFI beat is made in the sound (`beat_block` in wt.c, after the pedals) so it keeps time whatever the screen does.
+  No stars or secrets yet.
 - Each friend has a buddy, a second table under its own (another friend's), hand-picked in `app/buddies.txt`
   (`app/tools/buddies.py` checks it and writes `buddies.h`): whose table, octave, level, how it moves (with the
   friend, its own pace, opposite, still), detune, pace, place. One copy of it plays, no UNISON, so the CPU stays
@@ -93,16 +99,14 @@ Josh has played it on an FM-1 and it works well. The list, roughly in order:
 - Check the frame rate on the FM-1 (HOME) after the faster screen; the aim is 30. If it falls short, sending the
   screen is next: each strip waits for the one before it to finish going out.
 - PUMP: sidechain-style ducking in time, as a pedal. Needs a tempo (a setting, or MIDI clock).
-- Rainbow mode's other ALGORITHM settings, the games: GUESS (an ear game), FOLLOW (songs to learn, the next key lit),
-  CHORDS (chord lessons over a slow swung LOFI beat) and COPY ME (a memory game; the copy game below may be the same).
-  Rainbow mode has the songs, the lessons and the cards to read out; its pictures for each setting too.
+- Try the games on an FM-1: the beat's level against the friends, the card's words, whether COPY ME's pace suits
+  small hands. Then new ones (pitched to Josh on December 6): ECHO BEAT, WHO SAID THAT?, FREEZE, HIGH OR LOW.
 - TALK: the VOWELS table swept in rhythm, a robot voice like Daft Punk's.
 - A simple sequencer on the bottom row (SEQ, PLAY, REC are named for it): move the voice pedals off it first
   (the best idea so far: all four on ARP, a tap for the next). An arpeggiator with it.
 - MIDI: sync to MIDI clock (with the sequencer); a channel to listen on. Maybe: USB host (a keyboard straight into
   the FM-1) and USB audio (the sound to a computer over the same cable), each if the RAM allows. Bluetooth MIDI needs
   16 to 24 KB of RAM.
-- The copy game: a friend plays a shape and a sound, and the child matches it.
 - A release list like Rainbow mode's, and its first release.
 - More engines beside the wavetable.
 
