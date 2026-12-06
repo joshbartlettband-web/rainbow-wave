@@ -13,6 +13,7 @@
 #include "crew.h"
 #include "crew_art.h"
 #include "screen.h"
+#include "wave_names.h"
 #include "kidfont.h"
 
 #define WAVE_VERSION "0.1"
@@ -46,16 +47,61 @@ static void c2_job(uint32_t arg)         /* on the second core: voices 4..7 */
     wt_voices_b();
 }
 
-static void midi_in(void)                /* audio interrupt: notes from USB and TRS */
+/* MIDI in, from USB and the TRS jack, on any channel: notes; pitch bend (two semitones each way); the sustain pedal
+ * (CC 64); the knobs, KNOB 1 to 4 on CC 70 to 73, with the mod wheel (CC 1) on KNOB 3 (WIGGLE) and CC 74 on KNOB 1
+ * (SHAPE); program change picks the friend (0 Ducky, 1 Kitty...); all notes off (CC 123). The knobs and the friend
+ * change in the main loop (midi_apply), the rest here. */
+static volatile int16_t midi_knob[4] = {-1, -1, -1, -1}, midi_friend = -1;
+static volatile uint8_t midi_alloff;
+static uint32_t sus_on, sus_held[4];     /* the sustain pedal down; the notes let go under it, to let go when it lifts */
+
+static void midi_in(void)                /* audio interrupt */
 {
     uint32_t pkt;
     int port;
     while (plat_midi_in(&pkt, &port)) {
-        uint32_t st = (pkt >> 8) & 0xFFu, d1 = (pkt >> 16) & 0x7Fu, d2 = pkt >> 24;
-        if ((st & 0xF0u) == 0x90u && d2)
-            wt_midi_on((int32_t)d1, d2);
-        else if ((st & 0xF0u) == 0x80u || (st & 0xF0u) == 0x90u)
-            wt_midi_off((int32_t)d1);
+        uint32_t st = (pkt >> 8) & 0xFFu, d1 = (pkt >> 16) & 0x7Fu, d2 = (pkt >> 24) & 0x7Fu, k;
+        switch (st & 0xF0u) {
+        case 0x90u:
+            if (d2) {
+                sus_held[d1 >> 5] &= ~(1u << (d1 & 31u));
+                wt_midi_on((int32_t)d1, d2);
+                break;
+            }
+            /* fall through: a note on at velocity 0 is a note off */
+        case 0x80u:
+            if (sus_on)
+                sus_held[d1 >> 5] |= 1u << (d1 & 31u);
+            else
+                wt_midi_off((int32_t)d1);
+            break;
+        case 0xE0u:                      /* pitch bend: 14 bits, 8192 the middle */
+            wt_bend((float)((int32_t)(d1 | d2 << 7) - 8192) * (2.0f / 8192.0f));
+            break;
+        case 0xC0u:
+            midi_friend = (int16_t)d1;
+            break;
+        case 0xB0u:
+            if (d1 == 64u) {             /* sustain */
+                sus_on = d2 >= 64u;
+                for (k = 0; !sus_on && k < 128u; k++)
+                    if (sus_held[k >> 5] >> (k & 31u) & 1u) {
+                        sus_held[k >> 5] &= ~(1u << (k & 31u));
+                        wt_midi_off((int32_t)k);
+                    }
+            } else if (d1 >= 70u && d1 <= 73u) {
+                midi_knob[d1 - 70u] = (int16_t)(d2 * KNOB_STEPS / 127u);
+            } else if (d1 == 1u) {
+                midi_knob[2] = (int16_t)(d2 * KNOB_STEPS / 127u);
+            } else if (d1 == 74u) {
+                midi_knob[0] = (int16_t)(d2 * KNOB_STEPS / 127u);
+            } else if (d1 == 123u || d1 == 120u) {
+                midi_alloff = 1;
+            }
+            break;
+        default:
+            break;
+        }
     }
 }
 
@@ -305,10 +351,35 @@ static void pd_param(uint32_t pd, uint32_t k, float v)
 }
 static uint32_t pedal_used;              /* a pedal button whose hold turned its settings (no tap when let go) */
 
+static void midi_apply(void)            /* main loop: what MIDI asked of the knobs and the friend */
+{
+    uint32_t i;
+    int32_t f = midi_friend;
+    for (i = 0; i < 4u; i++) {
+        int32_t v = midi_knob[i];
+        if (v >= 0) {
+            midi_knob[i] = -1;
+            set.knob[i] = (uint8_t)v;
+            set_dirty = 1;
+            knobs_to_engine();
+        }
+    }
+    if (f >= 0) {
+        midi_friend = -1;
+        if ((uint32_t)f < CREW_N && (uint32_t)f != set.friend)
+            friend_set(f - (int32_t)set.friend);
+    }
+    if (midi_alloff) {
+        midi_alloff = 0;
+        wt_all_off();
+    }
+}
+
 static void input(void)
 {
     uint32_t keys, btn = plat_buttons(), k, held = 0;
     int32_t e;
+    midi_apply();
     touch_poll();
     keys = touch_keys();
     for (k = 0; k < NKEYS; k++) {        /* key 0 is F3 (MIDI 53) */
@@ -403,13 +474,12 @@ static void input(void)
             set.knob[i] = (uint8_t)clamp((int32_t)set.knob[i] + e, 0, KNOB_STEPS);
             set_dirty = 1;
             knobs_to_engine();
-            if (i == 0u) {               /* SHAPE: the name of the wave a note starts on, and which it is */
+            if (i == 0u) {               /* SHAPE: the name of the wave a note starts on: the friend's own (wave_names.txt),
+                                            or, on the VOWELS and PICTURE tables, a word for how it sounds */
                 float at = fm_clampf(CREW[set.friend].sound.shape0 + ((float)set.knob[0] / KNOB_STEPS - 0.5f) * 1.2f,
                                      0.0f, 1.0f);
                 uint32_t f = (uint32_t)(at * (float)(WT_FRAMES - 1u) + 0.5f);
-                char w[16] = "WAVE ";
-                int_text((int32_t)f + 1, w + 5);
-                app_say(wt_wave_name(f), w);
+                app_say(set.table == WT_OWN ? WAVE_NAMES[set.friend][f] : wt_wave_name(f), "");
             } else {
                 int_text((int32_t)set.knob[i], t);
                 app_say(KNOB_NAME[i], t);

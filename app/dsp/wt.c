@@ -30,6 +30,7 @@ static const wt_sound_t *snd;
 
 static float k_shape = 0.5f, k_swoosh = 0.5f, k_wiggle = 0.5f, k_ring = 0.5f;
 static volatile float sub_l;             /* the sub oscillator's level */
+static volatile float bend_mul = 1.0f;   /* MIDI pitch bend, as a step's multiplier */
 static volatile uint8_t vwant[WV_N];     /* the voice pedals: 0 off, 1, 2 */
 static volatile float vprm[WV_N][4] = {{0.5f, 0.5f, 0.5f, 0.5f}, {0.5f, 0.5f, 0.5f, 0.5f},
                                        {0.5f, 0.5f, 0.5f, 0.5f}, {0.5f, 0.5f, 0.5f, 0.5f}};
@@ -100,6 +101,7 @@ const char *wt_vparam_name(uint32_t w, uint32_t f, uint32_t k)
     return w < WV_N && k < 4u ? VPNAME[w][k] : "";
 }
 void wt_sub(float level) { sub_l = fm_clampf(level, 0.0f, 1.0f); }
+void wt_bend(float semis) { bend_mul = fm_exp2f(fm_clampf(semis, -24.0f, 24.0f) * (1.0f / 12.0f)); }
 
 void wt_panic(void)
 {
@@ -514,7 +516,7 @@ static void render(voice_t *v0, uint32_t nv, float (*out)[BLOCK_MAX])
                 v->inc += (v->tinc - v->inc) * gk;
             else
                 v->inc = v->tinc;
-            inc = v->inc;
+            inc = v->inc * bend_mul;
             for (c = 0; c < copies; c++) {
                 uint32_t ph = v->ph[c], j;
                 float x = (float)ph * (1.0f / 4294967296.0f), fr, sa, sb, y;

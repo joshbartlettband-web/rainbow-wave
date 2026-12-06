@@ -38,6 +38,7 @@ int wt_ready(void);
 /* the player's hands on it (main loop): SHAPE, SWOOSH, WIGGLE, RING; each 0..1, 0.5 the friend's own */
 void wt_knobs(float shape, float swoosh, float wiggle, float ring);
 void wt_sub(float level);                /* the sub oscillator, an octave down: 0 off .. 1 */
+void wt_bend(float semis);               /* every note bent up or down (MIDI pitch bend; any core) */
 
 /* the voice pedals: like the pedalboard's (fx.h), each a first and a second flavour, four settings 0..1 (0.5 as made) */
 enum { WV_WARP, WV_UNISON, WV_GLIDE, WV_FILTER, WV_N };

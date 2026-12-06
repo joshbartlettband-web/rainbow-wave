@@ -54,7 +54,15 @@ pattern on a big flat face (Fire Truck's stripe, the bus's) can look wrong there
   (`face_fx`). Eyes are parts made by `eye()` and its kin; a mouth is wherever `smile()`, `mouth()`, `grin()` or
   `sing_at()` put one. `app.c` lays a patch over the unpacked friend and keeps what it covered (`sc_keep`, 2,048
   bytes in the pool) to put back. A new friend's mouth needs a `sing_at()` if nothing else records one.
-- Each wave has a name, a word for how it sounds, worked out from its harmonics as the table is built
+- Each friend's 16 waves have names written by hand (`app/wave_names.txt`: Ducky's BATH TIME to MEGA QUACK), for
+  KNOB 1 to show. `app/tools/wave_names.py` checks them against what the band can draw and writes `wave_names.h`
+  and the screen reader's words; run it after any change to the file. A new friend needs a line there too.
+- The screen (`app/screen.c`) is built apart from app.c, at -O2 like the sound: drawing was nine-tenths of the main
+  loop. A profile with the host build (`CC` set to a wrapper adding `-fno-inline -g`, then valgrind's callgrind)
+  shows where a frame's time goes.
+- MIDI in (USB and TRS, any channel): notes, pitch bend, sustain (CC 64), program change for the friend, CC 70-73
+  for the knobs, the mod wheel on WIGGLE, CC 74 on SHAPE, all notes off. The keys send notes out over USB.
+- On the VOWELS and PICTURE tables a wave's name is a word for how it sounds instead, worked out from its harmonics as the table is built
   (`wave_name` in `wt.c`): PURE, then by brightness DARK to SHARP, unless odd harmonics only (WOODY, HOLLOW, REEDY),
   a few strong ones far apart (BELL, GLASSY), a strong middle over weak lows (NASAL) or mostly high ones (FIZZY);
   the VOWELS table's are its vowels. KNOB 1 shows the name of the wave a note starts on. New words go in

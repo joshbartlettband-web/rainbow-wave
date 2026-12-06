@@ -231,3 +231,27 @@ expect table 2
 shot colors_fire_solid.png
 wait 3000
 expect mouth 0
+midi C0 02 00
+wait 200
+expect friend 2
+midi B0 46 00
+midi B0 01 7F
+wait 50
+expect knob0 0
+expect knob2 32
+midi B0 40 7F
+midi 90 3C 64
+wait 100
+midi 80 3C 00
+wait 600
+expect voices 1
+midi E0 7F 7F
+wait 100
+midi E0 00 40
+midi B0 40 00
+wait 3000
+expect voices 0
+midi C0 00 00
+midi B0 46 10
+wait 200
+expect friend 0

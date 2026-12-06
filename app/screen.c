@@ -343,7 +343,7 @@ static void sculpt_row(int32_t d, float g, float ca, float sa, float *prof, uint
  * (LOW PASS) or spikier (HIGH PASS). */
 void screen_geom(const screen_in_t *i, float pos)
 {
-    static float prof[240], tapers[240];
+    static float prof[240], tapers[240] PLAT_POOL;   /* (the pool: RAM is short) */
     uint32_t now = plat_ms(), sounding = wt_sounding();
     uint32_t e_echo = fx_get(FX_ECHO), e_mod = fx_get(FX_MOD), e_drive = fx_get(FX_DRIVE), e_wob = fx_get(FX_WOBBLE),
              e_verb = fx_get(FX_VERB), e_lofi = fx_get(FX_LOFI), v_warp = wt_vget(WV_WARP),

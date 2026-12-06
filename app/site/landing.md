@@ -49,6 +49,12 @@ the friend's 16 waves a note starts on, and the band names it by how it sounds: 
 and so on. KNOB 2 sets how far a note travels through the waves as it plays, KNOB 3 adds a slow wobble and KNOB 4
 sets how long a note rings after it's let go. OCT- and OCT+ go two octaves down or up, and SAVE keeps it all for next time.
 
+It plays from MIDI too. Plug the FM-1 into a computer or tablet by USB and it shows up as RAINBOW WAVE FM-1:
+notes sent to it play the friend, and the FM-1's keys send their notes back out. The TRS MIDI jack takes notes from a
+keyboard or sequencer as well. It listens on every channel: pitch bend (two semitones each way), the sustain pedal
+(CC 64), the mod wheel for WIGGLE, CC 70 to 73 for KNOB 1 to 4, CC 74 for SHAPE, and program change to pick the
+friend (0 is Ducky, 101 Gold Ducky).
+
 At power-on a light rolls along the keys and back. Leave it alone for half a minute and a slow wave of light rolls
 across the keys now and then.
 
