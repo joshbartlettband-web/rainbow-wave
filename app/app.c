@@ -18,7 +18,7 @@
 #include "kidfont.h"
 
 #define WAVE_VERSION "0.1"
-#define SET_MAGIC 0x52575633u            /* "RWV3": with each friend's buddy */
+#define SET_MAGIC 0x52575634u            /* "RWV4": with how the keys play */
 #define KNOB_STEPS 32
 #define BAND_MS 2500u                    /* how long the band shows a new friend's name */
 typedef struct {
@@ -29,13 +29,16 @@ typedef struct {
     uint8_t one_core;                    /* the second core left off (it failed at a start) */
     uint8_t bg, fill;                    /* the screen's colours (HOME held, KNOB 1 and 2): BG_N and FILL_N of them */
     uint8_t table;                       /* the friend's table: its own, vowels, its picture (HOME held, KNOB 3; WT_*) */
-    uint8_t sub;                         /* the sub oscillator (ALGORITHM): 0 .. KNOB_STEPS */
+    uint8_t sub;                         /* the sub oscillator (HOME + ALGORITHM): 0 .. KNOB_STEPS */
+    uint8_t mode;                        /* how the keys play (ALGORITHM): KM_* */
     uint8_t buddy[CREW_N][7];            /* each friend's buddy, as BUDDY_PICK (buddies.h): whose table, octave + 2,
                                             level, moves, detune, pace, place; hand-picked to start */
 } settings_t;
 static const char *const BG_NAME[BG_N] = {"RAINBOW", "SUNSET", "OCEAN", "FOREST", "CANDY", "NIGHT", "FIRE", "MONO"};
 static const char *const FILL_NAME[FILL_N] = {"RAINBOW", "DARK", "GLOW", "STRIPES", "SOLID"};
 static const char *const TABLE_NAME[WT_TABLES] = {"OWN", "VOWELS", "PICTURE"};
+enum { KM_ONE, KM_CHOIR, KM_STRUM, KM_ACCORD, KM_N };   /* how the keys play (ALGORITHM): below, key_notes */
+static const char *const MODE_NAME[KM_N] = {"1 FRIEND", "3 FRIENDS", "STRUM", "ACCORDION"};
 static settings_t set;
 static uint8_t set_dirty;
 
@@ -144,7 +147,7 @@ static void settings_defaults(void)
     for (i = 0; i < 4u; i++)
         set.knob[i] = KNOB_STEPS / 2;
     set.one_core = 0;
-    set.bg = set.fill = set.table = set.sub = 0;
+    set.bg = set.fill = set.table = set.sub = set.mode = 0;
     for (i = 0; i < CREW_N * 7u; i++)
         set.buddy[i / 7u][i % 7u] = BUDDY_PICK[i / 7u][i % 7u];
 }
@@ -165,7 +168,7 @@ static void settings_load(void)
     for (i = 0; !bad && i < CREW_N; i++)
         bad |= !buddy_ok(set.buddy[i]);
     if (bad || set.friend >= CREW_N || set.octave < -2 || set.octave > 2 || set.one_core > 1u || set.bg >= BG_N ||
-        set.fill >= FILL_N || set.table >= WT_TABLES || set.sub > KNOB_STEPS)
+        set.fill >= FILL_N || set.table >= WT_TABLES || set.sub > KNOB_STEPS || set.mode >= KM_N)
         settings_defaults();
 }
 
@@ -311,11 +314,14 @@ static void band_note(const char *a, const char *b)   /* a word on the band for 
     ui.redraw_band = 1;
 }
 
+static void keys_off(void);
+
 static void friend_set(int32_t d)
 {
     int32_t f = ((int32_t)set.friend + d) % (int32_t)CREW_N;
     if (f < 0)
         f += CREW_N;
+    keys_off();
     set.friend = (uint8_t)f;
     set_dirty = 1;
     sound_build();                       /* (notes stop: the new friend starts quiet) */
@@ -326,13 +332,15 @@ static void friend_set(int32_t d)
         ann_say(CREW[f].name, 0, ANN_NOW);
 }
 
+static void keys_off(void);
+
 static void octave_step(int32_t d)
 {
     int32_t o = clamp(set.octave + d, -2, 2);
     char t[4];
     if (o == set.octave)
         return;
-    wt_all_off();                        /* a key held across the change would not find its note off */
+    keys_off();                          /* (a key held across the change would not find its notes off) */
     set.octave = (int8_t)o;
     set_dirty = 1;
     t[0] = o < 0 ? '-' : '+';
@@ -373,6 +381,111 @@ static void pd_param(uint32_t pd, uint32_t k, float v)
 }
 static uint32_t pedal_used;              /* a pedal button whose hold turned its settings (no tap when let go) */
 
+/* ------------------------------------------------------------- how the keys play (ALGORITHM) --- */
+/* As in Rainbow mode (felucca-rainbow kid.c, seq.c), one step a turn: 1 FRIEND, every key its note; 3 FRIENDS, every
+ * key the major chord built on it, black keys too; STRUM, an Omnichord: a black key picks the chord of the white key
+ * just below it (F#: F, G#: G, A#: A minor, C#: C, D#: D minor) and plays its root low, the white keys, left to right,
+ * play that chord's notes upward from C3, so a hand drawn across them strums it; ACCORDION: a black key plays a whole
+ * chord while it is held (the same chords; the lowest row triads, the next jazz ninths, the top key fourths) and the
+ * white keys their own notes, for a tune over the chords. MIDI in plays notes as they come, in every mode. */
+static uint8_t kb_note[NKEYS][4], kb_n[NKEYS];   /* the notes each key started */
+static uint8_t note_held[128];           /* how many keys hold each note: it starts once, ends with the last */
+static uint8_t strum_root, strum_minor;  /* STRUM: the chord picked (a pitch class; C major to begin with) */
+static int is_black(uint32_t k) { return (0x54Au >> ((53u + k) % 12u)) & 1u; }
+
+static void play_on(int32_t n, uint32_t v)
+{
+    if (n < 0 || n > 127)
+        return;
+    if (note_held[n]++ == 0u) {
+        wt_note_on(n, v);
+        plat_midi_send(0x09u | 0x90u << 8 | (uint32_t)n << 16 | v << 24, TO_USB);
+    }
+}
+
+static void play_off(int32_t n)
+{
+    if (n < 0 || n > 127 || !note_held[n])
+        return;
+    if (--note_held[n] == 0u) {
+        wt_note_off(n);
+        plat_midi_send(0x08u | 0x80u << 8 | (uint32_t)n << 16, TO_USB);
+    }
+}
+
+static const char *const PC_NAME[12] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
+
+static void chord_note(uint32_t root, const char *kind)   /* the band: the chord's name, as it plays */
+{
+    char t[16];
+    t[0] = 0;
+    text_cat(t, PC_NAME[root % 12u]);
+    band_note(t, kind);
+}
+
+static uint32_t key_notes(uint32_t k, uint8_t *out)   /* the notes key k plays in this mode, into out: how many */
+{
+    int32_t note = 53 + (int32_t)k + 12 * set.octave, oct = 12 * set.octave;
+    uint32_t pc = (53u + k) % 12u, i, n = 0;
+    switch (set.mode) {
+    case KM_CHOIR:                       /* the major chord on the key */
+        for (i = 0; i < 3u; i++)
+            out[n++] = (uint8_t)clamp(note + (int32_t)(i == 0 ? 0 : i == 1 ? 4 : 7), 0, 127);
+        chord_note(pc, "MAJOR");
+        return n;
+    case KM_STRUM:
+        if (is_black(k)) {               /* a chord picked, its root low */
+            strum_root = (uint8_t)(pc - 1u);
+            strum_minor = (uint8_t)(pc == 10u || pc == 3u);
+            out[0] = (uint8_t)clamp(41 + (int32_t)((pc - 1u + 7u) % 12u) + oct, 0, 127);
+            chord_note(strum_root, strum_minor ? "MINOR" : "MAJOR");
+            return 1;
+        } else {                         /* the chord's notes from C3 up: the w-th, w the white keys left of this one */
+            uint32_t w = 0, tone, cnt = 0, third = strum_minor ? 3u : 4u;
+            for (i = 0; i < k; i++)
+                w += !is_black(i);
+            for (tone = 48u; tone < 120u; tone++) {
+                uint32_t d = (tone + 12u - strum_root) % 12u;
+                if ((d == 0u || d == third || d == 7u) && cnt++ == w)
+                    break;
+            }
+            while (tone > 100u)
+                tone -= 12u;
+            out[0] = (uint8_t)clamp((int32_t)tone + oct, 0, 127);
+            return 1;
+        }
+    case KM_ACCORD:
+        if (is_black(k)) {               /* the black key's chord: triads, ninths a row up, fourths on the top key */
+            static const int8_t TRIAD[2][4] = {{0, 4, 7}, {0, 3, 7}};
+            static const int8_t NINTH[3][4] = {{0, 4, 11, 14}, {0, 4, 10, 14}, {0, 3, 10, 14}};
+            static const int8_t FOURTHS[4] = {0, 6, 11, 16};
+            static const char *const NINTH_NAME[3] = {"MAJ9", "NINE", "MIN9"};
+            uint32_t r = pc - 1u, minor = r == 9u || r == 2u, ni = minor ? 2u : r == 7u ? 1u : 0u;
+            int32_t root = 53 + (int32_t)((r + 7u) % 12u) + oct;
+            const int8_t *iv = k >= 24u ? FOURTHS : k >= 12u ? NINTH[ni] : TRIAD[minor];
+            n = k < 12u ? 3u : 4u;
+            for (i = 0; i < n; i++)
+                out[i] = (uint8_t)clamp(root + iv[i], 0, 127);
+            chord_note(r, k >= 24u ? "SO WHAT" : k >= 12u ? NINTH_NAME[ni] : minor ? "MINOR" : "MAJOR");
+            return n;
+        }
+        /* fall through: a white key plays its note */
+    default:
+        out[0] = (uint8_t)clamp(note, 0, 127);
+        return 1;
+    }
+}
+
+static void keys_off(void)               /* every key's notes off (a mode or an octave changed under held keys) */
+{
+    uint32_t k, i;
+    for (k = 0; k < NKEYS; k++) {
+        for (i = 0; i < kb_n[k]; i++)
+            play_off(kb_note[k][i]);
+        kb_n[k] = 0;
+    }
+}
+
 static void midi_apply(void)            /* main loop: what MIDI asked of the knobs and the friend */
 {
     uint32_t i;
@@ -404,17 +517,18 @@ static void input(void)
     midi_apply();
     touch_poll();
     keys = touch_keys();
-    for (k = 0; k < NKEYS; k++) {        /* key 0 is F3 (MIDI 53) */
-        uint32_t bit = 1u << k;
-        int32_t note = 53 + (int32_t)k + 12 * set.octave;
+    for (k = 0; k < NKEYS; k++) {        /* key 0 is F3 (MIDI 53): its notes, in this mode (key_notes) */
+        uint32_t bit = 1u << k, i;
         if ((keys & bit) && !(ui.keys & bit)) {
             uint32_t v = touch_vel(k);
-            wt_note_on(note, v);
+            kb_n[k] = (uint8_t)key_notes(k, kb_note[k]);
+            for (i = 0; i < kb_n[k]; i++)
+                play_on(kb_note[k][i], v);
             ui.played_at = plat_ms();
-            plat_midi_send(0x09u | 0x90u << 8 | (uint32_t)note << 16 | v << 24, TO_USB);
         } else if (!(keys & bit) && (ui.keys & bit)) {
-            wt_note_off(note);
-            plat_midi_send(0x08u | 0x80u << 8 | (uint32_t)note << 16, TO_USB);
+            for (i = 0; i < kb_n[k]; i++)
+                play_off(kb_note[k][i]);
+            kb_n[k] = 0;
         }
     }
     for (k = 0; k < NB; k++) {
@@ -455,13 +569,18 @@ static void input(void)
             continue;
         if (k == EN_PRESET || k == EN_SELECT) {
             friend_set(e > 0 ? 1 : -1);
-        } else if (k == EN_ALGO) {       /* ALGORITHM: the sub oscillator, an octave down */
+        } else if (k == EN_ALGO && (btn >> B_HOME & 1u)) {   /* HOME + ALGORITHM: the sub, an octave down */
             char t[8];
             set.sub = (uint8_t)clamp((int32_t)set.sub + e, 0, KNOB_STEPS);
             set_dirty = 1;
             wt_sub((float)set.sub / KNOB_STEPS);
             int_text((int32_t)set.sub, t);
             band_note("SUB", t);
+        } else if (k == EN_ALGO) {       /* ALGORITHM: how the keys play, a step a turn */
+            keys_off();
+            set.mode = (uint8_t)clamp((int32_t)set.mode + (e > 0 ? 1 : -1), 0, KM_N - 1);
+            set_dirty = 1;
+            app_say(MODE_NAME[set.mode], "");
         } else if (k == EN_K4 && (btn >> B_HOME & 1u)) {   /* HOME held, KNOB 4: how much of the buddy */
             uint8_t *b = set.buddy[set.friend];
             char t[8];
@@ -925,6 +1044,8 @@ int app_expect(const char *what, int *got)
         *got = set.fill;
     else if (!strcmp(what, "table"))
         *got = set.table;
+    else if (!strcmp(what, "mode"))     /* how the keys play: KM_* */
+        *got = set.mode;
     else if (!strcmp(what, "buddy"))    /* the friend's buddy's level */
         *got = set.buddy[set.friend][2];
     else if (!strcmp(what, "mouth"))    /* the face's mouth: 0 shut, 1 a little open, 2 wide */

@@ -139,9 +139,14 @@ wait 1100
 shot home.png
 release HOME
 wait 100
+press HOME
+wait 30
 turn ALGO 6
 wait 30
+release HOME
+wait 30
 expect sub 6
+expect mode 0
 tap ARP
 tap SEQ
 tap PLAY
@@ -168,7 +173,11 @@ tap SEQ
 tap PLAY
 tap PLAY
 tap REC
+press HOME
+wait 30
 turn ALGO -6
+wait 30
+release HOME
 wait 30
 expect wv0 0
 expect wv1 0
@@ -269,3 +278,45 @@ turn K4 10
 wait 30
 release HOME
 expect buddy 10
+wait 2000
+turn ALGO 1
+wait 30
+expect mode 1
+key 0 down
+wait 150
+expect voices 3
+key 0 up
+wait 3000
+turn ALGO 1
+wait 30
+expect mode 2
+key 1 down
+wait 150
+expect voices 1
+key 1 up
+wait 3000
+key 2 down
+key 4 down
+key 6 down
+wait 150
+expect voices 3
+key 2 up
+key 4 up
+key 6 up
+wait 3000
+turn ALGO 1
+wait 30
+expect mode 3
+key 13 down
+key 16 down
+wait 150
+expect voices 5
+key 13 up
+key 16 up
+wait 3000
+turn ALGO 5
+wait 30
+expect mode 3
+turn ALGO -9
+wait 30
+expect mode 0

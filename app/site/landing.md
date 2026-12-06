@@ -26,8 +26,15 @@ RATE, BITS, NOISE and MIX.
 
 The bottom row is four more pedals, for the voice itself. ARP: SYNC or BEND, which warp the wave. SEQ: WIDE or HUGE,
 three or five copies of every note, spread left and right. PLAY: GLIDE or LEGATO, notes sliding into each other. REC:
-LOW PASS or HIGH PASS, a filter with CUTOFF, RESONANCE, ENVELOPE and KEY on the knobs. ALGORITHM turns up a sub an
-octave down, for Boombox's sake.
+LOW PASS or HIGH PASS, a filter with CUTOFF, RESONANCE, ENVELOPE and KEY on the knobs. HOME + ALGORITHM turns up a
+sub an octave down, for Boombox's sake.
+
+ALGORITHM picks how the keys play, as in Rainbow mode. 1 FRIEND: every key its own note. 3 FRIENDS: every key plays the
+major chord built on it, black keys too; some pairs sound like magic, and finding them is the game. STRUM, like an
+Omnichord: a black key picks a chord (F#: F, G#: G, A#: A minor, C#: C, D#: D minor) and plays its root low, and the
+white keys play its notes upward, so a hand drawn across them strums it. ACCORDION: a black key plays a whole chord
+while it's held, plain chords on the lowest row, jazz ninths on the next and a stack of fourths on the top key, and the
+white keys play a tune over it. The band names each chord as it plays.
 
 Every pedal changes the picture too. ECHO doubles the ripples, CHORUS shimmers the colors, DRIVE clips the
 ripples flat, REVERSE turns the friend the other way, CRUSH goes blocky and RADIO goes brown like an old photo.

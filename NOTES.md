@@ -44,7 +44,7 @@ pattern on a big flat face (Fire Truck's stripe, the bus's) can look wrong there
 - If the second core fails, `cpu2_fallback` keeps the FM-1 going on one core until it's switched off.
 - High notes alias 30 to 55 dB down, measured. Worth listening to on the real thing.
 - The engine (`app/dsp/wt.c`): 16 waves a table, each at five widths so high notes stay clean. Velocity and the key
-  move a note along the table. The voice pedals (bottom row: WARP, UNISON, GLIDE, FILTER) and the sub (ALGORITHM)
+  move a note along the table. The voice pedals (bottom row: WARP, UNISON, GLIDE, FILTER) and the sub (HOME + ALGORITHM)
   live there; the pedalboard (top row) is `app/dsp/fx.c`. Every pedal also changes the picture, in `terrain_geom`.
 - Each slice keeps 80 points round each piece, crowded toward the front (`SCULPT_WARP`) where the faces are. An
   eye set in a face is painted on it, not stuck out of it: on the screen each line's height is how far forward the
@@ -55,6 +55,9 @@ pattern on a big flat face (Fire Truck's stripe, the bus's) can look wrong there
   (`face_fx`). Eyes are parts made by `eye()` and its kin; a mouth is wherever `smile()`, `mouth()`, `grin()` or
   `sing_at()` put one. `app.c` lays a patch over the unpacked friend and keeps what it covered (`sc_keep`, 2,048
   bytes in the pool) to put back. A new friend's mouth needs a `sing_at()` if nothing else records one.
+- ALGORITHM picks how the keys play, as Rainbow mode's does (its kid.c and seq.c): 1 FRIEND, 3 FRIENDS, STRUM,
+  ACCORDION, with Rainbow mode's own chords (`key_notes` in app.c). Each key keeps the notes it started; a note two
+  keys hold starts once and ends with the last of them (`play_on`, `play_off`). MIDI in plays notes as they come.
 - Each friend has a buddy, a second table under its own (another friend's), hand-picked in `app/buddies.txt`
   (`app/tools/buddies.py` checks it and writes `buddies.h`): whose table, octave, level, how it moves (with the
   friend, its own pace, opposite, still), detune, pace, place. One copy of it plays, no UNISON, so the CPU stays
@@ -90,7 +93,9 @@ Josh has played it on an FM-1 and it works well. The list, roughly in order:
 - Check the frame rate on the FM-1 (HOME) after the faster screen; the aim is 30. If it falls short, sending the
   screen is next: each strip waits for the one before it to finish going out.
 - PUMP: sidechain-style ducking in time, as a pedal. Needs a tempo (a setting, or MIDI clock).
-- CHORD: one key plays a chord (major, minor, power) for big stabs.
+- Rainbow mode's other ALGORITHM settings, the games: GUESS (an ear game), FOLLOW (songs to learn, the next key lit),
+  CHORDS (chord lessons over a slow swung LOFI beat) and COPY ME (a memory game; the copy game below may be the same).
+  Rainbow mode has the songs, the lessons and the cards to read out; its pictures for each setting too.
 - TALK: the VOWELS table swept in rhythm, a robot voice like Daft Punk's.
 - A simple sequencer on the bottom row (SEQ, PLAY, REC are named for it): move the voice pedals off it first
   (the best idea so far: all four on ARP, a tap for the next). An arpeggiator with it.
