@@ -44,9 +44,10 @@ from fresh settings once.
 
 ## Playing it
 
-The keys play the friend, up to eight notes at once. PRESETS or SELECT picks the next friend. KNOB 1 picks where in
-the wave a note starts, KNOB 2 how far it travels as it plays, KNOB 3 adds a slow wobble and KNOB 4 how long a note
-rings after it's let go. OCT- and OCT+ go two octaves down or up, and SAVE keeps it all for next time.
+The keys play the friend, up to eight notes at once. PRESETS or SELECT picks the next friend. KNOB 1 picks which of
+the friend's 16 waves a note starts on, and the band names it by how it sounds: HOLLOW, BRASSY, GLASSY, BELL, EE
+and so on. KNOB 2 sets how far a note travels through the waves as it plays, KNOB 3 adds a slow wobble and KNOB 4
+sets how long a note rings after it's let go. OCT- and OCT+ go two octaves down or up, and SAVE keeps it all for next time.
 
 At power-on a light rolls along the keys and back. Leave it alone for half a minute and a slow wave of light rolls
 across the keys now and then.

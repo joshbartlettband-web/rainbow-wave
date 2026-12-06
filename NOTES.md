@@ -54,6 +54,11 @@ pattern on a big flat face (Fire Truck's stripe, the bus's) can look wrong there
   (`face_fx`). Eyes are parts made by `eye()` and its kin; a mouth is wherever `smile()`, `mouth()`, `grin()` or
   `sing_at()` put one. `app.c` lays a patch over the unpacked friend and keeps what it covered (`sc_keep`, 2,048
   bytes in the pool) to put back. A new friend's mouth needs a `sing_at()` if nothing else records one.
+- Each wave has a name, a word for how it sounds, worked out from its harmonics as the table is built
+  (`wave_name` in `wt.c`): PURE, then by brightness DARK to SHARP, unless odd harmonics only (WOODY, HOLLOW, REEDY),
+  a few strong ones far apart (BELL, GLASSY), a strong middle over weak lows (NASAL) or mostly high ones (FIZZY);
+  the VOWELS table's are its vowels. KNOB 1 shows the name of the wave a note starts on. New words go in
+  `app/words.tsv` for the screen reader.
 - HOME held turns K1, K2 and K3 into the colors (8 palettes, `PALETTE`), the fill (5) and the table (OWN, VOWELS,
   PICTURE). A change to `settings_t` needs a new `SET_MAGIC`, or old saved settings load wrong.
 - The host simulator's scripts (`app/tests/*.txt`) can wait, press keys, turn knobs, tap buttons, check values, take

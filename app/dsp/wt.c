@@ -169,6 +169,63 @@ static float vowel_spec(uint32_t h, float t, const float *p)   /* a, e, i, o, u 
 }
 const int16_t *wt_frame(uint32_t f) { return tab[0][f % WT_FRAMES]; }
 
+/* Each wave's name, a word for how it sounds, from what it is made of (its harmonics' strengths): almost all the
+ * fundamental is PURE; the rest by where its sound's weight sits (its brightness: SOFT, ROUND, WARM, BRASSY,
+ * BRIGHT, BUZZY), unless only odd harmonics (WOODY, HOLLOW, like a clarinet), a few strong ones far apart (BELL,
+ * GLASSY), the low ones weak under a strong middle (NASAL) or much of it high up (FIZZY). The VOWELS table's
+ * waves are their vowels. */
+static const char *const WNAME[] = {"PURE", "DARK", "SOFT", "MELLOW", "ROUND", "WARM", "BRASSY", "BRIGHT", "BUZZY",
+                                    "SHARP", "WOODY", "HOLLOW", "REEDY", "BELL", "GLASSY", "NASAL", "FIZZY",
+                                    "AH", "EH", "EE", "OH", "OO"};
+enum { N_PURE, N_DARK, N_SOFT, N_MELLOW, N_ROUND, N_WARM, N_BRASSY, N_BRIGHT, N_BUZZY, N_SHARP, N_WOODY, N_HOLLOW,
+       N_REEDY, N_BELL, N_GLASSY, N_NASAL, N_FIZZY, N_AH };
+static uint8_t wname[WT_FRAMES];
+
+static uint8_t wave_name(const float *s, const float *c)
+{   /* (by the harmonics' strengths, not their energy: closer to how bright a sound is heard) */
+    float a[WT_HARM + 1u], tot = 0.0f, cen = 0.0f, odd = 0.0f, even = 0.0f, hi = 0.0f, low = 0.0f, mx = 0.0f;
+    uint32_t h, strong = 0, top = 1, last = 1;
+    for (h = 1; h <= WT_HARM; h++) {
+        a[h] = fm_sqrtf(s[h] * s[h] + c[h] * c[h]);
+        tot += a[h];
+        cen += (float)h * a[h];
+        if (h >= 3u && (h & 1u))
+            odd += a[h];
+        if (!(h & 1u))
+            even += a[h];
+        if (h > 20u)
+            hi += a[h];
+        if (h <= 2u)
+            low += a[h];
+        if (a[h] > mx) {
+            mx = a[h];
+            top = h;
+        }
+    }
+    if (tot <= 1e-9f)
+        return N_SOFT;
+    cen /= tot;
+    for (h = 1; h <= WT_HARM; h++)
+        if (a[h] > 0.12f * mx) {
+            strong++;
+            last = h;
+        }
+    if (a[1] > 0.85f * tot)
+        return N_PURE;
+    if (hi > 0.45f * tot)
+        return N_FIZZY;
+    if (strong <= 5u && last >= 8u)      /* a few strong ones, far apart */
+        return cen > 9.0f ? N_GLASSY : N_BELL;
+    if (low < 0.1f * tot && top >= 4u && top <= 20u)
+        return N_NASAL;
+    if (even < 0.12f * (odd + even))     /* only odd harmonics, like a clarinet: by how bright */
+        return cen < 3.0f ? N_WOODY : cen < 7.0f ? N_HOLLOW : N_REEDY;
+    return cen < 1.5f ? N_DARK : cen < 2.2f ? N_SOFT : cen < 3.0f ? N_MELLOW : cen < 4.0f ? N_ROUND
+         : cen < 5.5f ? N_WARM : cen < 7.5f ? N_BRASSY : cen < 10.0f ? N_BRIGHT : cen < 14.0f ? N_BUZZY : N_SHARP;
+}
+
+const char *wt_wave_name(uint32_t f) { return WNAME[wname[f % WT_FRAMES]]; }
+
 void wt_build(const wt_sound_t *s)
 {
     static float phs_c[WT_HARM + 1u], phs_s[WT_HARM + 1u], w[SHAPE_N], acc[WT_LEN];
@@ -200,6 +257,7 @@ void wt_build(const wt_sound_t *s)
                 phs_c[h] = 0.0f;
             }
         }
+        wname[f] = table_kind == WT_VOWELS ? (uint8_t)(N_AH + (uint32_t)(t * 4.0f + 0.5f)) : wave_name(phs_s, phs_c);
         for (m = 0; m < WT_MIPS; m++) {  /* the widths: 64 >> m harmonics (down to 4) */
             uint32_t top = WT_HARM >> m;
             for (i = 0; i < WT_LEN; i++) {

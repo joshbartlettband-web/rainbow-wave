@@ -408,8 +408,17 @@ static void input(void)
             set.knob[i] = (uint8_t)clamp((int32_t)set.knob[i] + e, 0, KNOB_STEPS);
             set_dirty = 1;
             knobs_to_engine();
-            int_text((int32_t)set.knob[i], t);
-            app_say(KNOB_NAME[i], t);
+            if (i == 0u) {               /* SHAPE: the name of the wave a note starts on, and which it is */
+                float at = fm_clampf(CREW[set.friend].sound.shape0 + ((float)set.knob[0] / KNOB_STEPS - 0.5f) * 1.2f,
+                                     0.0f, 1.0f);
+                uint32_t f = (uint32_t)(at * (float)(WT_FRAMES - 1u) + 0.5f);
+                char w[16] = "WAVE ";
+                int_text((int32_t)f + 1, w + 5);
+                app_say(wt_wave_name(f), w);
+            } else {
+                int_text((int32_t)set.knob[i], t);
+                app_say(KNOB_NAME[i], t);
+            }
         }
     }
     ui.keys = keys;

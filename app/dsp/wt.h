@@ -32,6 +32,7 @@ void wt_build(const wt_sound_t *s);      /* main loop: the table for a friend (n
 void wt_table(uint32_t kind, const uint8_t *lum);   /* main loop, before wt_build: which table; lum the picture, 48 rows
                                                        of 48 (0 see-through, 1..255 dark to light) */
 const int16_t *wt_frame(uint32_t f);     /* main loop: wave f of the table at its widest (for the screen) */
+const char *wt_wave_name(uint32_t f);    /* wave f's name, a word for how it sounds: "HOLLOW", "BRASSY", "EE"... */
 int wt_ready(void);
 
 /* the player's hands on it (main loop): SHAPE, SWOOSH, WIGGLE, RING; each 0..1, 0.5 the friend's own */
