@@ -12,10 +12,7 @@
 #include "fx.h"
 #include "crew.h"
 #include "crew_art.h"
-#include "sculpt_art.h"
-#ifndef SCULPT_WARP
-#define SCULPT_WARP 0.0f                 /* (a sculpt_art.h from before: the angles evenly round) */
-#endif
+#include "screen.h"
 #include "kidfont.h"
 
 #define WAVE_VERSION "0.1"
@@ -32,8 +29,6 @@ typedef struct {
     uint8_t table;                       /* the friend's table: its own, vowels, its picture (HOME held, KNOB 3; WT_*) */
     uint8_t sub;                         /* the sub oscillator (ALGORITHM): 0 .. KNOB_STEPS */
 } settings_t;
-#define BG_N 8u
-#define FILL_N 5u
 static const char *const BG_NAME[BG_N] = {"RAINBOW", "SUNSET", "OCEAN", "FOREST", "CANDY", "NIGHT", "FIRE", "MONO"};
 static const char *const FILL_NAME[FILL_N] = {"RAINBOW", "DARK", "GLOW", "STRIPES", "SOLID"};
 static const char *const TABLE_NAME[WT_TABLES] = {"OWN", "VOWELS", "PICTURE"};
@@ -501,479 +496,14 @@ static void lights(void)
  * and the lines answer the notes: the ripples swell with the sound, the line playing the wave now (white) leaps the
  * most, and higher notes make them run faster. */
 #define BAND_H 56
-#define TLMAX 80                         /* the lines */
-#define SC_PX 92.0f                      /* screen pixels to a unit of the sculpt */
-#define SC_UP 0.62f                      /* of SC_PX: up for a unit toward you */
-#define SC_LIFT 0.25f                    /* units: the figure lifted off the ground, so its sides show */
-#define SC_FOOT 6                        /* slices over which the figure's foot eases down into the ground */
-#define NONE 0xF81Fu                     /* tpix: no friend there */
-static int16_t ty[TLMAX][240] PLAT_POOL;
-static uint16_t tpix[TLMAX][240] PLAT_POOL;   /* under each line: the friend's colour there, or NONE */
-static uint16_t tcol[TLMAX], tfill[TLMAX];
-static const int32_t nl = TLMAX;
-static float sc_cos[256], sc_sin[256];   /* a turn in 256 steps */
-static float sc_kc[SCULPT_ANG], sc_ks[SCULPT_ANG];   /* the angles round a slice, closer together in front (SCULPT_WARP) */
-static int32_t sc_n = -1, sc_foot;      /* the friend unpacked (SCULPT_FOR's index); its lowest slice */
-static uint8_t sc_buf[SCULPT_UNPACKED] PLAT_POOL;   /* its sculpt, unpacked: per slice its pieces, per piece x, z and
-                                                       SCULPT_ANG of [distance, direction, colour << 4 | tilt] */
-static uint32_t sc_row[SCULPT_ROWS];     /* where each slice starts in sc_buf */
-/* the face: a blink and a singing mouth are patches of colour over the friend (SCULPT_FX: 0 the eyes shut, 1 the
-   mouth a little open, 2 wide). Each byte a patch changes is kept here first, to put back when it is taken off */
-#define SC_KEEP 2048u
-static uint16_t sc_keep_at[SC_KEEP] PLAT_POOL;
-static uint8_t sc_keep[SC_KEEP] PLAT_POOL;
-static uint32_t sc_kept, sc_face;        /* how many kept; what is on now (bit 0 the blink, bits 1-2 the mouth) */
-static struct {
-    uint32_t sounding, kick_at;          /* the voices sounding; when the newest note began */
-    uint32_t blink_at, seed;             /* the next blink; a little random for when */
-    float hi_f;                          /* the white line, where it is (GLIDE slides it) */
-} lv;
-/* the colours (HOME + K1): each a run of six from the front line to the back, and the dark its fill sinks into */
-static const uint32_t PALETTE[BG_N][7] = {
-    {0xEC3440u, 0xFF8C1Eu, 0xFFD82Eu, 0x50C85Au, 0x3880F4u, 0x9658E2u, 0x120A24u},   /* RAINBOW */
-    {0xFFD25Au, 0xFF8C3Cu, 0xF0506Eu, 0xC8327Eu, 0x8A2E96u, 0x4C2C8Cu, 0x1E0A1Cu},   /* SUNSET */
-    {0x8CF5E6u, 0x3CD2DCu, 0x2C9CEAu, 0x2464D6u, 0x343CAAu, 0x2A2478u, 0x061630u},   /* OCEAN */
-    {0xD2EB5Au, 0x82CD3Cu, 0x3CA550u, 0x2E8A6Au, 0x50783Cu, 0x3C5A32u, 0x081A0Cu},   /* FOREST */
-    {0xFF8CC8u, 0xFFB4E0u, 0xD2A0FFu, 0x9CD2FFu, 0x9CF0CCu, 0xFFEB9Cu, 0x2A1430u},   /* CANDY */
-    {0xB4C8FFu, 0x7C8CF5u, 0x5C50D8u, 0x4834A8u, 0x3A2680u, 0x2C1C60u, 0x06061Au},   /* NIGHT */
-    {0xFFF0A0u, 0xFFD030u, 0xFF9020u, 0xF05020u, 0xC82818u, 0x8C1010u, 0x1A0604u},   /* FIRE */
-    {0xFFFFFFu, 0xDCDCDCu, 0xB4B4B4u, 0x8C8C8Cu, 0x6E6E6Eu, 0x505050u, 0x0E0E0Eu},   /* MONO */
-};
-
-static uint32_t palette_at(float u)      /* 0 the front .. 1 the back */
+static void terrain_draw(int32_t top_y)   /* from row top_y down (the band above it, when it shows), a strip at a
+                                            time (screen.c fills each) */
 {
-    const uint32_t *pl = PALETTE[set.bg];
-    float p = fm_clampf(u, 0.0f, 1.0f) * 5.0f;
-    uint32_t i = (uint32_t)p;
-    if (i >= 5u)
-        return pl[5];
-    return rgb_mix(pl[i], pl[i + 1u], p - (float)i);
-}
-
-static uint32_t sepia(uint32_t c)        /* RADIO: an old photo */
-{
-    float l = (float)((c >> 16) * 3u + (c >> 8 & 255u) * 6u + (c & 255u)) * 0.1f;
-    return (uint32_t)(l * 1.0f) << 16 | (uint32_t)(l * 0.8f) << 8 | (uint32_t)(l * 0.56f);
-}
-
-static uint16_t shade565(uint16_t c, float f)
-{
-    uint32_t r = (uint32_t)((float)(c >> 11) * f), g = (uint32_t)((float)(c >> 5 & 63u) * f),
-             b = (uint32_t)((float)(c & 31u) * f);
-    return (uint16_t)(r << 11 | g << 5 | b);
-}
-
-static float atan2_turns(float y, float x)   /* the angle of (x, y), 0 .. 1 of a turn */
-{
-    float ax = fm_fabsf(x), ay = fm_fabsf(y), a, q, r;
-    if (ax < 1e-9f && ay < 1e-9f)
-        return 0.0f;
-    a = (ax < ay ? ax : ay) / (ax < ay ? ay : ax);
-    q = a * a;
-    r = ((-0.0464964749f * q + 0.15931422f) * q - 0.327622764f) * q * a + a;   /* atan, on 0 .. 1 */
-    if (ay > ax)
-        r = 1.5707963f - r;
-    if (x < 0.0f)
-        r = 3.1415927f - r;
-    if (y < 0.0f)
-        r = -r;
-    r *= 1.0f / FM_TWO_PI;
-    return r < 0.0f ? r + 1.0f : r;
-}
-
-/* a friend's sculpt, unpacked into sc_buf (blender_friends.py, write: what the packed bytes are), and each point's
- * surface direction worked out again from the edge: round the upright axis from the points either side of it, up or
- * down from how the edge narrows or widens from the slice below to the one above */
-static void sculpt_unpack(int32_t n)
-{
-    static uint8_t fill[SCULPT_ANG];
-    const uint8_t *s = &SCULPT_DATA[SCULPT_AT[n]];
-    const float unit = SCULPT_UNIT[n], ur = unit * 127.0f / 255.0f, dy = 1.44f / (float)(SCULPT_ROWS - 1u);
-    uint32_t o = 0, row, i, k;
-    int32_t pc;
-    sc_foot = 0;
-    for (row = 0; row < SCULPT_ROWS; row++) {
-        sc_row[row] = o;
-        pc = *s++;
-        sc_buf[o++] = (uint8_t)pc;
-        if (pc)
-            sc_foot = (int32_t)row;
-        for (; pc > 0; pc--) {
-            uint8_t *pt = &sc_buf[o + 2u];
-            uint32_t how = s[2], cnt = how ? SCULPT_HALF : SCULPT_ANG, ni = 0;
-            int32_t v;
-            sc_buf[o] = s[0];
-            sc_buf[o + 1u] = s[1];
-            s += 3;
-            o += 2u + 3u * SCULPT_ANG;
-#define NIB() ((s[ni >> 1] >> ((ni & 1u) ? 0 : 4)) & 15u)
-            for (k = 0; k < SCULPT_ANG; k++)
-                fill[k] = 0;
-            v = (int32_t)NIB() << 4;
-            ni++;
-            v |= (int32_t)NIB();
-            ni++;
-            for (i = 0; i < cnt; i++) {  /* the edge, by the angles kept */
-                uint32_t at = how == 1u ? (SCULPT_ANG * 3u / 4u + i) % SCULPT_ANG : i;
-                if (i) {
-                    uint32_t x = NIB();
-                    ni++;
-                    if (x == 15u) {
-                        v = (int32_t)NIB() << 4;
-                        ni++;
-                        v |= (int32_t)NIB();
-                        ni++;
-                    } else {
-                        v += (x & 1u) ? -(int32_t)((x + 1u) >> 1) : (int32_t)(x >> 1);
-                    }
-                }
-                pt[at * 3u] = (uint8_t)v;
-                fill[at] = 1;
-            }
-#undef NIB
-            s += (ni + 1u) >> 1;
-            for (k = 0; k < SCULPT_ANG && how; k++)   /* and the rest, mirrored */
-                if (!fill[k])
-                    pt[k * 3u] = pt[((how == 1u ? SCULPT_ANG / 2u + SCULPT_ANG - k : SCULPT_ANG - k) % SCULPT_ANG) * 3u];
-            for (k = 0; k < SCULPT_ANG;) {   /* the colours: runs */
-                uint32_t b = *s++, run = (b & 15u) + 1u, j;
-                for (j = 0; j < run && k < SCULPT_ANG; j++, k++)
-                    pt[k * 3u + 2u] = (uint8_t)(b & 0xF0u);
-            }
-        }
-    }
-    for (row = 0; row < SCULPT_ROWS; row++) {   /* the surface's directions */
-        uint32_t at = sc_row[row] + 1u;
-        for (pc = sc_buf[sc_row[row]]; pc > 0; pc--, at += 2u + 3u * SCULPT_ANG) {
-            float cx = (float)(int8_t)sc_buf[at] * unit, cz = (float)(int8_t)sc_buf[at + 1u] * unit;
-            uint8_t *pt = &sc_buf[at + 2u];
-            const uint8_t *nb[2] = {0, 0};   /* the piece nearest it in the slice above, and below */
-            float nbx[2] = {0}, nbz[2] = {0};
-            uint32_t side;
-            for (side = 0; side < 2u; side++) {
-                int32_t r2 = (int32_t)row + (side ? 1 : -1), q;
-                float best = 1e9f;
-                uint32_t a2;
-                if (r2 < 0 || r2 >= (int32_t)SCULPT_ROWS)
-                    continue;
-                a2 = sc_row[r2] + 1u;
-                for (q = sc_buf[sc_row[r2]]; q > 0; q--, a2 += 2u + 3u * SCULPT_ANG) {
-                    float x2 = (float)(int8_t)sc_buf[a2] * unit, z2 = (float)(int8_t)sc_buf[a2 + 1u] * unit;
-                    float dd = (x2 - cx) * (x2 - cx) + (z2 - cz) * (z2 - cz);
-                    if (dd < best) {
-                        best = dd;
-                        nb[side] = &sc_buf[a2 + 2u];
-                        nbx[side] = x2 - cx;
-                        nbz[side] = z2 - cz;
-                    }
-                }
-            }
-            for (k = 0; k < SCULPT_ANG; k++) {
-                uint32_t kp = (k + 1u) % SCULPT_ANG, km = (k + SCULPT_ANG - 1u) % SCULPT_ANG;
-                float tx = (float)pt[kp * 3u] * sc_kc[kp] - (float)pt[km * 3u] * sc_kc[km];
-                float tz = (float)pt[kp * 3u] * sc_ks[kp] - (float)pt[km * 3u] * sc_ks[km];
-                float r0 = (float)pt[k * 3u] * ur, ra, rb, sl, up;
-                ra = nb[0] ? (float)nb[0][k * 3u] * ur + nbx[0] * sc_kc[k] + nbz[0] * sc_ks[k] : 0.0f;   /* above */
-                rb = nb[1] ? (float)nb[1][k * 3u] * ur + nbx[1] * sc_kc[k] + nbz[1] * sc_ks[k] : 0.0f;   /* below */
-                sl = (nb[0] && nb[1]) ? (rb - ra) / (2.0f * dy) : nb[1] ? (rb - r0) / dy * 0.5f + (r0 - 0.0f) / dy * 0.5f
-                                                                        : (r0 - ra) / dy * 0.5f - r0 / dy * 0.5f;
-                if (!nb[0] && !nb[1])
-                    sl = 0.0f;
-                up = sl / fm_sqrtf(1.0f + sl * sl);
-                pt[k * 3u + 1u] = (uint8_t)((int32_t)(atan2_turns(-tx, tz) * 256.0f + 0.5f) & 255);
-                pt[k * 3u + 2u] = (uint8_t)((pt[k * 3u + 2u] & 0xF0u) |
-                                            (uint32_t)fm_clampf((up + 1.0f) * 7.5f + 0.5f, 0.0f, 15.0f));
-            }
-        }
-    }
-    sc_n = n;
-    sc_kept = sc_face = 0;
-}
-
-static void sculpt_patch(uint32_t j)     /* one of the face's patches on (see SCULPT_FX) */
-{
-    const uint8_t *s = &SCULPT_FX[SCULPT_FX_AT[(uint32_t)sc_n * 3u + j]], *e = &SCULPT_FX[SCULPT_FX_AT[(uint32_t)sc_n * 3u + j + 1u]];
-    while (s + 4 <= e) {                 /* runs: slice, piece, first angle, count, then the colours two to a byte */
-        uint32_t row = s[0], pc = s[1], a = s[2], cnt = s[3], i;
-        s += 4;
-        if (row < SCULPT_ROWS && pc < sc_buf[sc_row[row]]) {
-            uint32_t base = sc_row[row] + 1u + pc * (2u + 3u * SCULPT_ANG) + 2u;
-            for (i = 0; i < cnt && sc_kept < SC_KEEP; i++) {
-                uint32_t at = base + ((a + i) % SCULPT_ANG) * 3u + 2u, c = (s[i >> 1] >> ((i & 1u) ? 0 : 4)) & 15u;
-                sc_keep_at[sc_kept] = (uint16_t)at;
-                sc_keep[sc_kept++] = sc_buf[at];
-                sc_buf[at] = (uint8_t)(c << 4 | (sc_buf[at] & 15u));
-            }
-        }
-        s += (cnt + 1u) >> 1;
-    }
-}
-
-static void sculpt_face(uint32_t want)   /* bit 0: eyes shut; bits 1-2: the mouth, 0 shut, 1 a little open, 2 wide */
-{
-    if (sc_n < 0 || want == sc_face)
-        return;
-    while (sc_kept) {                    /* what is on, off again (the last kept, put back first) */
-        sc_kept--;
-        sc_buf[sc_keep_at[sc_kept]] = sc_keep[sc_kept];
-    }
-    if (want & 1u)
-        sculpt_patch(0);
-    if (want >> 1 & 3u)
-        sculpt_patch(want >> 1 & 3u);
-    sc_face = want;
-}
-
-static void sculpt_init(void)
-{
-    int32_t k;
-    for (k = 0; k < 256; k++) {
-        sc_cos[k] = fm_cosf((float)k * FM_TWO_PI / 256.0f);
-        sc_sin[k] = fm_sinf((float)k * FM_TWO_PI / 256.0f);
-    }
-    for (k = 0; k < (int32_t)SCULPT_ANG; k++) {
-        float t = (float)k * FM_TWO_PI / (float)SCULPT_ANG, ph = t + SCULPT_WARP * fm_cosf(t);
-        sc_kc[k] = fm_cosf(ph);
-        sc_ks[k] = fm_sinf(ph);
-    }
-}
-
-/* the line's slice of the friend: each piece's edge turned round the figure's upright axis, the nearest wins, into
- * prof (screen pixels up) and tpix, lit by how each point faces the light; rb is the line's rainbow */
-static void sculpt_row(int32_t d, float g, float ca, float sa, float *prof, uint16_t rb)
-{
-    float v = (float)(SCULPT_ROWS - 1) + 8.0f - g * ((float)(SCULPT_ROWS - 1) + 42.0f);   /* (its own height) */
-    const float unit = SCULPT_UNIT[sc_n], ur = unit * 127.0f / 255.0f;
-    int32_t row = (int32_t)(v + 0.5f), n, k;
-    const uint8_t *p;
-    float sink = 1.0f;
-    if (v < -0.5f || row < 0 || row >= (int32_t)SCULPT_ROWS)
-        return;
-    if (sc_foot - row < SC_FOOT) {       /* near its foot the figure eases down into the ground, so its front
-                                            carries on into the landscape instead of standing on a wall */
-        float u = fm_clampf((float)(sc_foot - row) / (float)SC_FOOT, 0.0f, 1.0f);
-        sink = u * u * (3.0f - 2.0f * u);
-    }
-    p = &sc_buf[sc_row[row]];
-    for (n = *p++; n > 0; n--, p += 2u + 3u * SCULPT_ANG) {
-        const uint8_t *pt = p + 2;
-        float cx = (float)(int8_t)p[0] * unit, cz = (float)(int8_t)p[1] * unit, psx = 0.0f, pz = 0.0f;
-        for (k = 0; k <= (int32_t)SCULPT_ANG; k++) {
-            int32_t kk = k % (int32_t)SCULPT_ANG;
-            float r = (float)pt[kk * 3] * ur, x = cx + r * sc_kc[kk], z = cz + r * sc_ks[kk];
-            float sx = 120.0f + (x * ca + z * sa) * SC_PX, sz = (z * ca - x * sa + SC_LIFT) * SC_PX * SC_UP * sink;
-            if (k) {
-                int32_t lo = (int32_t)(psx < sx ? psx : sx), hi = (int32_t)(psx < sx ? sx : psx), cx2;
-                for (cx2 = lo; cx2 <= hi; cx2++) {
-                    float t = sx != psx ? fm_clampf(((float)cx2 - psx) / (sx - psx), 0.0f, 1.0f) : 0.0f;
-                    float zc = pz + (sz - pz) * t;
-                    if (cx2 < 0 || cx2 >= 240 || zc < prof[cx2])
-                        continue;
-                    prof[cx2] = zc;
-                    {                    /* the light, from in front and to the left whichever way it faces: its colour
-                                            where the light falls, the line's rainbow in its shade */
-                        const uint8_t *q = &pt[(t < 0.5f ? (k - 1) % (int32_t)SCULPT_ANG : kk) * 3];
-                        float up = ((float)(q[2] & 15u) - 7.5f) * (1.0f / 7.5f);
-                        float flat = fm_sqrtf(fm_clampf(1.0f - up * up, 0.0f, 1.0f));
-                        float ox = sc_cos[q[1]] * flat, oz = sc_sin[q[1]] * flat;
-                        float nx = ox * ca + oz * sa, nz = oz * ca - ox * sa, lam = -0.45f * nx + 0.89f * nz;
-                        uint16_t col = SCULPT_PAL[sc_n][q[2] >> 4];
-                        tpix[d][cx2] = lam > 0.15f ? shade565(col, 0.8f + 0.2f * lam)
-                                                   : shade565(rb, lam > -0.25f ? 0.85f : 0.6f);
-                    }
-                }
-            }
-            psx = sx;
-            pz = sz;
-        }
-    }
-}
-
-/* The landscape for this frame. The pedals change it too, each its own way: ECHO a fainter copy of the ripples
- * just behind them (PING PONG on alternate sides), CHORUS the colours shimmer, JET a bright band sweeps back, DRIVE the ripples swell and clip (FUZZ
- * fizzes), TREMOLO the light pulses, VIBRATO the ripples sway, REVERSE the friend turns backwards, HALL all swells
- * slowly and glows, CRUSH it goes blocky, RADIO it goes old-photo brown. And the voice pedals: WARP more ripples
- * (SYNC) or bunched ones (BEND), UNISON the lines out of step, GLIDE the white line sliding to its place, FILTER the
- * ripples smoother
- * (LOW PASS) or spikier (HIGH PASS). */
-static void terrain_geom(float pos)
-{
-    static float prof[240];
-    uint32_t now = plat_ms(), sounding = wt_sounding();
-    uint32_t e_echo = fx_get(FX_ECHO), e_mod = fx_get(FX_MOD), e_drive = fx_get(FX_DRIVE), e_wob = fx_get(FX_WOBBLE),
-             e_verb = fx_get(FX_VERB), e_lofi = fx_get(FX_LOFI), v_warp = wt_vget(WV_WARP),
-             v_uni = wt_vget(WV_UNISON), v_filt = wt_vget(WV_FILTER);
-    int32_t d, x;
-    float base_pos = fm_clampf(CREW[set.friend].sound.shape0 + ((float)set.knob[0] / KNOB_STEPS - 0.5f) * 1.2f, 0.0f, 1.0f);
-    float level = fm_clampf(wt_level() * 3.0f, 0.0f, 1.0f);
-    float amp = (3.5f + 22.0f * level) * (e_drive ? 1.35f : 1.0f);   /* the ripple: it swells with the sound */
-    float ang = FM_TWO_PI * (float)(now % 9000u) * (1.0f / 9000.0f);   /* all the way round, every nine seconds */
-    float ca, sa;
-    float swell = (float)(now % (e_verb == 2u ? 6400u : 3200u)) / (e_verb == 2u ? 6400.0f : 3200.0f), kick;
-    float glow = e_verb == 2u ? 0.22f : 0.0f;
-    float shimmer = (float)(now % 1400u) * (1.0f / 1400.0f), sweep = (float)(now % 2000u) * (1.0f / 2000.0f);
-    float pulse = e_wob == 1u ? 0.5f * (0.5f + 0.5f * fm_sin_turns((float)(now % 560u) * (1.0f / 560.0f))) : 0.0f;
-    float sway = (float)(now % 800u) * (1.0f / 800.0f), cycles = v_warp == 1u ? 2.0f : 1.0f;
-    uint32_t dark = PALETTE[set.bg][6];
-    int hi, rest;
-    if (e_verb == 1u)                    /* REVERSE: the other way round */
-        ang = -ang;
-    ca = fm_cosf(ang);
-    sa = fm_sinf(ang);
-    if (sc_cos[0] == 0.0f)
-        sculpt_init();
-    if (sounding & ~lv.sounding)         /* a new note (the mouth opens wide) */
-        lv.kick_at = now;
-    lv.sounding = sounding;
-    kick = (float)(now - lv.kick_at) * (1.0f / 650.0f);
-    hi = pos >= 0.0f ? (int)((1.0f - pos) * (nl - 1) + 0.5f) : -1;
-    rest = (int)((1.0f - base_pos) * (nl - 1) + 0.5f);
-    if (hi >= 0 && wt_vget(WV_GLIDE) && lv.hi_f >= 0.0f) {   /* GLIDE: the white line slides to its place */
-        lv.hi_f += ((float)hi - lv.hi_f) * 0.12f;
-        hi = (int)(lv.hi_f + 0.5f);
-    } else {
-        lv.hi_f = (float)hi;
-    }
-    for (x = 0; x < (int32_t)SCULPT_N; x++)   /* a new friend: its sculpt unpacked */
-        if (SCULPT_FOR[x] == set.friend && x != sc_n)
-            sculpt_unpack(x);
-    if (sc_n < 0)
-        return;
-    {                                    /* the face: a blink every few seconds; singing, the mouth open with the sound,
-                                            wide for a moment at each new note */
-        uint32_t want = 0;
-        if (lv.blink_at == 0u || now > lv.blink_at + 150u) {   /* (the last one over: when the next is) */
-            lv.seed = lv.seed * 1664525u + 1013904223u;
-            lv.blink_at = now + 2200u + (lv.seed >> 16) % 3800u;
-        }
-        if (now >= lv.blink_at && now < lv.blink_at + 150u)
-            want |= 1u;
-        if (sounding)
-            want |= (kick < 0.25f || level > 0.5f ? 2u : 1u) << 1;
-        sculpt_face(want);
-    }
-    for (d = 0; d < nl; d++) {
-        float z = (float)d / (nl - 1), g = 1.0f - z, near = 0.0f, a, pu = 1.0f - z;
-        float base = 240.0f - g * 260.0f + (2.5f + 4.0f * level) * fm_sin_turns(swell - g * 1.5f);   /* past the top */
-        float fp = (1.0f - z) * (WT_FRAMES - 1u), ff, off = 0.0f;
-        uint32_t f0 = (uint32_t)fp, back, c;
-        const int16_t *wa, *wb;
-        if (e_mod == 1u)                 /* CHORUS: the colours shimmer */
-            pu += 0.12f * fm_sin_turns(shimmer + g * 2.0f);
-        c = palette_at(pu);              /* the front the palette's first, the back its last */
-        if (e_mod == 2u) {               /* JET: a bright band sweeping from the front to the back */
-            float t = fm_fabsf(g - sweep) * (1.0f / 0.08f);
-            if (t < 1.0f)
-                c = rgb_mix(c, 0xFFFFFFu, 0.6f * (1.0f - t));
-        }
-        if (pulse > 0.0f)                /* TREMOLO: the light pulses */
-            c = rgb_mix(c, dark, pulse);
-        if (e_lofi == 2u)                /* RADIO: old-photo brown */
-            c = sepia(c);
-        if (hi >= 0) {                   /* the line playing the wave now leaps the most */
-            float t = (float)(d - hi) * (1.0f / 4.0f);
-            near = 1.0f / (1.0f + t * t);
-        }
-        if (e_wob == 2u)                 /* VIBRATO: the ripples sway */
-            off += 0.05f * fm_sin_turns(sway + g * 1.5f);
-        if (v_uni)                       /* UNISON: each line a little out of step with the next */
-            off += (d & 1 ? 0.03f : -0.03f) * (float)v_uni;
-        a = amp * (1.0f + 1.6f * near * level);
-        for (x = 0; x < 240; x++) {
-            prof[x] = 0.0f;
-            tpix[d][x] = NONE;
-        }
-        sculpt_row(d, g, ca, sa, prof, c565(c));
-        if (f0 >= WT_FRAMES - 1u)
-            f0 = WT_FRAMES - 2u;
-        ff = fp - (float)f0;
-        wa = wt_frame(f0);
-        wb = wt_frame(f0 + 1u);
-        for (x = 0; x < 240; x++) {
-            float u = (float)x * (1.0f / 239.0f), taper = fm_sqrtf(fm_sin_turns(u * 0.5f)), uw = u, si, fr, w, y;
-            int32_t jj;
-            uint32_t j;
-            if (e_lofi == 1u)            /* CRUSH: the ripples in steps */
-                uw = (float)(x / 8 * 8) * (1.0f / 239.0f);
-            if (v_warp == 2u)            /* BEND: the ripples bunched to the left */
-                uw = uw * uw;
-            si = (uw * cycles + ui.flow + g * 0.35f + off + 2.0f) * WT_LEN;   /* (each line a little on: the ripples roll) */
-            jj = (int32_t)si;
-            j = (uint32_t)jj % WT_LEN;
-            fr = si - (float)jj;
-            {
-                float s0 = wa[j] + (wa[j + 1u] - wa[j]) * fr, s1 = wb[j] + (wb[j + 1u] - wb[j]) * fr;
-                w = (s0 + (s1 - s0) * ff) * (1.0f / 32768.0f);
-            }
-            if (e_echo) {                /* ECHO: a fainter copy just behind (PING PONG: on alternate sides) */
-                float se = si - (e_echo == 2u && (d & 1) ? -0.09f : 0.09f) * WT_LEN, fe, e0, e1;
-                int32_t je = (int32_t)se;
-                uint32_t k2 = (uint32_t)je % WT_LEN;
-                fe = se - (float)je;
-                e0 = wa[k2] + (wa[k2 + 1u] - wa[k2]) * fe;
-                e1 = wb[k2] + (wb[k2 + 1u] - wb[k2]) * fe;
-                w += 0.5f * (e0 + (e1 - e0) * ff) * (1.0f / 32768.0f);
-            }
-            if (v_filt) {                /* FILTER: the ripples smoothed (LOW PASS), or only their edges (HIGH PASS) */
-                uint32_t j1 = (j + WT_LEN - 8u) % WT_LEN, j2 = (j + 8u) % WT_LEN;
-                float m = (w + (wa[j1] + wa[j2]) * (1.0f / 32768.0f)) * (1.0f / 3.0f);
-                w = v_filt == 1u ? m : (w - m) * 2.2f;
-            }
-            if (e_drive) {               /* DRIVE: the ripples clipped flat */
-                w = fm_clampf(w * 2.4f, -0.7f, 0.7f);
-                if (e_drive == 2u)       /* FUZZ: and fizzing */
-                    w += (float)((int32_t)(((uint32_t)x * 2654435761u ^ (uint32_t)d * 40503u ^ (now / 50u) * 97u) >> 28) - 8) * 0.03f;
-            }
-            y = base - prof[x] - (w * 0.8f + 0.25f) * a * taper;
-            if (e_lofi == 1u)
-                y = (float)(((int32_t)y + 512) / 4 * 4 - 512);
-            ty[d][x] = (int16_t)y;
-        }
-        switch (set.fill) {              /* the fill under each line (HOME + K2) */
-        case 1u: back = rgb_mix(c, dark, 0.93f - glow); break;                       /* DARK */
-        case 2u: back = rgb_mix(c, dark, 0.22f + 0.2f * g - glow * 0.5f); break;     /* GLOW */
-        case 3u: back = rgb_mix(c, dark, (d & 1 ? 0.3f : 0.9f) - glow); break;       /* STRIPES */
-        case 4u: back = c; break;                                                    /* SOLID */
-        default: back = rgb_mix(c, dark, 0.6f + 0.25f * g - glow); break;            /* RAINBOW */
-        }
-        tfill[d] = c565(back);
-        if (d == hi)                     /* the wave playing now: white */
-            tcol[d] = 0xFFFFu;
-        else if (hi < 0 && d == rest)    /* nothing playing: where a note would start, softly */
-            tcol[d] = c565(rgb_mix(c, 0xFFFFFFu, 0.5f));
-        else if (set.fill == 4u)         /* (SOLID: the line lighter than its fill) */
-            tcol[d] = c565(rgb_mix(c, 0xFFFFFFu, 0.4f));
-        else
-            tcol[d] = c565(c);
-    }
-}
-
-static void terrain_draw(int32_t top_y)   /* from row top_y down (the band above it, when it shows) */
-{
-    int32_t y0, x, d, y;
-    uint16_t under = swap16(tfill[0]);   /* (no sky: the back line's dark, in case a ripple dips below the top) */
+    int32_t y0;
     for (y0 = top_y; y0 < 240; y0 += 56) {
-        int32_t h = 240 - y0 < 56 ? 240 - y0 : 56, r;
+        int32_t h = 240 - y0 < 56 ? 240 - y0 : 56;
         cv_begin(240, (uint32_t)h, 0);
-        for (r = 0; r < h * 240; r++)
-            cv_px[r] = under;
-        for (x = 0; x < 240; x++) {      /* each column, front to back: what is higher than all in front shows */
-            int32_t top = 240;
-            for (d = nl - 1; d >= 0; d--) {
-                y = ty[d][x];
-                if (y >= top)
-                    continue;
-                {
-                    int32_t a = y < y0 ? y0 : y, b = top > y0 + h ? y0 + h : top, yy;
-                    uint16_t p = tpix[d][x];
-                    uint16_t lc = swap16(p != NONE && tcol[d] != 0xFFFFu ? p : tcol[d]);   /* (swapped: the canvas) */
-                    uint16_t fc = swap16(set.fill == 4u && p != NONE ? p : tfill[d]);   /* (SOLID: the friend solid too) */
-                    for (yy = a; yy < b; yy++)
-                        cv_px[(yy - y0) * 240 + x] = yy == y ? lc : fc;
-                }
-                top = y;
-            }
-        }
+        screen_strip(cv_px, y0, h);
         cv_blit(0, (uint32_t)y0);
     }
 }
@@ -1118,7 +648,15 @@ void app_frame(void)
     }
     if (ui.flow >= 1.0f)
         ui.flow -= 1.0f;
-    terrain_geom(pos);
+    {
+        screen_in_t si;
+        si.friend = set.friend;
+        si.bg = set.bg;
+        si.fill = set.fill;
+        si.base_pos = fm_clampf(CREW[set.friend].sound.shape0 + ((float)set.knob[0] / KNOB_STEPS - 0.5f) * 1.2f, 0.0f, 1.0f);
+        si.flow = ui.flow;
+        screen_geom(&si, pos);
+    }
     terrain_draw(ui.band_shown ? BAND_H : 0);
     ui.frames++;
     if (now - ui.fps_at >= 1000u) {
@@ -1163,7 +701,7 @@ int app_expect(const char *what, int *got)
     else if (!strcmp(what, "table"))
         *got = set.table;
     else if (!strcmp(what, "mouth"))    /* the face's mouth: 0 shut, 1 a little open, 2 wide */
-        *got = (int)(sc_face >> 1 & 3u);
+        *got = (int)screen_mouth();
     else if (!strncmp(what, "fx", 2))   /* fxN: pedal N's flavour */
         *got = (int)fx_get((uint32_t)atoi(what + 2));
     else if (!strcmp(what, "cores"))
