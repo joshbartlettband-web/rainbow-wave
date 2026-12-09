@@ -28,7 +28,8 @@ import numpy as np
 from PIL import Image
 
 APP = Path(__file__).resolve().parents[1]
-ROWS, ANG, LOOPS = 80, 80, 3           # LOOPS: pieces a slice can hold (Ducky's neck and tail, Boombox's handle)
+ROWS, ANG, LOOPS = 80, 80, 6           # LOOPS: pieces a slice can hold (Ducky's neck and tail, Boombox's handle, a
+                                       # train's wheels, a camel's legs: three dropped the fourth leg and wheel)
 PAL = {"velvet": (10, 6, 16), "yellow": (255, 218, 41), "amber": (238, 165, 24), "orange": (255, 133, 32),
        "rust": (213, 89, 24), "white": (255, 255, 255), "pink": (255, 137, 197), "ink": (49, 24, 57),
        "pupil": (24, 20, 32)}                 # Ducky's own colours (its picture's), the velvet, white for the eyes

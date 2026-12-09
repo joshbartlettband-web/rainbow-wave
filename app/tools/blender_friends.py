@@ -54,6 +54,8 @@ class Part:
         self.obj, self.colour, self.eye = obj, colour, False
 
     def rgb(self, p):
+        if callable(self.colour) and FIT[3]:   # (fitted: the colour is the model's own, where it was built)
+            p = FIT[0] + (np.array(p, float) - FIT[0] - FIT[2]) / FIT[1]
         return self.colour(*p) if callable(self.colour) else self.colour
 
 
@@ -259,7 +261,7 @@ def kitty():
         parts.append(rod((s * 0.36, 0.26, 0), (s * 0.52, 0.64, 0), 0.20, ORANGE, r2=0.01))      # the ears
         parts.append(rod((s * 0.37, 0.28, 0.1), (s * 0.50, 0.58, 0.08), 0.11, LIGHTPINK, r2=0.01))
         for k in (0, 1):                                                                     # the whiskers
-            parts.append(rod((s * 0.30, -0.26 - 0.06 * k, 0.36), (s * 0.86, -0.20 - 0.12 * k, 0.22), 0.014, BROWN))
+            parts.append(rod((s * 0.30, -0.26 - 0.06 * k, 0.36), (s * 0.86, -0.20 - 0.12 * k, 0.22), 0.024, BROWN))   # (thick enough for a slice to keep)
     parts += [blob((0, -0.30, 0.30), (0.34, 0.22, 0.2),
                    painted(CREAM, (smile(0, -0.38, 0.4, 0.12), BROWN))),                     # the muzzle
               blob((0, -0.18, 0.48), (0.07, 0.05, 0.05), ROSE)]                              # the nose
@@ -411,18 +413,34 @@ def april():
 
 
 def flytrap():
-    """Flytrap: green jaws open wide, teeth, in an orange pot"""
+    """Flytrap: a Venus flytrap's head looking right, as the icon's does, its two lobes hinged at the back and open
+    wide, pink inside, a row of long bristles round each rim, big eyes on top near the hinge; a stem with two leaves,
+    in an orange pot. (Before, the lobes lay nearly flat on each other with a pink blob between: a couple of lobes,
+    not a trap)"""
+    hinge = np.array((-0.30, 0.10, 0.0))
     parts = [rod((0, -0.76, 0), (0, -0.46, 0), 0.30, RUST, r2=0.38), ring((0, -0.46, 0), 0.38, 0.06, ORANGE),
-             blob((0, -0.46, 0), (0.34, 0.03, 0.34), BROWN), rod((0, -0.46, 0), (0, -0.08, 0), 0.05, DGREEN),
-             blob((-0.15, -0.32, 0.12), (0.14, 0.05, 0.08), GREEN, axis=(0, 0, 1), ang=-0.4),
-             blob((-0.05, 0.26, 0), (0.42, 0.16, 0.32), painted(GREEN, (lambda x, y, z: y < 0.2, LIME)), axis=(0, 0, 1), ang=-0.35),
-             blob((-0.05, -0.02, 0), (0.42, 0.14, 0.32), painted(GREEN, (lambda x, y, z: y > 0.04, LIME)), axis=(0, 0, 1), ang=0.25),
-             blob((0.0, 0.11, 0), (0.30, 0.08, 0.24), ROSE)]
-    for k in range(5):                                           # teeth, top and bottom
-        x = -0.38 + 0.15 * k
-        parts.append(rod((x, 0.16 - 0.25 * x, 0.18), (x, 0.08 - 0.25 * x, 0.18), 0.025, WHITE, r2=0.003))
-        parts.append(rod((x, 0.05 + 0.2 * x, 0.18), (x, 0.12 + 0.2 * x, 0.18), 0.025, WHITE, r2=0.003))
-    parts += [p for s in (1, -1) for p in eye_white((-0.15, 0.40, s * 0.13), 0.09, (-0.4, 0.4, s * 0.8), 0.05)]
+             blob((0, -0.46, 0), (0.34, 0.03, 0.34), BROWN), rod((0.0, -0.46, 0), (-0.20, -0.06, 0), 0.06, DGREEN),
+             blob((0.12, -0.30, 0.0), (0.15, 0.045, 0.09), GREEN, axis=(0, 0, 1), ang=0.5),
+             blob((-0.24, -0.26, 0.0), (0.13, 0.04, 0.08), GREEN, axis=(0, 0, 1), ang=-0.55),
+             blob(tuple(hinge + (0.17, 0.0, 0)), (0.10, 0.07, 0.16), DARK)]           # the throat, inside the hinge
+    for up, deg in ((1, 26), (-1, 20)):                          # the top lobe, the bottom one
+        a = math.radians(deg)
+        u = np.array((math.cos(a), up * math.sin(a), 0.0))       # from the hinge out to the lobe's tip
+        n = np.array((-u[1], u[0], 0.0))
+        n = n if n[1] * up > 0 else -n                           # its outside: up for the top lobe, down for the bottom
+        c = hinge + u * 0.40
+        inside = (lambda c=c, n=n: lambda x, y, z: (np.array((x, y, z)) - c) @ n < -0.015)()
+        parts.append(blob(tuple(c), (0.44, 0.12, 0.31), painted(GREEN, (inside, ROSE)), axis=(0, 0, 1),
+                          ang=math.atan2(u[1], u[0])))
+        for k in range(7):                                       # the bristles round its rim, leaning to meet the other's
+            t = math.radians(-78 + 26 * k)
+            rim = c + u * (0.44 * math.cos(t)) + np.array((0, 0, 0.31 * math.sin(t)))
+            out = unit(math.cos(t) * u + math.sin(t) * np.array((0, 0, 1.0)) - 0.55 * n)
+            parts.append(rod(tuple(rim - out * 0.02), tuple(rim + out * 0.15), 0.032, LIME, r2=0.004))
+        if up == 1:                                              # the eyes, on top toward the hinge
+            for sd in (1, -1):
+                e = c - u * 0.14 + n * 0.12 + np.array((0, 0, sd * 0.13))
+                parts += eye_white(tuple(e), 0.10, (0.45, 0.35, sd * 0.85), 0.055)
     return parts
 
 
@@ -669,6 +687,45 @@ HAND = {"DUCKY": ducky, "KITTY": kitty, "POM-POM": pompom, "WOBBLE": wobble, "ST
         "UNICORN": unicorn, "APRIL": april, "FLYTRAP": flytrap, "NIGHT LIGHT": nightlight, "BOOMBOX": boombox}
 
 
+# The slices run from 0.66 at the top to -0.78 at the foot, and -1 to 1 across: what is outside is cut off (Fox's
+# ear tips, Princess Ducky's crown, Caterpillar's antennae). A model taller or wider than that is made smaller, the same
+# way in every direction, standing where its feet were (fit); FIT is how (about where, how much, then how far up,
+# and whether at all), for the painted colours and the mouths.
+FIT = [np.zeros(3), 1.0, np.zeros(3), False]
+TOP, FOOT, SIDE = 0.655, -0.775, 0.99
+
+
+def fit(parts):
+    from mathutils import Matrix
+    bpy.context.view_layer.update()
+    dg = bpy.context.evaluated_depsgraph_get()
+    lo, hi = np.full(3, 9.0), np.full(3, -9.0)
+    for p in parts:
+        me = p.obj.evaluated_get(dg).to_mesh()
+        mw = p.obj.matrix_world
+        pts = np.array([((mw @ v.co).x, (mw @ v.co).z, -(mw @ v.co).y) for v in me.vertices])
+        lo, hi = np.minimum(lo, pts.min(0)), np.maximum(hi, pts.max(0))
+    foot = max(lo[1], FOOT)
+    s = min(1.0, (TOP - foot) / max(hi[1] - foot, 1e-6), SIDE / max(abs(lo[0]), hi[0], abs(lo[2]), hi[2]))
+    if lo[1] < FOOT:                     # (below the foot: up onto it, then the same)
+        s = min(s, (TOP - FOOT) / (hi[1] - lo[1]))
+        foot = lo[1]
+    if s == 1.0 and lo[1] >= FOOT:
+        return parts
+    lift = FOOT - foot if lo[1] < FOOT else 0.0
+    FIT[:] = [np.array((0.0, foot, 0.0)), s, np.array((0.0, lift, 0.0)), True]
+    m = Matrix.Translation(Vector(B(0, foot + lift, 0))) @ Matrix.Scale(s, 4) @ Matrix.Translation(Vector(B(0, -foot, 0)))
+    for p in parts:
+        p.obj.matrix_world = m @ p.obj.matrix_world
+        if hasattr(p, "c"):
+            p.c = FIT[0] + (p.c - FIT[0]) * s + FIT[2]
+            p.rad *= s
+    for k, (c, w, n, front) in enumerate(MOUTHS):
+        MOUTHS[k] = (FIT[0] + (c - FIT[0]) * s + FIT[2], w * s, n, front * s)
+    print(f"  fitted: {s:.3f} the size, lifted {lift:.3f}")
+    return parts
+
+
 def friends():
     """every friend in PRESET's order: modelled by hand (the first fourteen here, the rest in blender_crew.py), any
     not yet as plush from their icons"""
@@ -813,6 +870,10 @@ def crossings(tree, o, d, far=4.0):
         out.append(t)
 
 
+CRUMB = 3                                 # a piece this many cells or fewer is left out (a cone's point): it would take a
+                                          # place in the slice and draw nothing
+
+
 def slice_model(parts):
     """the slices. An eye set in a face (behind its ball, within a little more than its radius, there is the face) is
     left out of the shape and paints the face under it instead, as the icon draws it: seen along its gaze, each of
@@ -845,7 +906,7 @@ def slice_model(parts):
             ts = crossings(skin, (-1.6, y, z), (1, 0, 0))
             for a, b in zip(ts[0::2], ts[1::2]):
                 inside[j, (grid >= -1.6 + a) & (grid <= -1.6 + b)] = True
-        for l, cells in enumerate(SA.pieces(inside)[:LOOPS]):
+        for l, cells in enumerate([c for c in SA.pieces(inside) if len(c) > CRUMB][:LOOPS]):
             jz, ix = np.array(cells).T
             cx, cz = grid[ix].mean(), grid[jz].mean()
             cen[i, l] = cx, cz
@@ -1076,7 +1137,8 @@ def main():
         print(name, flush=True)
         bpy.ops.wm.read_factory_settings(use_empty=True)
         MOUTHS.clear()
-        parts = build()
+        FIT[:] = [np.zeros(3), 1.0, np.zeros(3), False]
+        parts = fit(build())
         paint_preview(parts)
         sheets.append((name, turntable(name)))
         if not only:

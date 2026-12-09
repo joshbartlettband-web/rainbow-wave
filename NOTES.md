@@ -50,6 +50,14 @@ pattern on a big flat face (Fire Truck's stripe, the bus's) can look wrong there
   eye set in a face is painted on it, not stuck out of it: on the screen each line's height is how far forward the
   friend comes, so a ball standing out of a face drags every line across it into a peak. Keep faces' features on
   fairly flat, forward-facing surfaces for the same reason (Donut's face sits below its hole, not beside it).
+- What a slice can hold: up to six pieces (`LOOPS` in sculpt_art.py; three dropped a fourth leg or wheel), pieces of
+  three cells or fewer left out (`CRUMB`), and each piece drawn as an outline round its own middle. So a part thinner
+  than about 0.04 is lost; a part full of holes (a ladder of rails and rungs) can't be followed and is lost too; and a
+  thin part joined to a body (a wing, an ear) keeps its shape better a hair apart from it. The slices run from 0.66
+  down to -0.78 and from -1 to 1 across: a model bigger than that is made smaller to fit, standing where its feet
+  were (`fit`). More pieces take more of the pool (`SCULPT_UNPACKED`, the largest friend's; Jellyfish's now).
+  `app/tools/model_check.py` measures what the slices lose of each friend (pieces dropped, parts lost, anything cut
+  off, the outlines' misses) and draws each one's outline: run it after changing a model.
 - The faces: blinking eyes and a singing mouth are patches of color written beside each friend's slices
   (`SCULPT_FX` in sculpt_art.h: eyes shut, mouth a little open, mouth wide), worked out in blender_friends.py
   (`face_fx`). Eyes are parts made by `eye()` and its kin; a mouth is wherever `smile()`, `mouth()`, `grin()` or

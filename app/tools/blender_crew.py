@@ -211,14 +211,16 @@ def spider():
 def butterfly():
     """Butterfly: purple upper wings with lilac spots, pink lower wings with yellow dots, a brown body"""
     def upper(s):
-        return lambda x, y, z: LILAC if ((x - s * 0.40) / 0.2) ** 2 + ((y - 0.25) / 0.2) ** 2 < 1 else PURPLE
+        return lambda x, y, z: LILAC if ((x - s * 0.46) / 0.2) ** 2 + ((y - 0.25) / 0.2) ** 2 < 1 else PURPLE
 
     def lower(s):
-        return lambda x, y, z: YELLOW if ((x - s * 0.30) / 0.09) ** 2 + ((y + 0.42) / 0.09) ** 2 < 1 else ROSE
+        return lambda x, y, z: YELLOW if ((x - s * 0.36) / 0.09) ** 2 + ((y + 0.42) / 0.09) ** 2 < 1 else ROSE
     parts = [blob((0, -0.16, 0.05), (0.07, 0.56, 0.07), BROWN), blob((0, 0.38, 0.05), (0.09, 0.08, 0.08), BROWN)]
     for s in (1, -1):
-        parts.append(blob((s * 0.42, 0.22, -0.02), (0.38, 0.34, 0.05), upper(s), axis=(0, 0, 1), ang=-s * 0.2))
-        parts.append(blob((s * 0.32, -0.42, -0.02), (0.28, 0.24, 0.05), lower(s)))
+        # (the wings a hair apart from the body: one piece each, so the screen keeps each one's shape; joined to the
+        # body they were one long thin piece, its ends lost)
+        parts.append(blob((s * 0.48, 0.22, -0.02), (0.38, 0.34, 0.06), upper(s), axis=(0, 0, 1), ang=-s * 0.2))
+        parts.append(blob((s * 0.38, -0.42, -0.02), (0.28, 0.24, 0.06), lower(s)))
         parts.append(rod((s * 0.03, 0.44, 0.05), (s * 0.22, 0.60, 0.05), 0.014, BROWN))
         parts.append(blob((s * 0.24, 0.62, 0.05), (0.05, 0.05, 0.05), ROSE))
         parts.append(blob((s * 0.035, 0.40, 0.12), (0.022, 0.022, 0.02), WHITE))
@@ -465,15 +467,17 @@ def whale():
 
 
 def octopus():
-    """Octopus: a round purple head with a pale spot, eyes with whites, a smile, curled arms"""
+    """Octopus: a round purple head with a pale spot, eyes with whites, a smile, and its eight arms curling out
+    beneath it in four pairs, side by side, as the icon's four bumps (eight apart were more than a slice can keep: the
+    screen dropped two at a time)"""
     head = painted(PURPLE, (lambda x, y, z: ((x + 0.25) / 0.14) ** 2 + ((y - 0.40) / 0.10) ** 2 < 1, LAV),
                    (smile(0, -0.14, 0.3, 0.1), INK))
-    parts = [blob((0, 0.08, 0), (0.48, 0.50, 0.44), head)]
+    parts = [blob((0, 0.08, 0), (0.48, 0.50, 0.44), head), blob((0, -0.32, 0), (0.40, 0.14, 0.36), PURPLE)]
     for k in range(8):
-        a = 2 * math.pi * (k + 0.5) / 8
+        a = 2 * math.pi * (k // 2 + 0.5) / 4 + (0.15 if k % 2 else -0.15)
         dx, dz = math.sin(a), math.cos(a)
-        parts.append(rod((0.30 * dx, -0.30, 0.25 * dz), (0.62 * dx, -0.66, 0.50 * dz), 0.10, PURPLE, r2=0.07))
-        parts.append(blob((0.66 * dx, -0.70, 0.54 * dz), (0.09, 0.07, 0.09), DPURPLE))
+        parts.append(rod((0.26 * dx, -0.30, 0.22 * dz), (0.58 * dx, -0.64, 0.48 * dz), 0.11, PURPLE, r2=0.08))
+        parts.append(blob((0.64 * dx, -0.66, 0.53 * dz), (0.10, 0.08, 0.10), DPURPLE))
     parts += whites([(-0.18, 0.04, 0.38), (0.18, 0.04, 0.38)], 0.11, 0.07)
     parts += cheeks((-0.34, 0.34), -0.06, 0.34)
     return parts
@@ -585,11 +589,12 @@ def trex():
                    (lambda x, y, z: y < -0.55 or z < -0.2, RUST))
     parts = [blob((0.10, -0.30, 0), (0.38, 0.42, 0.32), body), blob((-0.18, 0.32, 0), (0.42, 0.28, 0.28), ORANGE),
              rod((0.40, -0.45, 0), (0.80, -0.62, 0), 0.18, ORANGE, r2=0.03),
-             blob((-0.38, 0.16, 0.10), (0.20, 0.09, 0.16), CRIMSON), blob((-0.36, 0.13, 0.17), (0.08, 0.04, 0.05), ROSE)]
-    for k in range(4):                                           # the teeth, top and bottom
-        x = -0.52 + 0.08 * k
-        parts.append(rod((x, 0.24, 0.17), (x, 0.17, 0.19), 0.025, WHITE, r2=0.004))
-        parts.append(rod((x + 0.04, 0.07, 0.17), (x + 0.04, 0.13, 0.19), 0.022, WHITE, r2=0.004))
+             blob((-0.41, 0.17, 0), (0.21, 0.13, 0.23), CRIMSON), blob((-0.45, 0.12, 0), (0.11, 0.05, 0.13), ROSE)]
+    for k in range(5):                                           # the teeth round the open mouth, top and bottom (the
+        t = math.radians(-60 + 30 * k)                           # icon's big grin; they were small and few)
+        x, z = -0.41 - 0.18 * math.cos(t), 0.21 * math.sin(t)
+        parts.append(rod((x, 0.29, z), (x, 0.14, z), 0.045, WHITE, r2=0.006))
+        parts.append(rod((x, 0.05, z), (x, 0.18, z), 0.04, WHITE, r2=0.006))
     for sz in (1, -1):
         parts.append(rod((-0.15, -0.20, sz * 0.18), (-0.30, -0.24, sz * 0.22), 0.04, ORANGE))
         parts.append(blob((0.05, -0.70, sz * 0.18), (0.13, 0.10, 0.12), RUST))
@@ -754,9 +759,9 @@ def elephant():
     parts = [blob((0, 0.12, 0), (0.38, 0.42, 0.36), (180, 182, 205)),
              rod((0, -0.10, 0.22), (0, -0.66, 0.30), 0.14, (180, 182, 205), r2=0.10)]
     for s in (1, -1):
-        parts.append(blob((s * 0.52, 0.05, -0.06), (0.32, 0.38, 0.06), (180, 182, 205)))
-        parts.append(blob((s * 0.52, 0.05, -0.01), (0.22, 0.28, 0.03), LIGHTPINK))
-        parts.append(rod((s * 0.16, -0.24, 0.24), (s * 0.20, -0.52, 0.32), 0.04, CREAM, r2=0.01))
+        parts.append(blob((s * 0.52, 0.05, -0.06), (0.32, 0.38, 0.09), (180, 182, 205)))   # (thick enough to keep)
+        parts.append(blob((s * 0.52, 0.05, 0.02), (0.22, 0.28, 0.03), LIGHTPINK))
+        parts.append(rod((s * 0.16, -0.24, 0.24), (s * 0.20, -0.52, 0.32), 0.05, CREAM, r2=0.022))   # (tusks: kept whole)
         parts += eye_white((s * 0.16, 0.18, 0.30), 0.09, (s * 0.15, 0, 1), 0.055)
     parts += cheeks((-0.24, 0.24), 0.0, 0.28)
     return parts
@@ -1045,7 +1050,7 @@ def alleycat():
         parts.append(rod((s * 0.26, 0.42, 0), (s * 0.38, 0.70, 0), 0.14, LGREY, r2=0.01))
         parts.append(rod((s * 0.27, 0.44, 0.06), (s * 0.36, 0.64, 0.05), 0.07, LIGHTPINK, r2=0.01))
         for k in (0, 1):
-            parts.append(rod((s * 0.26, 0.06 - 0.05 * k, 0.28), (s * 0.66, 0.10 - 0.10 * k, 0.16), 0.012, INK))
+            parts.append(rod((s * 0.26, 0.06 - 0.05 * k, 0.28), (s * 0.66, 0.10 - 0.10 * k, 0.16), 0.022, INK))   # (thick enough to keep)
         parts += eye_white((s * 0.16, 0.24, 0.30), 0.09, (s * 0.15, 0, 1), 0.06)
     sing_at((0, 0.04, 0.33), 0.06)                          # (its mouth, to sing with)
     return parts
@@ -1210,9 +1215,9 @@ GOLDEN, ICE = (255, 178, 24), (213, 238, 255)
 
 
 def sparkle(c, r, colour=YELLOW):
-    """a little four-pointed twinkle"""
+    """a little four-pointed twinkle (its arms thick enough for a slice to keep: thinner, they were left out as crumbs)"""
     x, y, z = c
-    return [rod((x - r, y, z), (x + r, y, z), r * 0.25, colour), rod((x, y - r, z), (x, y + r, z), r * 0.25, colour),
+    return [rod((x - r, y, z), (x + r, y, z), r * 0.42, colour), rod((x, y - r, z), (x, y + r, z), r * 0.42, colour),
             blob((x, y, z), (r * 0.3,) * 3, WHITE)]
 
 
@@ -1327,9 +1332,9 @@ def triceratops():
     for k in range(5):
         a = math.pi * (0.15 + 0.7 * k / 4)
         parts.append(blob((-0.18 + 0.36 * math.cos(a), 0.18 + 0.36 * math.sin(a), -0.02), (0.07, 0.07, 0.07), YELLOW))
-    parts += [rod((-0.56, -0.06, 0), (-0.72, 0.08, 0), 0.04, CREAM, r2=0.005)]
+    parts += [rod((-0.56, -0.06, 0), (-0.72, 0.08, 0), 0.045, CREAM, r2=0.014)]   # (horns: points thick enough to keep)
     for sz in (1, -1):
-        parts.append(rod((-0.36, 0.06, sz * 0.10), (-0.48, 0.40, sz * 0.12), 0.05, CREAM, r2=0.005))
+        parts.append(rod((-0.36, 0.06, sz * 0.10), (-0.48, 0.40, sz * 0.12), 0.05, CREAM, r2=0.016))
     return parts
 
 
@@ -1417,11 +1422,11 @@ def firetruck():
              box((0.60, 0.06, 0.26), (0.13, 0.13, 0.03), 0.01, ICE), blob((0.60, 0.02, 0.26), (0.06, 0.06, 0.04), SKIN),
              blob((0.60, 0.10, 0.26), (0.08, 0.04, 0.05), YELLOW),
              rod((0.56, 0.28, 0), (0.56, 0.36, 0), 0.06, SLATE), blob((0.56, 0.40, 0), (0.06, 0.05, 0.05), ROSE)]
-    for sz in (1, -1):
-        parts.append(rod((-0.72, 0.12, sz * 0.12), (0.28, 0.12, sz * 0.12), 0.02, PALE))
-    for k in range(8):
-        x = -0.68 + 0.13 * k
-        parts.append(rod((x, 0.12, -0.12), (x, 0.12, 0.12), 0.015, PALE))
+    # the ladder: a solid plank, its rails and rungs painted on. (Rails and rungs as rods made one piece full of holes,
+    # which a slice's outline, drawn round its middle, can't follow: the screen lost the whole ladder)
+    ladder = painted(SLATE, (lambda x, y, z: abs(z) > 0.10 or ((x + 0.68) % 0.13) < 0.045, PALE))
+    parts += [box((-0.22, 0.11, 0), (0.50, 0.035, 0.15), 0.012, ladder),
+              rod((-0.50, 0.04, 0), (-0.50, 0.09, 0), 0.03, SLATE), rod((0.10, 0.04, 0), (0.10, 0.09, 0), 0.03, SLATE)]
     for x in (-0.44, 0.48):
         for sz in (1, -1):
             parts += wheel((x, -0.48, sz * 0.24), 0.17)
@@ -1484,7 +1489,7 @@ def goldducky():
                          (-0.24 + 0.16 * math.cos(a), 0.70, 0.16 * math.sin(a)), 0.035, YELLOW, r2=0.005))
     parts += [blob((-0.40, 0.56, 0), (0.035, 0.035, 0.03), RED), blob((-0.34, 0.56, 0.12), (0.03, 0.03, 0.03), SKY),
               blob((-0.34, 0.56, -0.12), (0.03, 0.03, 0.03), SKY)]
-    parts += sparkle((-0.80, 0.56, 0), 0.06) + sparkle((0.30, 0.60, 0), 0.06) + sparkle((0.50, 0.34, 0), 0.05) + \
+    parts += sparkle((-0.80, 0.56, 0), 0.06) + sparkle((0.30, 0.60, 0), 0.06) + sparkle((0.82, 0.52, 0), 0.05) + \
         sparkle((-0.80, -0.10, 0), 0.05)
     return parts
 
