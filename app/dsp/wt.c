@@ -65,6 +65,13 @@ typedef struct {
     float lfo;                           /* the wiggle's phase, 0..1 */
     uint32_t age;                        /* when it started: the oldest is taken first */
     float lp[2], bp[2];                  /* the filter, left and right */
+    /* where the last block left the things worked out once a block (the place in the table, the buddy's, the
+     * warp, the filter's cutoff): each block glides from there to its own, so none of them jumps. The envelope
+     * moves them, and an attack takes it from nothing to full inside one block: a jump there was a pop */
+    float fpl, bfpl, wal, fcl;
+    uint8_t fresh;                       /* just started: the first block starts where it is */
+    float ramp;                          /* the attack's own straight line, 0..1: the envelope is its S-curve, so the
+                                            attack has no corner at either end (a sine showed one as a tick) */
 } voice_t;
 enum { ENV_OFF, ENV_ATT, ENV_DEC, ENV_SUS, ENV_REL };
 
@@ -382,12 +389,24 @@ static void voice_start(voice_t *v, int32_t note, uint32_t vel, int glide)
     v->key = fm_clampf((float)(note - 60) / 36.0f, -1.0f, 1.0f);
     v->stage = ENV_ATT;
     v->age = ++age_now;
+    {                                    /* the attack goes on from the level the voice is at: a taken voice's is
+                                            where the S-curve reaches it (Newton's way, a few steps) */
+        float e = fm_clampf(v->env, 0.0f, 1.0f), r = e;
+        for (c = 0; c < 4u; c++) {
+            float d = 6.0f * r * (1.0f - r);
+            if (d < 0.05f)
+                break;
+            r = fm_clampf(r - (r * r * (3.0f - 2.0f * r) - e) / d, 0.0f, 1.0f);
+        }
+        v->ramp = r;
+    }
     if (v->env < 0.001f) {               /* a fresh voice starts at the top of its wave; a taken one goes on */
         for (c = 0; c < COPIES; c++)
             v->ph[c] = c * 0x33333333u;  /* (the copies apart, so they don't start as one) */
         v->sph = 0;
         v->lfo = 0.0f;
         v->lp[0] = v->lp[1] = v->bp[0] = v->bp[1] = 0.0f;
+        v->fresh = 1;
     }
 }
 
@@ -518,10 +537,10 @@ static void render(voice_t *v0, uint32_t nv, float (*out)[BLOCK_MAX])
         out[0][i] = out[1][i] = 0.0f;
     for (k = 0; k < nv; k++) {
         voice_t *v = &v0[k];
-        float pos, fp, ff, env = v->env, vel = v->vel, warp_amt = 0.0f, ffc = 0.0f;
-        uint32_t f0, mip = v->mip, lmask, bmask = 0;
-        float lenf, bff = 0.0f, blen = 0.0f;
-        const int16_t *a, *b, *ba = 0, *bb = 0;
+        float pos, fp, ff, bff = 0.0f, env = v->env, vel = v->vel, warp_amt = 0.0f, ffc = 0.0f;
+        uint32_t mip = v->mip, lmask, bmask = 0, fa = WT_FRAMES, bfa = WT_FRAMES;
+        float lenf, blen = 0.0f, bfp = 0.0f, dfp, dbfp = 0.0f, dwa, dfc, inv_n = 1.0f / (float)n;
+        const int16_t *a = 0, *b = 0, *ba = 0, *bb = 0;
         if (v->stage == ENV_OFF)
             continue;
         /* the place in the table, once a block: the envelope's sweep, the wiggle, how hard and how high */
@@ -532,10 +551,6 @@ static void render(voice_t *v0, uint32_t nv, float (*out)[BLOCK_MAX])
                         0.0f, 1.0f);
         v->pos = pos;
         fp = pos * (float)(WT_FRAMES - 1u);
-        f0 = (uint32_t)fp;
-        if (f0 >= WT_FRAMES - 1u)
-            f0 = WT_FRAMES - 2u;
-        ff = fp - (float)f0;
         if (warp) {                      /* the warp's amount, the envelope adding to it */
             warp_amt = fm_clampf(wa + (we - 0.5f) * 1.6f * env + wob, 0.0f, 1.0f);
             if (warp == 1u && mip + 1u < WT_MIPS)
@@ -548,28 +563,71 @@ static void render(voice_t *v0, uint32_t nv, float (*out)[BLOCK_MAX])
         if (bl > 0.0f) {                 /* the buddy: where it is in its table, as it moves */
             float bp = b_moves == WB_OWN ? fm_clampf(b_place + 0.45f * fm_sin_turns(b_lfo + (float)k * 0.13f), 0.0f, 1.0f)
                      : b_moves == WB_OPPOSITE ? 1.0f - pos : b_moves == WB_STILL ? b_place : pos;
-            float bfp = bp * (float)(WT_FRAMES - 1u);
-            uint32_t bf0 = (uint32_t)bfp;
-            if (bf0 >= WT_FRAMES - 1u)
-                bf0 = WT_FRAMES - 2u;
-            bff = bfp - (float)bf0;
-            ba = wave_in(tab_b, v->bmip, bf0);
-            bb = wave_in(tab_b, v->bmip, bf0 + 1u);
+            bfp = bp * (float)(WT_FRAMES - 1u);
             blen = (float)MIP_LEN(v->bmip);
             bmask = MIP_LEN(v->bmip) - 1u;
         }
-        a = wave_at(mip, f0);
-        b = wave_at(mip, f0 + 1u);
+        if (v->fresh) {                  /* a new note: from here, nothing to glide from */
+            v->fresh = 0;
+            v->fpl = fp;
+            v->bfpl = bfp;
+            v->wal = warp_amt;
+            v->fcl = ffc;
+        }
+        dfp = (fp - v->fpl) * inv_n;     /* each a step a sample, to where this block's ends (the places: only when
+                                            they move enough to matter, a fiftieth of a wave a block; less waits) */
+        dbfp = (bfp - v->bfpl) * inv_n;
+        if (fm_fabsf(fp - v->fpl) < 0.02f)
+            dfp = 0.0f;
+        if (fm_fabsf(bfp - v->bfpl) < 0.02f)
+            dbfp = 0.0f;
+        dwa = (warp_amt - v->wal) * inv_n;
+        dfc = (ffc - v->fcl) * inv_n;
+        fp = v->fpl;
+        bfp = v->bfpl;
+        warp_amt = v->wal;
+        ffc = v->fcl;
         lenf = (float)MIP_LEN(mip);
         lmask = MIP_LEN(mip) - 1u;
+        fa = (uint32_t)fp;               /* the two waves the place is between */
+        if (fa >= WT_FRAMES - 1u)
+            fa = WT_FRAMES - 2u;
+        a = wave_at(mip, fa);
+        b = wave_at(mip, fa + 1u);
+        ff = fp - (float)fa;
+        if (bl > 0.0f) {
+            bfa = (uint32_t)bfp;
+            if (bfa >= WT_FRAMES - 1u)
+                bfa = WT_FRAMES - 2u;
+            ba = wave_in(tab_b, v->bmip, bfa);
+            bb = wave_in(tab_b, v->bmip, bfa + 1u);
+            bff = bfp - (float)bfa;
+        }
         for (i = 0; i < n; i++) {
             float l = 0.0f, r = 0.0f, inc;
+            warp_amt += dwa;
+            ffc += dfc;
+            if (dfp != 0.0f) {           /* the place gliding: the waves looked up again only when they change */
+                uint32_t f0;
+                fp += dfp;
+                f0 = (uint32_t)fp;
+                if (f0 >= WT_FRAMES - 1u)
+                    f0 = WT_FRAMES - 2u;
+                if (f0 != fa) {
+                    fa = f0;
+                    a = wave_at(mip, f0);
+                    b = wave_at(mip, f0 + 1u);
+                }
+                ff = fp - (float)f0;
+            }
             switch (v->stage) {
             case ENV_ATT:
-                env += att_k;
-                if (env >= 1.0f) {
+                v->ramp += att_k;
+                if (v->ramp >= 1.0f) {
                     env = 1.0f;
                     v->stage = ENV_DEC;
+                } else {
+                    env = v->ramp * v->ramp * (3.0f - 2.0f * v->ramp);
                 }
                 break;
             case ENV_DEC:
@@ -618,6 +676,19 @@ static void render(voice_t *v0, uint32_t nv, float (*out)[BLOCK_MAX])
             if (bl > 0.0f) {             /* the buddy, one copy, in the middle; the friend a little quieter under it */
                 uint32_t bj;
                 float bx = (float)v->bph * (1.0f / 4294967296.0f) * blen, bfr, s0, s1, yb;
+                if (dbfp != 0.0f) {
+                    uint32_t bf0;
+                    bfp += dbfp;
+                    bf0 = (uint32_t)bfp;
+                    if (bf0 >= WT_FRAMES - 1u)
+                        bf0 = WT_FRAMES - 2u;
+                    if (bf0 != bfa) {
+                        bfa = bf0;
+                        ba = wave_in(tab_b, v->bmip, bf0);
+                        bb = wave_in(tab_b, v->bmip, bf0 + 1u);
+                    }
+                    bff = bfp - (float)bf0;
+                }
                 bj = (uint32_t)bx & bmask;
                 bfr = bx - fm_floorf(bx);
                 s0 = (float)ba[bj] + ((float)ba[bj + 1u] - (float)ba[bj]) * bfr;
@@ -651,6 +722,10 @@ static void render(voice_t *v0, uint32_t nv, float (*out)[BLOCK_MAX])
             out[1][i] += r * env * vel;
         }
         v->env = env;
+        v->fpl = fp;                     /* (where this block ended: the next glides on from it) */
+        v->bfpl = bfp;
+        v->wal = warp_amt;
+        v->fcl = ffc;
     }
 }
 
