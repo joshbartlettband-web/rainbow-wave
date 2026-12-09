@@ -55,7 +55,9 @@ pattern on a big flat face (Fire Truck's stripe, the bus's) can look wrong there
   than about 0.04 is lost; a part full of holes (a ladder of rails and rungs) can't be followed and is lost too; and a
   thin part joined to a body (a wing, an ear) keeps its shape better a hair apart from it. The slices run from 0.66
   down to -0.78 and from -1 to 1 across: a model bigger than that is made smaller to fit, standing where its feet
-  were (`fit`). More pieces take more of the pool (`SCULPT_UNPACKED`, the largest friend's; Jellyfish's now).
+  were (`fit`). More pieces take more of the pool (`SCULPT_UNPACKED`, the largest friend's): a friend over `BUDGET` (49,000 B) leaves
+  out its smallest pieces until it fits (Jellyfish and Crab do, under 1% of each), since fm1-base's build wants 8 KB of
+  the pool free.
   `app/tools/model_check.py` measures what the slices lose of each friend (pieces dropped, parts lost, anything cut
   off, the outlines' misses) and draws each one's outline: run it after changing a model.
 - The faces: blinking eyes and a singing mouth are patches of color written beside each friend's slices

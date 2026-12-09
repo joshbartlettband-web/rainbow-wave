@@ -1036,6 +1036,24 @@ def fx_bytes(patch, pal, idx, order):
     return bytes(out)
 
 
+BUDGET = 49000      # the most a friend may take unpacked (SCULPT_UNPACKED, in the pool): fm1-base's build wants 8 KB of
+                    # the pool kept free
+
+
+def trim(rr):
+    """a friend over BUDGET leaves out its smallest pieces, the most crowded slices first (Jellyfish's tentacle tips,
+    Crab's leg ends), until it fits; how many it left out"""
+    def size():
+        return sum(1 + int((rr[i].max(axis=1) > 0).sum()) * (2 + 3 * ANG) for i in range(ROWS))
+    n = 0
+    while size() > BUDGET:
+        i = int(np.argmax((rr.max(axis=2) > 0).sum(axis=1)))
+        live = [l for l in range(LOOPS) if rr[i, l].max() > 0]
+        rr[i, min(live, key=lambda l: float((rr[i, l].astype(float) ** 2).sum()))] = 0
+        n += 1
+    return n
+
+
 def write(made):
     """app/sculpt_art.h, packed: each friend a stream of bytes the FM-1 unpacks when the friend is picked (app.c,
     sculpt_unpack). Per slice: its count of pieces; per piece: its centre (x, z: int8, steps of SCULPT_UNIT), how it
@@ -1051,6 +1069,8 @@ def write(made):
         pal, idx = palette(cols, [list(p.values()) for p in fx])
         pals.append(pal)
         rr = np.round(r / rmax * 255).clip(0, 255).astype(int)
+        if trim(rr):
+            print(f"  {name}: pieces left out to fit {BUDGET} B")
         order = {}                                        # (slice, l): the piece's place in its slice, as written
         for i in range(ROWS):
             for j, l in enumerate(l for l in range(LOOPS) if rr[i, l].max() > 0):
