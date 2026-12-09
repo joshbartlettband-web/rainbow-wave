@@ -106,9 +106,13 @@ key 11 up
 key 14 up
 tap PLAY
 wait 500
-# ECHO BEAT's card
+# ECHO BEAT: its rhythm on the staff, the child's turn
 turn ALGO 2
-wait 600
+wait 300
+key 0 down
+wait 80
+key 0 up
+wait 2400
 shot s-echo.png
 # HIGH OR LOW: the question
 wait 1000

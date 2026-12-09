@@ -16,6 +16,7 @@
  * and two of Rainbow Wave's own:
  *   ECHO BEAT the friend plays a rhythm on one key (lit), the child taps it back on any key, at any speed: what counts
  *             is the notes' spacing against each other. Two right in a row and harder rhythms join in. PLAY: again.
+ *             The rhythm is written on a staff at the foot of the screen (staff_draw), to be read as well as heard.
  *   HIGH OR LOW  two notes: OCT+ if the second is higher, OCT- if lower. A big leap first (an octave), smaller as
  *             three in a row come right, down to a half step; two wrong and it gets a step easier, and after a miss
  *             the keys light as the notes play. PLAY: again.
@@ -802,6 +803,68 @@ static void card_line(int32_t y, const char *s, uint32_t n)
     kf_text((240 - kf_w(n, 2)) / 2, y, s, n, 2);
 }
 
+/* ECHO BEAT's rhythm on a staff, so it can be read as well as heard: five lines, the notes on G (the friend's note),
+ * each as long as it lasts (a quarter, an eighth, a dotted quarter; the last a quarter) and as wide, two eighths
+ * together beamed, one alone flagged. The note sounding is orange; each one tapped back turns green */
+#define ST_TOP 166                       /* the box, rows ST_TOP .. ST_TOP + 60 */
+#define ST_LINE(i) (ST_TOP + 20 + 7 * (i))   /* the lines, the top one first */
+#define ST_G ST_LINE(3)                  /* G: the second line up */
+static void note_head(int32_t x, int32_t y, uint16_t c)   /* a filled oval, 11 by 8, a little tilted */
+{
+    static const int8_t HALF[8] = {2, 4, 5, 5, 5, 5, 4, 2};
+    int32_t r;
+    for (r = 0; r < 8; r++)
+        cv_rect(x - HALF[r] + (r < 4 ? 1 : -1) + 1, y - 4 + r, 2 * HALF[r], 1, c);
+}
+
+static void staff_draw(void)
+{
+    const char *r = RHYTHM[gm.e_rhythm];
+    uint8_t dur[ECHO_TAPS];
+    uint32_t n = 0, total = 0, i, sounding = gm.e_state == MS_SHOW && gm.e_on ? gm.e_i : 99u;
+    int32_t x, w;
+    uint16_t ink = c565(KID_INK), box = c565(CREW[set.friend].rgb);
+    while (r[n] && n + 1u < ECHO_TAPS) {
+        dur[n] = (uint8_t)(r[n] - '0');
+        total += dur[n++];
+    }
+    dur[n++] = 2;                        /* (the last: a quarter) */
+    total += 2;
+    cv_rect(8, ST_TOP, 224, 60, box);    /* the box: the friend's colour edging white paper */
+    cv_rect(11, ST_TOP + 3, 218, 54, 0xFFFFu);
+    for (i = 0; i < 5u; i++)
+        cv_rect(16, ST_LINE(i), 208, 1, ink);
+    w = (196 - 8) / (int32_t)total;      /* an eighth's width */
+    if (w > 30)
+        w = 30;
+    x = 24 + (196 - w * (int32_t)total) / 2;
+    for (i = 0; i < n; i++) {
+        int32_t hx = x + 5, top = ST_G - 25;
+        uint16_t c = i == sounding ? c565(0xFF8C1Eu) : i < gm.e_taps && gm.e_state == MS_WAIT ? c565(0x2FA84Au) : ink;
+        note_head(hx, ST_G, c);
+        cv_rect(hx + 4, top, 2, ST_G - top, c);    /* the stem, up on the right */
+        if (dur[i] == 3u)                /* dotted: the dot in the space above */
+            cv_rect(hx + 9, ST_G - 5, 3, 3, c);
+        if (dur[i] == 1u && i + 1u < n && dur[i + 1u] == 1u) {   /* two eighths: one beam */
+            int32_t hx2 = hx + w;
+            uint16_t c2 = i + 1u == sounding ? c565(0xFF8C1Eu) : i + 1u < gm.e_taps && gm.e_state == MS_WAIT ? c565(0x2FA84Au) : ink;
+            cv_rect(hx + 4, top, hx2 - hx + 2, 4, ink);
+            note_head(hx2, ST_G, c2);
+            cv_rect(hx2 + 4, top, 2, ST_G - top, c2);
+            x += 2 * w;
+            i++;
+            continue;
+        }
+        if (dur[i] == 1u) {              /* one eighth alone: a flag, out from the stem's top and curling back */
+            static const int8_t FLAG[12] = {0, 1, 2, 3, 4, 5, 6, 6, 6, 5, 4, 3};
+            int32_t k;
+            for (k = 0; k < 12; k++)
+                cv_rect(hx + 6 + FLAG[k] - (k < 6 ? 2 : 1), top + k, k < 6 ? 3 : 2, 1, c);
+        }
+        x += w * (int32_t)dur[i];
+    }
+}
+
 static void game_overlay(int32_t y0, int32_t h, uint32_t now)
 {
     int32_t oy = cv_oy, a = cv_y0, b = cv_y1;
@@ -820,6 +883,8 @@ static void game_overlay(int32_t y0, int32_t h, uint32_t now)
                 cv_rect(x, y, 5, 4 + (int32_t)(i & 1u) * 2, c565(COL[i % 6u]));
         }
     }
+    if (set.mode == KM_ECHO && !gm.card_at && y0 + h > ST_TOP)   /* ECHO BEAT: its rhythm, written */
+        staff_draw();
     if (gm.card_at && y0 < 196 && y0 + h > 88) {   /* the card: a box in the friend's colour, white edged */
         const char *s = MODE_CARD[set.mode];
         uint32_t lines = 1, i, n;

@@ -43,7 +43,9 @@ next song. CHORDS: hold all the keys that light up, four chords a lesson from FI
 a slow, swung beat with a bass on each chord's root, and the next chord blinks a beat early. COPY ME: the friend plays
 a few notes and you play them back, one more each round, up to eight. Then two of Rainbow Wave's own. ECHO BEAT: the
 friend plays a rhythm on one key and you tap it back on any key, as fast or slow as you like, since only the spacing
-counts; get two right and harder rhythms join in. HIGH OR LOW: two notes, and you press OCT+ if the second was higher
+counts; get two right and harder rhythms join in. The rhythm is written on a staff at the bottom of the screen,
+quarters, eighths and dotted quarters, so kids can read it too: the note playing turns orange, and each one you tap
+back turns green. HIGH OR LOW: two notes, and you press OCT+ if the second was higher
 or OCT- if it was lower. It starts with a whole octave and gets closer as you get them right, down to a half step;
 after a miss, the keys light up as the notes play. In every game PLAY hears it again. A win gets confetti and a little
 cheer.
