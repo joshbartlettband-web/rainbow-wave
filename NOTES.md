@@ -6,8 +6,8 @@ on December 3. Read `README.md` first, and `WRITING.md` before writing anything.
 ## Where it stands
 
 Version 0.1. It passes the host simulator's checks, builds for the FM-1 and runs in the browser, but nobody has played
-it on a real FM-1 yet. The image is 705,688 B of the 823,228 B app slot (the 3D friends 380 KB of it and their faces 26 KB,
-their pictures about 64 KB); RAM .data+.bss 85,964 B of 98,304, the two wavetables 32 KB of it; pool 331,712 B of
+it on a real FM-1 yet. The image is 709,344 B of the 823,228 B app slot (the 3D friends 380 KB of it and their faces 26 KB,
+their pictures about 64 KB); RAM .data+.bss 85,980 B of 98,304, the two wavetables 32 KB of it; pool 335,100 B of
 344,064. RAM is tight:
 a big new buffer that is only read from the main loop belongs in the pool (`PLAT_POOL`).
 
