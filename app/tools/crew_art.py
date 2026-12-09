@@ -127,6 +127,32 @@ def icon_hilo():                        # HIGH OR LOW: a note going up, a note g
     return p.done()
 
 
+QUESTION = ("..XXXX..",              # the "?": a curve over to the right, down into the stem, the dot apart; a cell is
+            ".XXXXXX.",              # 2 by 2 pixels (Rainbow mode's was a ring with a notch, which read as a lollipop)
+            "XX....XX",
+            "XX....XX",
+            "......XX",
+            ".....XX.",
+            "....XX..",
+            "...XX...",
+            "...XX...",
+            "........",
+            "...XX...",
+            "...XX...")
+
+
+def icon_guess():                       # GUESS: a speech bubble, a note and a question (Rainbow mode's, the "?" redrawn)
+    p = g.Pic()
+    p.ell(24, 20, 21, 17, "white")
+    p.poly([(12, 32), (20, 34), (8, 44)], "white")               # its tail
+    p.ell(14, 26, 4, 3, "blue"); p.rect(17, 10, 18, 26, "blue"); p.rect(17, 10, 23, 12, "blue")   # a note
+    for y, row in enumerate(QUESTION):
+        for x, c in enumerate(row):
+            if c == "X":
+                p.rect(26 + 2 * x, 7 + 2 * y, 27 + 2 * x, 8 + 2 * y, "orange")
+    return p.done()
+
+
 EXTRA_ICONS = [icon_echo, icon_hilo]    # ALGORITHM's pictures after Rainbow mode's: Rainbow Wave's own games
 
 
@@ -175,7 +201,7 @@ def main():
             h.append("        " + ",".join(str(b) for b in p[i:i + 48]) + ",")
         h.append("    },")
     h.append("};")
-    icons = list(g.ICONS) + EXTRA_ICONS
+    icons = [icon_guess if f is g.icon_guess else f for f in g.ICONS] + EXTRA_ICONS   # (ours where redrawn)
     modes = [pack(f().im.convert("RGBA")) for f in icons]        # ALGORITHM's pictures
     h.append(f"/* ALGORITHM's pictures, one for each way the keys play (Rainbow mode's ICONS, in its order, then ours) */")
     h.append(f"static const uint16_t MODE_PAL[{len(modes)}][16] = {{")
