@@ -6,8 +6,8 @@ on December 3. Read `README.md` first, and `WRITING.md` before writing anything.
 ## Where it stands
 
 Version 0.1. It passes the host simulator's checks, builds for the FM-1 and runs in the browser, but nobody has played
-it on a real FM-1 yet. The image is 704,776 B of the 823,228 B app slot (the 3D friends 380 KB of it and their faces 26 KB,
-their pictures about 64 KB); RAM .data+.bss 85,772 B of 98,304, the two wavetables 32 KB of it; pool 331,712 B of
+it on a real FM-1 yet. The image is 705,688 B of the 823,228 B app slot (the 3D friends 380 KB of it and their faces 26 KB,
+their pictures about 64 KB); RAM .data+.bss 85,964 B of 98,304, the two wavetables 32 KB of it; pool 331,712 B of
 344,064. RAM is tight:
 a big new buffer that is only read from the main loop belongs in the pool (`PLAT_POOL`).
 
@@ -75,6 +75,10 @@ pattern on a big flat face (Fire Truck's stripe, the bus's) can look wrong there
 - Each friend's 16 waves have names written by hand (`app/wave_names.txt`: Ducky's BATH TIME to MEGA QUACK), for
   KNOB 1 to show. `app/tools/wave_names.py` checks them against what the band can draw and writes `wave_names.h`
   and the screen reader's words; run it after any change to the file. A new friend needs a line there too.
+- Anything a voice works out once a block (its place in the table, the buddy's, the warp, the filter's cutoff) glides
+  from the last block's value to its own (`fpl`, `bfpl`, `wal`, `fcl` in wt.c's `voice_t`): a short attack moves the
+  envelope from nothing to full inside a block, and a jump there was a pop at every note's start. Anything new of
+  that kind wants the same. The attack itself is an S-curve (`ramp`).
 - The screen (`app/screen.c`) is built apart from app.c, at -O2 like the sound: drawing was nine-tenths of the main
   loop. A profile with the host build (`CC` set to a wrapper adding `-fno-inline -g`, then valgrind's callgrind)
   shows where a frame's time goes.
