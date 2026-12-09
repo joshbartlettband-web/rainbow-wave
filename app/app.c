@@ -234,6 +234,7 @@ static struct {
     uint32_t mode_pic_until;             /* ALGORITHM turned: the mode's picture in the band while its name is up */
     char game_word[24];                  /* a game's word in the band (games.c: game_word), and its picture */
     int32_t game_pic;
+    uint32_t lit_keys;                   /* the keys lit last, bright or dim (the host's checks) */
 } ui;
 
 static void text_cat(char *d, const char *s)
@@ -701,7 +702,8 @@ static void lights(void)
         return;
     }
     lit = ui.keys | game_lit(now);       /* (and the keys a game lights) */
-    for (v = 0; v < WT_VOICES; v++) {    /* the notes still ringing */
+    for (v = 0; v < WT_VOICES && set.mode != KM_GUESS && set.mode != KM_HILO; v++) {   /* the notes still ringing (not
+                                            in GUESS or HIGH OR LOW: the friend's notes would light the answer) */
         int32_t n = wt_voice_note(v), k2 = n - 53 - (game_on() ? 0 : 12 * set.octave);
         if (n >= 0 && k2 >= 0 && k2 < (int32_t)NKEYS)
             mid |= 1u << k2;
@@ -733,6 +735,7 @@ static void lights(void)
     b_lit |= ui.btn;
     plat_lights(b_lit, lit, 0, 0, 1);
     plat_lights_mid(b_mid, mid & ~lit);
+    ui.lit_keys = lit | mid;
 }
 
 /* ------------------------------------------------------------------ screen --- */
@@ -1123,6 +1126,8 @@ int app_expect(const char *what, int *got)
         *got = set.mode == KM_FOLLOW ? gm.f_song : gm.c_lesson;
     else if (!strcmp(what, "chord"))    /* CHORDS: the keys of the chord to play */
         *got = (int)lesson_chord(gm.c_lesson, gm.c_pos, 0, 0, 0);
+    else if (!strcmp(what, "keyslit"))  /* the keys lit, bright or dim: a bit a key */
+        *got = (int)ui.lit_keys;
     else if (!strcmp(what, "beat"))     /* CHORDS' beat on */
         *got = gm.c_beat;
     else if (!strcmp(what, "buddy"))    /* the friend's buddy's level */

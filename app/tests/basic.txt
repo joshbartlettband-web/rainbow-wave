@@ -325,9 +325,13 @@ turn ALGO 4
 wait 30
 expect mode 4
 expect card 1
-wait 1800
+wait 1200
+expect gstate 1
+expect keyslit 0
+wait 600
 expect gstate 2
 expect gkey 14
+expect keyslit 0
 key 7 down
 wait 60
 key 7 up
@@ -435,8 +439,11 @@ expect party 0
 turn ALGO 1
 wait 30
 expect mode 9
-wait 2500
+wait 1300
+expect keyslit 0
+wait 1200
 expect gstate 2
+expect keyslit 0
 expect gkey 1
 expect octave 1
 tap OCT-
