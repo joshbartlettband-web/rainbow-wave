@@ -1,17 +1,21 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-only
-"""Rainbow Wave: a short video of what it does, from the host build itself: the FM-1's screen and sound as the
-simulator plays a demo (a tune, the friends, the wave names, the pedals, the buddy, the colors, ALGORITHM and two
-games), with a caption over each part and the control it shows, a title at the start and the site at the end.
+"""Rainbow Wave: a short video of what it does, in two versions: YouTube's (1920 by 1080) and Reddit's (1080 by 1350).
 
-The demo is a timeline (DEMO below: when, and what the hands do). It is written out as a host script that takes the
+First the opening (tools/intro_video.py, 24 s): Rainbow mode's friends find a portal of rainbow waves and come
+through it into Rainbow Wave land in 3D. Then the tour (73 s), from the host build itself: the FM-1's screen and sound
+as the simulator plays a demo (a tune, the friends, the wave names, the pedals, the buddy, the colors, ALGORITHM and
+two games), with a caption over each part and the control it shows, a title at its start and the site at the end.
+
+The tour is a timeline (DEMO below: when, and what the hands do). It is written out as a host script that takes the
 screen every 40 ms (25 frames a second) and records the sound, each command costing the simulated time it takes, so
-the frames and the sound stay together. Then each frame is laid out (1080 by 1350, four by five, as Rainbow mode's
-video is) and ffmpeg makes the MP4.
+the frames and the sound stay together. The opening's sound is the host build too, a friend a part, mixed. Each frame
+is laid out for each version (LAYOUTS) and ffmpeg makes the MP4s.
 
-Needs the host build (python3 base/tools/build.py app --host), Pillow, numpy and ffmpeg. From the top:
+Needs the host build (python3 base/tools/build.py app --host), the friends' 3D pictures (python3
+app/tools/intro_sprites.py, Blender), Pillow, numpy and ffmpeg. From the top:
 
-    python3 app/tools/demo_video.py      (writes app/build/demo/rainbow-wave.mp4)
+    python3 app/tools/demo_video.py      (writes app/build/demo/rainbow-wave-youtube.mp4 and -reddit.mp4)
 """
 import math
 import shutil
@@ -197,11 +201,11 @@ def pixel_w(s, sc):
     return (len(s) * 6 - 1) * sc
 
 
-def waves(d, t, y0, rows=7, amp=10, gap=14, width=7):
+def waves(d, t, y0, rows=7, amp=10, gap=14, width=7, w=None):
     cols = ["#ec3440", "#ff8c1e", "#ffd82e", "#50c85a", "#24c4be", "#3880f4", "#9658e2", "#ff6fb5"]
     for r in range(rows):
         per, sp = 180 + 40 * (r % 3), (60 + 25 * r) * (1 if r % 2 else -1)
-        pts = [(x, y0 + r * gap + amp * math.sin((x + sp * t) / per * 2 * math.pi)) for x in range(-10, W + 12, 12)]
+        pts = [(x, y0 + r * gap + amp * math.sin((x + sp * t) / per * 2 * math.pi)) for x in range(-10, (w or W) + 12, 12)]
         d.line(pts, fill=cols[r % len(cols)], width=width, joint="curve")
 
 
@@ -223,74 +227,143 @@ def screen_img(raw):
     return Image.fromarray(rgb)
 
 
-def frame(scr, t):
+# the two versions: where things go. Reddit's is four by five (the screen under its caption); YouTube's sixteen by nine
+# (the screen on the left, the caption beside it)
+LAYOUTS = {
+    "reddit": dict(W=1080, H=1350, bezel=(90, 300, 990, 1200), scr=(120, 330, 840), cap=(60, 52, 960, 52, 64),
+                   pill=(540, 1222), wave=1306, title=(260, 200, 700, 980, 22), outro=(150, 180, 520, 360, 910, 1090, 20)),
+    "youtube": dict(W=1920, H=1080, bezel=(90, 90, 990, 990), scr=(120, 120, 840), cap=(1070, 300, 780, 58, 72),
+                    pill=(1460, None), wave=1030, title=(170, 200, 640, 860, 22), outro=(40, 170, 400, 300, 735, 860, 20)),
+}
+
+
+def frame(scr, t, L=LAYOUTS["reddit"]):
+    W, H = L["W"], L["H"]
     im = Image.new("RGB", (W, H), BG)
     d = ImageDraw.Draw(im)
     cap = next((c for c in CAPTIONS if c[0] <= t < c[1]), None)
-    # the screen, in its bezel
-    d.rounded_rectangle((90, 300, 990, 1200), 48, fill=PANEL, outline=(93, 70, 136), width=4)
-    im.paste(scr.resize((840, 840), Image.NEAREST), (120, 330))
+    x0, y0, x1, y1 = L["bezel"]                 # the screen, in its bezel
+    d.rounded_rectangle((x0, y0, x1, y1), 48, fill=PANEL, outline=(93, 70, 136), width=4)
+    sx, sy, ss = L["scr"]
+    im.paste(scr.resize((ss, ss), Image.NEAREST), (sx, sy))
     if cap:
-        fnt = ttf(BOLD, 52)
+        cx, cy, cw, size, lead = L["cap"]
+        fnt = ttf(BOLD, size)
         a = min(1.0, (t - cap[0]) / 0.3)
         col = tuple(int(BG[k] + (INK[k] - BG[k]) * a) for k in range(3))
-        for n, line in enumerate(wrap(d, cap[2], fnt, 960)):
-            d.text((60, 52 + n * 64), line, fill=col, font=fnt)
+        lines = wrap(d, cap[2], fnt, cw)
+        for n, line in enumerate(lines):
+            d.text((cx, cy + n * lead), line, fill=col, font=fnt)
         sc = 7                           # the control, in the band's letters on a pill
         w = pixel_w(cap[3], sc)
-        d.rounded_rectangle(((W - w) // 2 - 34, 1222, (W + w) // 2 + 34, 1222 + 7 * sc + 34), 40, fill=(255, 216, 46))
-        pixel_text(d, (W - w) // 2, 1239, cap[3], sc)
-    waves(d, t, 1306, rows=3, amp=8, gap=13, width=6)
+        pcx, py = L["pill"]
+        py = py if py is not None else cy + len(lines) * lead + 50
+        d.rounded_rectangle((pcx - w // 2 - 34, py, pcx + w // 2 + 34, py + 7 * sc + 34), 40, fill=(255, 216, 46))
+        pixel_text(d, pcx - w // 2, py + 17, cap[3], sc)
+    waves(d, t, L["wave"], rows=3, amp=8, gap=13, width=6, w=W)
     if t < TITLE_END + 0.4 or t >= OUTRO:      # the title and the end, over it all
         a = 1.0 if t < TITLE_END else max(0.0, 1 - (t - TITLE_END) / 0.4) if t < OUTRO else min(1.0, (t - OUTRO) / 0.5)
         card = Image.new("RGB", (W, H), BG)
         c = ImageDraw.Draw(card)
-        waves(c, t, 980 if t < OUTRO else 1090, rows=8, amp=16, gap=30, width=9)
         if t < OUTRO:
+            ty, gap, sub, wy, sc = L["title"]
+            waves(c, t, wy, rows=8, amp=16, gap=30, width=9, w=W)
             for k, word in enumerate(("RAINBOW", "WAVE")):
-                sc = 22
-                pixel_text(c, (W - pixel_w(word, sc)) // 2, 260 + k * 200, word, sc, RAINBOW[k * 7:] + RAINBOW,
+                pixel_text(c, (W - pixel_w(word, sc)) // 2, ty + k * gap, word, sc, RAINBOW[k * 7:] + RAINBOW,
                            lambda i, k=k: int(10 * math.sin(t * 4 + (i + 7 * k) * 0.7)))
             f2 = ttf(REG, 46)
             for n, line in enumerate(("A wavetable synth for kids,", "on the M-VAVE FM-1")):
-                c.text(((W - c.textlength(line, font=f2)) // 2, 700 + n * 62), line, fill=INK, font=f2)
+                c.text(((W - c.textlength(line, font=f2)) // 2, sub + n * 62), line, fill=INK, font=f2)
         else:
+            ty, gap, sy2, ssz, ty2, wy, sc = L["outro"]
+            waves(c, t, wy, rows=8, amp=16, gap=30, width=9, w=W)
             for k, word in enumerate(("TRY IT", "FREE")):
-                sc = 20
-                pixel_text(c, (W - pixel_w(word, sc)) // 2, 150 + k * 180, word, sc, RAINBOW[k * 3:] + RAINBOW,
+                pixel_text(c, (W - pixel_w(word, sc)) // 2, ty + k * gap, word, sc, RAINBOW[k * 3:] + RAINBOW,
                            lambda i, k=k: int(9 * math.sin(t * 4 + (i + 6 * k) * 0.7)))
-            card.paste(scr.resize((360, 360), Image.NEAREST), ((W - 360) // 2, 520))
+            card.paste(scr.resize((ssz, ssz), Image.NEAREST), ((W - ssz) // 2, sy2))
             f2, f3 = ttf(BOLD, 38), ttf(REG, 34)
-            for y, line, fn in ((910, "in your browser, or on an FM-1:", f3), (965, SITE, f2)):
+            for y, line, fn in ((ty2, "in your browser, or on an FM-1:", f3), (ty2 + 55, SITE, f2)):
                 c.text(((W - c.textlength(line, font=fn)) // 2, y), line, fill=INK, font=fn)
         im = Image.blend(im, card, a)
     return im
 
 
-def main():
-    out = APP / "build" / "demo"
-    if out.exists():
-        shutil.rmtree(out)
-    out.mkdir(parents=True)
-    script(out / "demo.txt")
-    subprocess.run([str(APP / "build" / "host" / "wave_host"), str(out / "demo.txt"), str(out)], check=True,
+def run_host(script_lines, where):
+    where.mkdir(parents=True, exist_ok=True)
+    (where / "s.txt").write_text("\n".join(script_lines) + "\n")
+    subprocess.run([str(APP / "build" / "host" / "wave_host"), str(where / "s.txt"), str(where)], check=True,
                    capture_output=True)
-    n = int(END * FPS)
-    mp4 = out / "rainbow-wave.mp4"
-    ff = subprocess.Popen(["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{H}",
-                           "-r", str(FPS), "-i", "-", "-i", str(out / "demo.wav"), "-c:v", "libx264", "-preset", "veryslow",
-                           "-crf", "31", "-pix_fmt", "yuv420p", "-af", "loudnorm=I=-16:TP=-1.5", "-c:a", "aac", "-b:a", "160k", "-shortest",
-                           "-movflags", "+faststart", str(mp4)], stdin=subprocess.PIPE)
-    for f in range(n):
-        raw = out / f"f{f:05d}.raw"
-        ff.stdin.write(frame(screen_img(raw.read_bytes()), f / FPS).tobytes())
-        if f == int(5 * FPS):
-            frame(screen_img(raw.read_bytes()), f / FPS).save(out / "poster.png")
+
+
+def part_script(preset, pedals, events, length):
+    """a host script that plays a part of the opening's sound, recorded from its start"""
+    lines, now = ["wait 3000"] + ([f"turn PRESET {preset} 1"] if preset else []) + \
+        [x for p in pedals for x in (p, "wait 80")] + ["wait 600", "wav part.wav"], 0
+    for t, cmd in sorted(events, key=lambda e: e[0]):
+        ms = int(round(t * 1000))
+        if ms > now:
+            lines.append(f"wait {ms - now}")
+            now = ms
+        lines.append(cmd)
+        now += cost(cmd)
+    lines += [f"wait {max(1, int(length * 1000) - now)}", "wavstop"]
+    return lines
+
+
+def main():
+    import intro_video as IV
+    out = APP / "build" / "demo"
+    for sub in ("tour", "audio"):
+        if (out / sub).exists():
+            shutil.rmtree(out / sub)
+    # the tour: the screen every 40 ms and its sound
+    (out / "tour").mkdir(parents=True)
+    script(out / "tour" / "demo.txt")
+    subprocess.run([str(APP / "build" / "host" / "wave_host"), str(out / "tour" / "demo.txt"), str(out / "tour")],
+                   check=True, capture_output=True)
+    # the opening's sound: each part a friend in the host build, then all of it together with the tour's after it
+    parts = IV.audio_parts()
+    for name, preset, pedals, events in parts:
+        run_host(part_script(preset, pedals, events, IV.LENGTH), out / "audio" / name)
+    weights = {"a": 1.0, "b": 1.0, "pops": 0.6, "bass": 0.9, "drums": 0.8, "chords": 0.6}
+    ins = sum((["-i", str(out / "audio" / n / "part.wav")] for n, *_ in parts), []) + ["-i", str(out / "tour" / "demo.wav")]
+    k = len(parts)
+    mix = (f"{''.join(f'[{i}]' for i in range(k))}amix=inputs={k}:normalize=0:weights="
+           f"{' '.join(str(0.55 * weights[n]) for n, *_ in parts)},atrim=0:{IV.LENGTH},asetpts=N/SR/TB[i];"
+           f"[i][{k}]concat=n=2:v=0:a=1,loudnorm=I=-16:TP=-1.5[o]")
+    sound = out / "audio" / "all.wav"
+    subprocess.run(["ffmpeg", "-y", "-loglevel", "error"] + ins + ["-filter_complex", mix, "-map", "[o]", "-ar", "48000",
+                                                                    str(sound)], check=True)
+    # the pictures, both versions at once
+    looks = {v: (L, IV.Look(L["W"], L["H"])) for v, L in LAYOUTS.items()}
+    first = screen_img((out / "tour" / "f00000.raw").read_bytes())
+    tour0 = {v: frame(first, 0.0, L) for v, (L, _) in looks.items()}
+    ffs = {}
+    for v, (L, _) in looks.items():
+        ffs[v] = subprocess.Popen(["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s",
+                                   f"{L['W']}x{L['H']}", "-r", str(FPS), "-i", "-", "-i", str(sound), "-c:v", "libx264",
+                                   "-preset", "veryslow", "-crf", "30", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a",
+                                   "160k", "-shortest", "-movflags", "+faststart", str(out / f"rainbow-wave-{v}.mp4")],
+                                  stdin=subprocess.PIPE)
+    n0, n1 = int(IV.LENGTH * FPS), int(END * FPS)
+    for f in range(n0):
+        for v, (L, look) in looks.items():
+            ffs[v].stdin.write(IV.frame(f / FPS, look, tour0[v]).tobytes())
+    for f in range(n1):
+        raw = out / "tour" / f"f{f:05d}.raw"
+        scr = screen_img(raw.read_bytes())
+        for v, (L, _) in looks.items():
+            im = frame(scr, f / FPS, L)
+            ffs[v].stdin.write(im.tobytes())
+            if f == int(5 * FPS):
+                im.save(out / f"poster-{v}.png")
         raw.unlink()
-    ff.stdin.close()
-    if ff.wait():
-        raise SystemExit("ffmpeg failed")
-    print(f"{mp4}: {n / FPS:.0f} s, {mp4.stat().st_size // 1024} KB")
+    for v, ff in ffs.items():
+        ff.stdin.close()
+        if ff.wait():
+            raise SystemExit("ffmpeg failed")
+        mp4 = out / f"rainbow-wave-{v}.mp4"
+        print(f"{mp4}: {(n0 + n1) / FPS:.0f} s, {mp4.stat().st_size // 1024} KB")
 
 
 if __name__ == "__main__":

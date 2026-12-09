@@ -104,10 +104,14 @@ pattern on a big flat face (Fire Truck's stripe, the bus's) can look wrong there
 - The host simulator's scripts (`app/tests/*.txt`) can wait, press keys, turn knobs, tap buttons, check values, take
   screenshots, record a WAV, read the lights and the MIDI, and reboot. `app/docs/img/screen.png` (the picture firmware
   catalogs show) and the site's pictures in `app/site/img/` come from its screenshots.
-- `app/tools/demo_video.py` makes a 73-second video of what Rainbow Wave does (`app/build/demo/rainbow-wave.mp4`,
-  1080 by 1350): the host build plays a demo while the screen is taken every 40 ms and the sound recorded, then each
-  frame gets a caption, the control it shows, a title at the start and the site at the end. The demo is a timeline
-  at the top of the file; change it when the controls change. It needs ffmpeg.
+- `app/tools/demo_video.py` makes the video, in two versions (YouTube's 16:9, Reddit's 4:5, in `app/build/demo/`):
+  first a 24-second opening (`app/tools/intro_video.py`: Rainbow mode's friends in 2D find a portal of rainbow waves
+  and come through it into Rainbow Wave land in 3D), then a 73-second tour from the host build (the screen taken
+  every 40 ms and the sound recorded, a caption over each part and the control it shows). The 3D friends are
+  pictures rendered once in Blender from 24 sides (`app/tools/intro_sprites.py`, about 15 minutes; there's no GPU
+  here, so whole 3D scenes would take hours); everything else is drawn in Pillow. All the sound is the host build
+  playing the friends. The tour is a timeline at the top of demo_video.py; change it when the controls change. It
+  needs ffmpeg.
 - The site's front page is `app/site/index.html`, written by hand: the FM-1's colors, its band letters and friends'
   pictures, and rainbow waves that slide (each wave one curve as a mask, moved sideways, so the browser doesn't draw
   it again; they stop off the screen and for reduced motion). fm1-base's `make_site.py` makes the site from
