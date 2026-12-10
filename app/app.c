@@ -792,35 +792,94 @@ static uint32_t str_n(const char *s)
 }
 /* ------------------------------------------------------------------- title --- */
 /* The title, as the video opens: RAINBOW over WAVE in the band's letters, a color a letter on a dark edge, each
- * riding up and down a little after the one before, over rainbow waves that slide each its own way. Still for the
- * boot screen (app_splash), then moving while the lights roll (app_frame) */
+ * riding up and down a little after the one before. Still for the boot screen (app_splash); then, while the lights
+ * roll, the friend's picture pops in under it and spins, faster and faster, its rows turning to rainbow lines, until
+ * it is spinning so fast it comes out in 3D: the land, the friend still whirling and slowing to its own turn */
 #define TITLE_BG 0x1C1230u
 #define TITLE_EDGE 0x2A1638u
 #define TITLE_SC 5                       /* screen pixels to a letter's pixel */
-#define TITLE_Y 42                       /* RAINBOW's top; WAVE's TITLE_GAP below */
-#define TITLE_GAP 50
-#define TITLE_WAVES_Y 154                /* the first wave; the others 8 rows apart */
+#define TITLE_Y 18                       /* RAINBOW's top; WAVE's TITLE_GAP below */
+#define TITLE_GAP 46
+#define INTRO_MS 1650u                   /* the title and the picture spinning; then the land */
+#define INTRO_POP 0.25f                  /* (s) the picture popping in */
+#define INTRO_GROW 1.3f                  /* (s) the picture grows, the title goes up and away */
+#define INTRO_TOP 8.0f                   /* (turns a second) how fast it spins at the end, and the 3D friend at first */
+#define INTRO_SLOW 0.9f                  /* (s) the 3D friend slowing to its own turn */
 static const uint32_t TITLE_INK[7] = {0xEC3440u, 0xFF8C1Eu, 0xFFD82Eu, 0x50C85Au, 0x3880F4u, 0x9658E2u, 0xFF6FB5u};
-static const uint32_t TITLE_WAVE[8] = {0xEC3440u, 0xFF8C1Eu, 0xFFD82Eu, 0x50C85Au, 0x24C4BEu, 0x3880F4u, 0x9658E2u,
+static const uint32_t TITLE_LINE[8] = {0xEC3440u, 0xFF8C1Eu, 0xFFD82Eu, 0x50C85Au, 0x24C4BEu, 0x3880F4u, 0x9658E2u,
                                        0xFF6FB5u};
-static void title_strip(int32_t y0, int32_t h, float t)   /* rows y0 .. y0 + h - 1 of the title at t seconds */
+static uint32_t rgb_of(uint16_t c)       /* RGB565 to 0xRRGGBB */
+{
+    uint32_t r = c >> 11 & 31u, g = c >> 5 & 63u, b = c & 31u;
+    return (r << 3 | r >> 2) << 16 | (g << 2 | g >> 4) << 8 | (b << 3 | b >> 2);
+}
+static float intro_turns(float t)        /* how far round the picture has turned at t: from 0.6 turns a second up to
+                                            INTRO_TOP */
+{
+    float d = INTRO_MS * 0.001f - INTRO_POP, u = t - INTRO_POP;
+    if (u <= 0.0f)
+        return 0.0f;
+    return 0.6f * u + (INTRO_TOP - 0.6f) * u * u * u / (3.0f * d * d);
+}
+static float intro_spin(uint32_t ms)           /* the 3D friend's turns on top of its own, ms after the land comes in:
+                                            INTRO_TOP turns a second, slowing to none */
+{
+    float u = (float)ms * 0.001f / INTRO_SLOW;
+    if (u >= 1.0f)
+        return INTRO_TOP * INTRO_SLOW / 3.0f;
+    return INTRO_TOP * INTRO_SLOW / 3.0f * (1.0f - (1.0f - u) * (1.0f - u) * (1.0f - u));
+}
+static void intro_pic(int32_t y0, int32_t h, float t)   /* the friend's picture, spinning, into the strip at y0 */
+{
+    const uint8_t *pic = CREW_PIX[set.friend];
+    const uint16_t *pal = CREW_PAL[set.friend];
+    float p = t < INTRO_POP ? t / INTRO_POP : 1.0f, q = p - 1.0f;
+    float g = fm_clampf((t - INTRO_GROW) / (INTRO_MS * 0.001f - INTRO_GROW), 0.0f, 1.0f);
+    float sc = 2.0f * (1.0f + 2.7f * q * q * q + 1.7f * q * q) + 1.4f * g * g;   /* (popping in, a little past its
+                                            size and back; at the end growing toward the 3D friend's size) */
+    float c = fm_cosf(FM_TWO_PI * intro_turns(t)), w = (float)CREW_ART_W * sc * (c < 0.0f ? -c : c);
+    float lines = fm_clampf((t - 0.75f) / 0.75f, 0.0f, 1.0f);   /* how far its rows have turned to rainbow lines */
+    float bottom = 222.0f - y0, top = bottom - (float)CREW_ART_W * sc, left = 120.0f - w * 0.5f;
+    int32_t sy, x, dy;
+    for (dy = -3; dy <= 3; dy++) {       /* its shadow */
+        float f = 1.0f - (float)(dy * dy) * (1.0f / 12.25f), half = (float)CREW_ART_W * sc * 0.36f * fm_sqrtf(f);
+        cv_rect((int32_t)(120.0f - half), (int32_t)bottom + dy - 2, (int32_t)(half * 2.0f), 1, c565(0x120A20u));
+    }
+    if (w < 1.0f || sc <= 0.05f)
+        return;
+    for (sy = 0; sy < CREW_ART_W; sy++) {
+        int32_t ya = (int32_t)(top + (float)sy * sc), yb = (int32_t)(top + (float)(sy + 1) * sc);
+        uint32_t ln = TITLE_LINE[(uint32_t)(sy / 3) % 8u];
+        if (yb <= 0 || ya >= h || yb <= ya)
+            continue;
+        for (x = (int32_t)left; x < (int32_t)(left + w); x++) {
+            int32_t sx = (int32_t)(((float)x + 0.5f - left) / w * (float)CREW_ART_W);
+            uint32_t k, rgb;
+            if (sx < 0 || sx >= CREW_ART_W)
+                continue;
+            if (c < 0.0f)                /* (from behind: the other way round) */
+                sx = CREW_ART_W - 1 - sx;
+            k = (pic[(sy * CREW_ART_W + sx) >> 1] >> ((sx & 1) ? 0 : 4)) & 15u;
+            if (!k)
+                continue;
+            rgb = rgb_of(pal[k]);
+            rgb = sy % 3 == 0 ? rgb_mix(rgb, ln, lines) : rgb_mix(rgb, TITLE_BG, lines * 0.75f);
+            cv_rect(x, ya, 1, yb - ya, c565(rgb));
+        }
+    }
+}
+static void title_strip(int32_t y0, int32_t h, float t, int pic)   /* rows y0 .. y0 + h - 1 of the title at t s */
 {
     static const char *const word[2] = {"RAINBOW", "WAVE"};
-    int32_t r, x, k, pass, gx, gy;
+    int32_t k, pass, gx, gy;
     uint32_t i;
     cv_begin(240, (uint32_t)h, c565(TITLE_BG));
-    for (r = 0; r < 8; r++) {
-        float per = 40.0f + 9.0f * (float)(r % 3), sp = (13.0f + 5.5f * (float)r) * (r & 1 ? 1.0f : -1.0f);
-        int32_t base = TITLE_WAVES_Y + r * 8 - y0;
-        uint16_t c = c565(TITLE_WAVE[r]);
-        if (base + 6 < 0 || base - 6 >= h)
-            continue;
-        for (x = 0; x < 240; x++)
-            cv_rect(x, base + (int32_t)(4.5f + 3.5f * fm_sinf(((float)x + sp * t) * (FM_TWO_PI / per))) - 5, 1, 3, c);
-    }
+    if (pic)
+        intro_pic(y0, h, t);
     for (k = 0; k < 2; k++) {
         uint32_t n = str_n(word[k]);
-        int32_t x0 = (240 - kf_w(n, TITLE_SC)) / 2, top = TITLE_Y + k * TITLE_GAP - y0;
+        float g = pic ? fm_clampf((t - INTRO_GROW) / (INTRO_MS * 0.001f - INTRO_GROW), 0.0f, 1.0f) : 0.0f;
+        int32_t x0 = (240 - kf_w(n, TITLE_SC)) / 2, top = TITLE_Y + k * TITLE_GAP - y0 - (int32_t)(120.0f * g * g);
         if (top + 7 * TITLE_SC + 8 < 0 || top - 8 >= h)
             continue;
         for (pass = 0; pass < 2; pass++)   /* the dark edge under, then the letters */
@@ -841,13 +900,13 @@ static void title_strip(int32_t y0, int32_t h, float t)   /* rows y0 .. y0 + h -
     }
     cv_blit(0, (uint32_t)y0);
 }
-static void title_draw(float t)
+static void title_draw(float t, int pic)
 {
     int32_t y0;
     for (y0 = 0; y0 < 240; y0 += 56)
-        title_strip(y0, 240 - y0 < 56 ? 240 - y0 : 56, t);
+        title_strip(y0, 240 - y0 < 56 ? 240 - y0 : 56, t, pic);
 }
-void app_splash(void) { title_draw(0.0f); }   /* the boot screen, before app_init (main_fm1.c) */
+void app_splash(void) { title_draw(0.0f, 0); }   /* the boot screen, before app_init (main_fm1.c): the title alone */
 
 /* a name or a message in the band beside the picture: one line at 3, else two at 3 (split at the last space), else 2 */
 #define BAND_X 62
@@ -929,7 +988,7 @@ void app_ui_init(void)
     ui.played_at = plat_ms();
     ui.fps_at = plat_ms();
     ui.redraw_band = 1;
-    ui.band_until = plat_ms() + 1600u + BAND_MS;   /* (after the lights' roll) */
+    ui.band_until = plat_ms() + INTRO_MS + BAND_MS;   /* (after the title) */
     if (!c2_runs && !set.one_core)       /* it did not answer at the start: say so once */
         app_say("ONE CORE", "");
 }
@@ -942,8 +1001,8 @@ void app_frame(void)
     input();
     speak();
     lights();
-    if (boot_rolling()) {                /* the title, moving, while the lights roll; then the band and the land */
-        title_draw((float)(now - ui.boot_at) * 0.001f);
+    if (now - ui.boot_at < INTRO_MS) {   /* the title, the friend spinning; then the band and the land */
+        title_draw((float)(now - ui.boot_at) * 0.001f, 1);
         return;
     }
     if (ui.msg_until && now >= ui.msg_until) {
@@ -1002,6 +1061,7 @@ void app_frame(void)
         si.fill = set.fill;
         si.base_pos = fm_clampf(CREW[set.friend].sound.shape0 + ((float)set.knob[0] / KNOB_STEPS - 0.5f) * 1.2f, 0.0f, 1.0f);
         si.flow = ui.flow;
+        si.spin = intro_spin(now - ui.boot_at - INTRO_MS);   /* (out of the title, whirling) */
         screen_geom(&si, pos);
     }
     terrain_draw(ui.band_shown ? BAND_H : 0);

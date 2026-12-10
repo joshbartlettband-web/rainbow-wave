@@ -11,6 +11,7 @@ typedef struct {                         /* what the screen needs from the app, 
     uint32_t bg, fill;                   /* the colours, the fill (HOME + KNOB 1, 2) */
     float base_pos;                      /* where in the table a note starts (KNOB 1), 0..1 */
     float flow;                          /* the landscape's drift */
+    float spin;                          /* turns on top of the friend's own (coming out of the title) */
 } screen_in_t;
 
 void screen_geom(const screen_in_t *in, float pos);   /* this frame's lines (pos: the newest voice's place, -1: none) */

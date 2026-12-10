@@ -354,7 +354,7 @@ void screen_geom(const screen_in_t *i, float pos)
     base_pos = in.base_pos;
     float level = fm_clampf(wt_level() * 3.0f, 0.0f, 1.0f);
     float amp = (3.5f + 22.0f * level) * (e_drive ? 1.35f : 1.0f);   /* the ripple: it swells with the sound */
-    float ang = FM_TWO_PI * (float)(now % 9000u) * (1.0f / 9000.0f);   /* all the way round, every nine seconds */
+    float ang = FM_TWO_PI * ((float)(now % 9000u) * (1.0f / 9000.0f) + in.spin);   /* round every nine seconds */
     float ca, sa;
     float swell = (float)(now % (e_verb == 2u ? 6400u : 3200u)) / (e_verb == 2u ? 6400.0f : 3200.0f), kick;
     float glow = e_verb == 2u ? 0.22f : 0.0f;
