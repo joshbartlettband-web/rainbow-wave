@@ -184,22 +184,50 @@ def face_for(name, t, k):
     return 0
 
 
-def portal(d, cx, cy, rx, ry, t, glow=1.0):
-    """a ring of rainbow waves, turning, round a dark swirl"""
-    for r in range(10, 0, -1):            # the swirl inside: rings closing in, each a color
-        f = r / 10
-        col = COLS[(r + int(t * 6)) % 8]
-        col = tuple(min(255, int(c * (0.25 + 0.35 * f) * glow)) for c in col)
-        pts = [(cx + rx * f * 0.86 * math.cos(a) * (1 + 0.05 * math.sin(5 * a + t * 5 + r)),
-                cy + ry * f * 0.86 * math.sin(a) * (1 + 0.05 * math.sin(5 * a + t * 5 + r)))
-               for a in np.linspace(0, 2 * math.pi, 64)]
-        d.polygon(pts, fill=col)
-    for j in range(8):                    # the ring: eight waves round the edge, turning
-        col = COLS[j]
-        pts = [(cx + rx * (1 + 0.07 * j / 8 + 0.035 * math.sin(9 * a + t * 7 + j)) * math.cos(a),
-                cy + ry * (1 + 0.07 * j / 8 + 0.035 * math.sin(9 * a + t * 7 + j)) * math.sin(a))
-               for a in np.linspace(0, 2 * math.pi, 96)]
-        d.line(pts + [pts[0]], fill=col, width=max(3, int(rx / 30)), joint="curve")
+# the portal's colors, from its dark middle out: pink, violet, blue, cyan, green, yellow, orange
+DOTS = np.array([(255, 96, 196), (170, 90, 255), (70, 110, 255), (40, 210, 230), (60, 220, 110), (240, 226, 60),
+                 (255, 150, 40)], np.float32)
+
+
+def portal(d, cx, cy, rx, ry, t, glow=1.0, grid=0):
+    """a tunnel of glinting dots, as an old game's jukebox draws its music: rings of dots, a color each from pink in
+    the dark middle out to orange, flowing in toward the middle while the whole shape breathes, pinches and twists.
+    grid: snap the dots to Rainbow mode's pixels"""
+    if grid:                             # the dark inside, in Rainbow mode's pixels
+        for gy in range(int((cy - ry) // grid), int((cy + ry) // grid) + 1):
+            for gx in range(int((cx - rx) // grid), int((cx + rx) // grid) + 1):
+                u, v = (gx * grid + grid / 2 - cx) / rx, (gy * grid + grid / 2 - cy) / ry
+                if u * u + v * v < 0.92:
+                    d.rectangle((gx * grid, gy * grid, gx * grid + grid - 1, gy * grid + grid - 1), fill=(8, 5, 14))
+    else:
+        d.ellipse((cx - rx * 0.96, cy - ry * 0.96, cx + rx * 0.96, cy + ry * 0.96), fill=(8, 5, 14))
+    n = 12 if grid else 20
+    pinch = 0.13 + 0.06 * math.sin(t * 1.1)          # the sides drawn in, the corners out
+    turn = 0.35 * math.sin(t * 0.7)                   # the whole shape rocking round
+    breath = 1.0 + 0.04 * math.sin(t * 2 * math.pi / 0.5)   # a beat
+    for j in range(n):
+        f = 1.0 - ((j + t * 2.0) % n) / n             # 1 the rim .. 0 the middle, each ring flowing in
+        r = 0.4 + 0.85 * f
+        m = int((40 + 80 * f) * (rx / grid / 34 if grid else 1.0))   # (in pixels: as many as fit)
+        a = np.linspace(0, 2 * np.pi, m, endpoint=False) + j * 0.37 + 0.5 * f * math.sin(t * 0.9 + j * 0.2)
+        w = (1 - pinch * np.cos(4 * (a - turn))) * (1 + 0.06 * np.sin(3 * a + t * 2.3 + f * 4)) * breath
+        xs = cx + rx * r * w * np.cos(a)
+        ys = cy + ry * r * w * np.sin(a)
+        ci = min(5.999, f * 6.0)
+        col = DOTS[int(ci)] + (DOTS[int(ci) + 1] - DOTS[int(ci)]) * (ci - int(ci))
+        fade = min(1.0, f * 8.0) * min(1.0, (1.08 - f) * 5.0)   # out of the dark middle; thinning at the rim
+        col = tuple(int(min(255, c * fade * glow)) for c in col)
+        sz = max(2.0, rx / 62 * (0.7 + 1.1 * f))
+        for k, (x, y) in enumerate(zip(xs, ys)):
+            if grid:
+                x, y = (x // grid) * grid, (y // grid) * grid
+                d.rectangle((x, y, x + grid - 1, y + grid - 1), fill=col)
+                continue
+            d.ellipse((x - sz / 2, y - sz / 2, x + sz / 2, y + sz / 2), fill=col)
+            if (k * 7 + j * 3 + int(t * 10)) % 9 == 0:   # a glint: a little cross, twinkling round the rings
+                g = sz * 1.9
+                d.line((x - g, y, x + g, y), fill=col, width=1)
+                d.line((x, y - g, x, y + g), fill=col, width=1)
 
 
 def stars(d, look, t, n=70, top=0.6):
@@ -446,7 +474,7 @@ def world2d(t, look):
     if grow > 0:
         g = ease_back(grow)
         bright = 1.0 + (0.6 if 4.9 < t < 6.6 or 11.9 < t < 12.6 or t > 16 else 0.0)
-        portal(d, px, py - ry * g, rx * g, ry * g, t, bright)
+        portal(d, px, py - ry * g, rx * g, ry * g, t, bright, grid=look.icon)
     if 0.4 < t < 3.3:                    # MEANWHILE IN RAINBOW MODE
         sc = 11 if W > H else 8
         for n, line in enumerate(("MEANWHILE IN", "RAINBOW MODE...") if W <= H else ("MEANWHILE IN RAINBOW MODE...",)):
