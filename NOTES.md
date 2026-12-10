@@ -120,6 +120,9 @@ pattern on a big flat face (Fire Truck's stripe, the bus's) can look wrong there
   FM-1. Everything else is drawn in Pillow; Rainbow Wave land's lines move the way screen.c draws them. All the sound is the host build
   playing the friends. The tour is a timeline at the top of demo_video.py; change it when the controls change. It
   needs ffmpeg.
+- The site's front page has the video ("See it play"): `app/site/img/rainbow-wave.mp4`, the YouTube version made
+  smaller (1280 by 720, `ffmpeg ... -vf scale=1280:720 -crf 31`, about 16 MB) and loaded only when it's played, with a
+  poster frame. Make both again after changing the video.
 - The site's front page is `app/site/index.html`, written by hand: the FM-1's colors, its band letters and friends'
   pictures, and rainbow waves that slide (each wave one curve as a mask, moved sideways, so the browser doesn't draw
   it again; they stop off the screen and for reduced motion). fm1-base's `make_site.py` makes the site from

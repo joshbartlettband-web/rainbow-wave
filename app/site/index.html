@@ -99,6 +99,9 @@
   .facts li:nth-child(6n+5) { --c: var(--blue); } .facts li:nth-child(6n+6) { --c: var(--purple); }
 
   /* screens */
+  .video { margin: 0; padding: 12px; border-radius: 26px; background: var(--panel); transform: rotate(-.5deg); }
+  .video video { display: block; width: 100%; height: auto; border-radius: 16px; background: #1c1230; }
+  .video figcaption { padding: 10px 6px 2px; font-size: .95rem; color: var(--soft); line-height: 1.4; }
   .screens { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; margin: 0; padding: 0; list-style: none; }
   .screens li { background: var(--panel); border-radius: 22px; overflow: hidden; }
   .screens li:nth-child(odd) { transform: rotate(-1deg); } .screens li:nth-child(even) { transform: rotate(1deg); }
@@ -227,6 +230,15 @@
 </header>
 
 <main>
+  <h2 class="band" style="--c:#ff8c1e"><span class="pic" style="--i:13" aria-hidden="true"></span>See it play</h2>
+  <figure class="video">
+    <video controls playsinline preload="none" poster="img/rainbow-wave-poster.jpg" width="1280" height="720">
+      <source src="img/rainbow-wave.mp4" type="video/mp4">
+      <a href="img/rainbow-wave.mp4">Watch the video</a>
+    </video>
+    <figcaption>Rainbow mode's friends find a portal into Rainbow Wave land. Then a tour of the friends, the pedals, the colors and the games, on the FM-1's own screen and with its own sound. 1 minute 44 seconds.</figcaption>
+  </figure>
+
   <h2 class="band" style="--c:#ffd82e"><span class="pic" style="--i:0" aria-hidden="true"></span>What it does</h2>
   <ul class="facts">
     <li>Every friend is a wave that moves. Ducky's quack narrows, Kitty goes "mee-ow" and Boombox opens from a round bass into a buzz. KNOB 1 picks which of the friend's 16 waves a note starts on, and the screen names it, from Ducky's BATH TIME to MEGA QUACK.</li>
