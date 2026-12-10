@@ -201,6 +201,19 @@ def portal(d, cx, cy, rx, ry, t, glow=1.0, grid=0):
                     d.rectangle((gx * grid, gy * grid, gx * grid + grid - 1, gy * grid + grid - 1), fill=(8, 5, 14))
     else:
         d.ellipse((cx - rx * 0.96, cy - ry * 0.96, cx + rx * 0.96, cy + ry * 0.96), fill=(8, 5, 14))
+    beat = 0.85 + 0.15 * math.sin(t * 2 * math.pi / 0.5)
+    for k in range(12, 0, -1):           # the warm light at the far end of the tunnel, shining out
+        f = k / 12
+        c = (255, int(150 + 95 * (1 - f)), int(70 + 150 * (1 - f) ** 2))
+        c = tuple(int(min(255, 8 + (v - 8) * (1 - f) ** 0.8 * glow * beat)) for v in c)
+        if grid:
+            for gy in range(int((cy - ry * 0.5 * f) // grid), int((cy + ry * 0.5 * f) // grid) + 1):
+                for gx in range(int((cx - rx * 0.5 * f) // grid), int((cx + rx * 0.5 * f) // grid) + 1):
+                    u, v = (gx * grid + grid / 2 - cx) / (rx * 0.5 * f), (gy * grid + grid / 2 - cy) / (ry * 0.5 * f)
+                    if u * u + v * v < 1:
+                        d.rectangle((gx * grid, gy * grid, gx * grid + grid - 1, gy * grid + grid - 1), fill=c)
+        else:
+            d.ellipse((cx - rx * 0.5 * f, cy - ry * 0.5 * f, cx + rx * 0.5 * f, cy + ry * 0.5 * f), fill=c)
     n = 12 if grid else 20
     pinch = 0.13 + 0.06 * math.sin(t * 1.1)          # the sides drawn in, the corners out
     turn = 0.35 * math.sin(t * 0.7)                   # the whole shape rocking round
@@ -228,6 +241,44 @@ def portal(d, cx, cy, rx, ry, t, glow=1.0, grid=0):
                 g = sz * 1.9
                 d.line((x - g, y, x + g, y), fill=col, width=1)
                 d.line((x, y - g, x, y + g), fill=col, width=1)
+
+
+_GLOW = {}
+
+
+def portal_glow(im, cx, cy, rx, ry, t, amt=1.0, grid=0):
+    """the warm rainbow light the portal gives off: bands of red, orange, gold and pink rippling out from its rim,
+    with slow rays turning, added onto what is behind it (in Rainbow mode's world, in its pixels)"""
+    if rx < 4 or amt <= 0:
+        return
+    n = 96                               # worked out small, then stretched: the light is soft anyway
+    y, x = np.mgrid[0:n, 0:n].astype(np.float32)
+    u, v = (x - n / 2 + 0.5) / (n / 2) * 2.6, (y - n / 2 + 0.5) / (n / 2) * 2.6   # in portal radii
+    r = np.sqrt(u * u + v * v)
+    a = np.arctan2(v, u)
+    out = np.clip(r - 0.9, 0, None)
+    fall = np.exp(-out * 1.35) * np.clip((r - 0.75) * 6, 0, 1) * np.clip((2.5 - r) / 0.9, 0, 1) ** 2   # (to nothing before its box's edge)
+    rays = 0.75 + 0.25 * np.sin(9 * a + t * 0.8) * np.sin(5 * a - t * 1.3)
+    band = (out * 2.2 - t * 0.9) % 1.0   # rings of color moving outward
+    warm = np.array([(255, 70, 60), (255, 140, 40), (255, 210, 70), (255, 110, 170)], np.float32)
+    k = band * 4
+    i0 = k.astype(int) % 4
+    col = warm[i0] + (warm[(i0 + 1) % 4] - warm[i0]) * (k - k.astype(int))[..., None]
+    glow = col * (fall * rays * 0.95 * amt * (1 + 0.12 * math.sin(t * 2 * math.pi / 0.5)))[..., None]
+    w, h = int(rx * 5.2), int(ry * 5.2)
+    g = Image.fromarray(np.clip(glow, 0, 255).astype(np.uint8)).resize((w, h), Image.BILINEAR)
+    if grid:
+        g = g.resize((max(1, w // grid), max(1, h // grid)), Image.BILINEAR).resize((w, h), Image.NEAREST)
+    x0, y0 = int(cx - w / 2), int(cy - h / 2)
+    X0, Y0, X1, Y1 = max(0, x0), max(0, y0), min(im.size[0], x0 + w), min(im.size[1], y0 + h)
+    if X1 <= X0 or Y1 <= Y0:
+        return
+    if grid:                             # (on the pixels' grid, as the portal's dots are)
+        x0 -= x0 % grid
+        y0 -= y0 % grid
+    ga = np.asarray(g, np.uint16)[Y0 - y0:Y1 - y0, X0 - x0:X1 - x0]
+    bg = np.asarray(im.crop((X0, Y0, X0 + ga.shape[1], Y0 + ga.shape[0])), np.uint16)
+    im.paste(Image.fromarray(np.minimum(bg + ga, 255).astype(np.uint8)), (X0, Y0))
 
 
 def stars(d, look, t, n=70, top=0.6):
@@ -385,7 +436,8 @@ def pixel_disc(d, cx, cy, r, P, col, half=False):
 
 
 def back2d(look, cam):
-    """the layers behind Rainbow mode's world: sky, a moon, a rainbow, hills; each shifted by its share of cam"""
+    """the layers behind Rainbow mode's world: sky, the moon in a moonbow, a bank of clouds, hills; each shifted by
+    its share of cam"""
     key = (look.W, look.H, int(cam))
     if key in _BG:
         return _BG[key].copy()
@@ -396,19 +448,27 @@ def back2d(look, cam):
     for y in range(0, G, P):             # the sky: deeper at the top, in pixel steps
         f = y / G
         d.rectangle((0, y, W, y + P), fill=(int(28 + 22 * f), int(18 + 14 * f), int(44 + 26 * f)))
-    mx = W * 0.16 - cam * 0.05           # far: the moon, and Rainbow mode's rainbow
-    pixel_disc(d, mx, H * 0.2, look.icon * 14, P, (240, 232, 214))
-    pixel_disc(d, mx + look.icon * 5, H * 0.2 - look.icon * 3, look.icon * 3, P, (214, 204, 186))
-    rx, ry0 = W * 0.58 - cam * 0.12, G - P * 2
-    big = W * 0.27
-    for j, col in enumerate(COLS[:7]):
-        r0, r1 = big - j * big * 0.07, big - (j + 1) * big * 0.07
-        for by in range(int((ry0 - r0) // P), int(ry0 // P)):
-            for bx in range(int((rx - r0) // P), int((rx + r0) // P) + 1):
-                dd = math.hypot(bx * P + P / 2 - rx, by * P + P / 2 - ry0)
-                if r1 <= dd < r0:
-                    dim = tuple(int(c * 0.55) for c in col)
-                    d.rectangle((bx * P, by * P, bx * P + P - 1, by * P + P - 1), fill=dim)
+    mx, my, mr = W * 0.16 - cam * 0.05, H * 0.2, look.icon * 14   # far: the moon in its moonbow
+    sky = lambda y: (int(28 + 22 * y / G), int(18 + 14 * y / G), int(44 + 26 * y / G))
+    for by in range(int((my - mr * 2.5) // P), int((my + mr * 2.5) // P) + 1):
+        for bx in range(int((mx - mr * 2.5) // P), int((mx + mr * 2.5) // P) + 1):
+            dd = math.hypot(bx * P + P / 2 - mx, by * P + P / 2 - my) / mr
+            if 1.55 <= dd < 2.3:         # the moonbow: Rainbow mode's colors, pale in the moonlight
+                col = COLS[min(6, int((2.3 - dd) / 0.75 * 7))]
+                c = tuple(int(s_ + (c_ * 0.75 + 60 - s_) * 0.42) for c_, s_ in zip(col, sky(by * P)))
+                d.rectangle((bx * P, by * P, bx * P + P - 1, by * P + P - 1), fill=c)
+            elif 1.0 < dd < 1.55:        # and a glow round the moon inside it
+                f = (1.55 - dd) / 0.55 * 0.22
+                c = tuple(int(s_ + (230 - s_) * f) for s_ in sky(by * P))
+                d.rectangle((bx * P, by * P, bx * P + P - 1, by * P + P - 1), fill=c)
+    pixel_disc(d, mx, my, mr, P, (240, 232, 214))
+    pixel_disc(d, mx + look.icon * 5, my - look.icon * 3, look.icon * 3, P, (214, 204, 186))
+    pixel_disc(d, mx - look.icon * 4, my + look.icon * 5, look.icon * 2, P, (222, 212, 194))
+    for j in range(6):                   # a far bank of clouds, slow
+        x = W * (0.08 + 0.19 * j) - cam * 0.08
+        y = H * (0.30 + 0.05 * (j % 3))
+        for dx, dy, r in ((0, 0, 6), (7, 1.5, 5), (-7, 1.5, 5), (3, -3, 4.5), (13, 2.5, 3.5)):
+            pixel_disc(d, x + dx * look.icon * 2, y + dy * look.icon * 2, r * look.icon * 2.2, P, (62, 48, 90))
     for row, (col, k, amp, par) in enumerate((((50, 116, 100), 0.005, 0.08, 0.4),)):
         for bx in range(-2, W // P + 3):  # a row of green hills
             x = bx * P + cam * par
@@ -429,12 +489,15 @@ def back2d(look, cam):
 
 
 def clouds2d(d, look, t, cam):
+    """clouds drifting across the sky, some passing in front of the moon"""
     P = max(5, int(look.icon * 2))
-    for j in range(4):
-        x = (look.W * (0.15 + 0.3 * j) + t * (12 + 5 * j) - cam * 0.2) % (look.W * 1.3) - look.W * 0.15
-        y = look.H * (0.12 + 0.07 * (j % 2))
-        for dx, dy, r in ((0, 0, 4.5), (5, 1, 3.5), (-5, 1, 3.5), (2, -2.5, 3)):
-            pixel_disc(d, x + dx * look.icon * 2, y + dy * look.icon * 2, r * look.icon * 2.2, P, (92, 78, 128))
+    for j in range(7):
+        x = (look.W * (0.05 + 0.19 * j) + t * (10 + 4 * j) - cam * 0.2) % (look.W * 1.3) - look.W * 0.15
+        y = look.H * (0.08 + 0.06 * (j % 3))
+        sz = (1.0, 0.7, 1.25, 0.8, 1.1, 0.6, 0.9)[j]
+        col = ((92, 78, 128), (106, 92, 142), (80, 66, 114))[j % 3]
+        for dx, dy, r in ((0, 0, 4.5), (5, 1, 3.5), (-5, 1, 3.5), (2, -2.5, 3), (8, 2, 2.5)):
+            pixel_disc(d, x + dx * look.icon * 2 * sz, y + dy * look.icon * 2 * sz, r * look.icon * 2.2 * sz, P, col)
 
 
 def ground2d(d, look, cam):
@@ -474,6 +537,7 @@ def world2d(t, look):
     if grow > 0:
         g = ease_back(grow)
         bright = 1.0 + (0.6 if 4.9 < t < 6.6 or 11.9 < t < 12.6 or t > 16 else 0.0)
+        portal_glow(im, px, py - ry * g, rx * g, ry * g, t, grow * (0.7 + 0.3 * bright), grid=look.icon)
         portal(d, px, py - ry * g, rx * g, ry * g, t, bright, grid=look.icon)
     if 0.4 < t < 3.3:                    # MEANWHILE IN RAINBOW MODE
         sc = 11 if W > H else 8
@@ -704,7 +768,7 @@ def world3d(t, look):
     fx, fy, s = feet(look, px, pd)
     rx, ry = look.portal3_r[0] * s, look.portal3_r[1] * s
     glow = 1.0 + (0.5 if 11.3 < t < 12.0 or 19.8 < t < 24.6 else 0.0)
-    d.ellipse((fx - rx, fy - ry * 0.12, fx + rx, fy + ry * 0.12), fill=(10, 6, 16))
+    portal_glow(im, fx, fy - ry, rx, ry, t, 0.7 + 0.3 * glow)
     portal(d, fx, fy - ry, rx, ry, t, glow)
     actors, sc = [], (9 if W > H else 7)
     if t < 12.0:                         # Ducky's first visit
