@@ -105,8 +105,9 @@ pattern on a big flat face (Fire Truck's stripe, the bus's) can look wrong there
   screenshots, record a WAV, read the lights and the MIDI, and reboot. `app/docs/img/screen.png` (the picture firmware
   catalogs show) and the site's pictures in `app/site/img/` come from its screenshots.
 - `app/tools/demo_video.py` makes the video, in two versions (YouTube's 16:9, Reddit's 4:5, in `app/build/demo/`):
-  first a 24-second opening (`app/tools/intro_video.py`: Rainbow mode's friends in 2D find a portal of rainbow waves
-  and come through it into Rainbow Wave land in 3D), then a 73-second tour from the host build (the screen taken
+  first a 31-second opening (`app/tools/intro_video.py`: Rainbow mode's friends in 2D find a portal of rainbow waves;
+  Ducky goes through, comes back for them in 3D, and they all come through into Rainbow Wave land; both worlds drawn
+  in layers that drift at their own speeds), then a 73-second tour from the host build (the screen taken
   every 40 ms and the sound recorded, a caption over each part and the control it shows). The 3D friends are
   pictures rendered once in Blender from 24 sides (`app/tools/intro_sprites.py`, about 15 minutes; there's no GPU
   here, so whole 3D scenes would take hours); everything else is drawn in Pillow. All the sound is the host build
