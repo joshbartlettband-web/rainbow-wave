@@ -483,15 +483,45 @@ def back3d(look, t):
         for k in range(4):
             col = COLS[(colr + k) % 8]
             d.line([(x, y + k * 7) for x, y in ridge], fill=col + (230 - 45 * k,), width=3, joint="curve")
-    n = 26
-    for i in range(n):                   # the land's lines, far to near, each a wave rolling
-        f = (i + 1) / n
-        y0 = hy + (H - hy) * f ** 1.7
-        amp, per = 3 + 30 * f, 260 + 520 * f
-        col = COLS[::-1][i % 8]
-        pts = [(x, y0 + amp * math.sin(2 * math.pi * (x / per + t * 0.35 + i * 0.37))) for x in range(-20, W + 30, 18)]
-        d.line(pts, fill=col, width=int(2 + 6 * f), joint="curve")
+    land_lines(d, look, t)
     return im
+
+
+def level(t):
+    """how loud: the ripples swell with it, as on the FM-1 (a lift on each beat while the friends sing)"""
+    if 8.3 <= t < 10.9 or PARTY <= t < FINAL + 1.5:
+        return 0.35 + 0.65 * math.exp(-((t - 8.0) % BEAT) / 0.18)
+    return 0.25
+
+
+def ripple(u, g):
+    """a line's wave, as the FM-1 takes it from the friend's table: the front line the first wave (round), the back
+    line the last (brighter)"""
+    return ((1 - 0.4 * g) * math.sin(2 * math.pi * u) + g * (0.45 * math.sin(4 * math.pi * u + 1.0)
+                                                          + 0.25 * math.sin(6 * math.pi * u + 0.5)))
+
+
+def land_lines(d, look, t):
+    """Rainbow Wave land's lines as the firmware draws its screen (screen.c): every line the same rolling wave, each
+    one a little further on than the one in front (g * 0.35), all rolling on together (the flow); the ripples fading
+    to the sides; a slow swell running back; the colors from the front's to the back's"""
+    W, H, hy = look.W, look.H, look.hy
+    n, lv, flow = 30, level(t), 0.18 * t
+    swell = (t % 3.2) / 3.2
+    for i in range(n):                   # back to front
+        g = 1 - i / (n - 1)              # (1 the back line, 0 the front, as screen.c's g)
+        f = (i + 1) / n
+        y0 = hy + (H - hy) * f ** 1.7 + (2.5 + 4 * lv) * f * math.sin(2 * math.pi * (swell - g * 1.5)) * H / 240
+        amp = (3.5 + 22 * lv) * (0.3 + 0.7 * f) * H / 240
+        pos = g * (len(COLS) - 1)        # the front red, through the rainbow, to the back's violet and pink
+        c0, c1 = COLS[int(pos)], COLS[min(len(COLS) - 1, int(pos) + 1)]
+        col = tuple(int(a + (b - a) * (pos - int(pos))) for a, b in zip(c0, c1))
+        pts = []
+        for x in range(-20, W + 30, 14):
+            u = min(1.0, max(0.0, x / W))
+            taper = math.sqrt(max(0.0, math.sin(math.pi * u)))
+            pts.append((x, y0 - amp * taper * ripple(u * 1.0 + flow + g * 0.35, 1 - g)))
+        d.line(pts, fill=col, width=int(2 + 6 * f), joint="curve")
 
 
 def feet(look, x, depth):
