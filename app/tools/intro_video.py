@@ -144,13 +144,44 @@ def icon(name, look):
     return _ICONS[key]
 
 
-def sprite(name, k, size):
+def sprite(name, k, size, face=0):
     k %= 24
-    key = (name, k, size)
+    key = (name, k, size, face)
     if key not in _SPR:
-        im = Image.open(SPRITES / f"{name}_{k:02d}_0.png").convert("RGBA")
+        path = SPRITES / f"{name}_{k:02d}_{face}.png"
+        im = Image.open(path if path.exists() else SPRITES / f"{name}_{k:02d}_0.png").convert("RGBA")
+        if len(_SPR) > 600:
+            _SPR.clear()
         _SPR[key] = im.resize((size, size), Image.LANCZOS)
     return _SPR[key]
+
+
+FACE_ANGLES = (22, 23, 0, 1, 2, 11, 12, 13)   # the sides the friends' faces move from (intro_sprites.py's)
+SINGS = {"DUCKY": [(8.3, 10.9), (13.0, 15.1)]}
+TALKS = {"DUCKY": [(10.95, 11.5), (15.05, 15.65), (15.85, 16.45)]}   # MY FRIENDS!, COME ON IN! twice
+
+
+def face_for(name, t, k):
+    """the face, as the FM-1 moves it: singing, the mouth wide at each new note, then a little open, then shut;
+    talking, it chatters; now and then a blink (every 2.2 to 6 s, as screen.c). 0 as it is, 1 a little open, 2 wide,
+    3 the eyes shut"""
+    if k % 24 not in FACE_ANGLES:
+        return 0
+    for a, b in TALKS.get(name, ()):
+        if a <= t < b:
+            return (1, 2, 1, 0)[int((t - a) * 14) % 4]
+    for a, b in SINGS.get(name, []) + ([(PARTY, FINAL + 1.5)] if name in SPOT else []):
+        if a <= t < b:
+            ph = (t - 8.0) % BEAT
+            return 2 if ph < 0.13 else 1 if ph < 0.28 else 0
+    seed = sum(ord(c) * (i + 1) for i, c in enumerate(name))
+    rng = np.random.default_rng(seed)
+    at = 0.8 + rng.random() * 2
+    while at < t:
+        if t < at + 0.15:
+            return 3
+        at += 2.2 + rng.random() * 3.8
+    return 0
 
 
 def portal(d, cx, cy, rx, ry, t, glow=1.0):
@@ -229,10 +260,75 @@ def notes_from(d, x, y, t, starts, s):
             note_glyph(d, nx, ny, s * (1 - 0.3 * a / 1.3), COLS[j % 8])
 
 
-def sprite_on(im, name, k, size, fx, fy, lift=0.0, squash=1.0, reveal=1.0, alpha=1.0, shadow=True):
+def shooting(d, look, t, when):
+    """a shooting star across the sky now and then: (when, from across, from down), going down to the left"""
+    for t0, x0, y0 in when:
+        a = (t - t0) / 0.9
+        if 0 <= a < 1:
+            hx, hy_ = look.W * (x0 - 0.35 * a), look.H * (y0 + 0.12 * a)
+            for k in range(12):                  # its tail, fading
+                f = k / 12
+                tx, ty = hx + look.W * 0.012 * k, hy_ - look.H * 0.0042 * k
+                c = int(255 * (1 - f) * (1 - a * 0.6))
+                d.ellipse((tx - 3 * (1 - f) - 1, ty - 3 * (1 - f) - 1, tx + 3 * (1 - f) + 1, ty + 3 * (1 - f) + 1),
+                          fill=(c, c, min(255, c + 20)))
+
+
+def sparkle(d, x, y, r, col):
+    """a four-pointed twinkle"""
+    d.polygon([(x, y - r), (x + r * 0.25, y - r * 0.25), (x + r, y), (x + r * 0.25, y + r * 0.25), (x, y + r),
+               (x - r * 0.25, y + r * 0.25), (x - r, y), (x - r * 0.25, y - r * 0.25)], fill=col)
+
+
+def burst(d, x, y, age, size):
+    """sparkles flying out of a portal as a friend pops through"""
+    if not 0 <= age < 0.7:
+        return
+    for j in range(12):
+        a = j / 12 * 2 * math.pi + j * 0.3
+        dist = size * (0.3 + 1.6 * age)
+        r = size * 0.14 * (1 - age / 0.7)
+        sparkle(d, x + dist * math.cos(a), y + dist * math.sin(a) * 0.8, r, COLS[j % 8] if j % 3 else (255, 255, 255))
+
+
+def puff(d, x, y, age, size):
+    """a little puff of dust where a friend lands"""
+    if not 0 <= age < 0.5:
+        return
+    for j, sgn in enumerate((-1, 1, -0.5, 0.5)):
+        cx, r = x + sgn * size * (0.25 + 0.6 * age), size * (0.06 + 0.12 * age)
+        a = int(150 * (1 - age / 0.5))
+        d.ellipse((cx - r, y - r * 0.8 - size * 0.05 * j, cx + r, y + r * 0.8 - size * 0.05 * j), fill=(200, 190, 230, a))
+
+
+def confetti(d, look, t, t0):
+    """the confetti the FM-1's games throw at a win"""
+    a = t - t0
+    if not 0 <= a < 2.2:
+        return
+    rng = np.random.default_rng(3)
+    for j in range(90):
+        x0, sp, ph = rng.random() * look.W, 0.5 + rng.random() * 0.6, rng.random() * 6.28
+        y = -20 + a * look.H * sp - rng.random() * look.H * 0.3
+        x = x0 + 30 * math.sin(a * 4 + ph)
+        w, h = 7 + 4 * (j % 3), 12 + 3 * (j % 2)
+        if math.sin(a * 9 + ph) < 0:
+            w, h = h, w
+        d.rectangle((x, y, x + w, y + h), fill=COLS[j % 8])
+
+
+def heart(d, x, y, P, col):
+    """a pixel heart, P pixels a pixel"""
+    for gy, row in enumerate(("0110110", "1111111", "1111111", "0111110", "0011100", "0001000")):
+        for gx, c in enumerate(row):
+            if c == "1":
+                d.rectangle((x + (gx - 3.5) * P, y + gy * P, x + (gx - 2.5) * P - 1, y + (gy + 1) * P - 1), fill=col)
+
+
+def sprite_on(im, name, k, size, fx, fy, lift=0.0, squash=1.0, reveal=1.0, alpha=1.0, shadow=True, face=0):
     """a 3D friend's picture with its feet at (fx, fy) on the screen: its shadow, then it, the lines first as it
     pops in; where its head is"""
-    spr = sprite(name, k, size)
+    spr = sprite(name, k, size, face)
     if squash != 1.0:
         spr = spr.resize((max(1, int(size / squash ** 0.5)), max(1, int(size * squash))), Image.LANCZOS)
     a = np.asarray(spr)[:, :, 3].astype(np.float32) / 255.0 * alpha
@@ -285,8 +381,8 @@ def back2d(look, cam):
                 if r1 <= dd < r0:
                     dim = tuple(int(c * 0.55) for c in col)
                     d.rectangle((bx * P, by * P, bx * P + P - 1, by * P + P - 1), fill=dim)
-    for row, (col, k, amp, par) in enumerate((((78, 56, 118), 0.004, 0.10, 0.25), ((50, 116, 100), 0.007, 0.06, 0.5))):
-        for bx in range(-2, W // P + 3):  # two rows of hills, the nearer greener and faster
+    for row, (col, k, amp, par) in enumerate((((50, 116, 100), 0.005, 0.08, 0.4),)):
+        for bx in range(-2, W // P + 3):  # a row of green hills
             x = bx * P + cam * par
             top = G - H * (0.05 + amp * (0.6 + 0.4 * math.sin(x * k + row * 2.0) * math.sin(x * k * 0.37 + 1)))
             top = top // P * P
@@ -341,6 +437,7 @@ def world2d(t, look):
     im = back2d(look, int(cam))
     d = ImageDraw.Draw(im)
     stars(d, look, t, 60, 0.45)
+    shooting(d, look, t, ((2.2, 0.75, 0.05), (14.6, 0.55, 0.08)))
     clouds2d(d, look, t, cam)
     ground2d(d, look, cam)
     px, py, rx, ry = look.portal2
@@ -387,6 +484,11 @@ def world2d(t, look):
         if sc_ != 1.0 or ang:
             ic = ic.resize((max(1, int(s * sc_)),) * 2, Image.NEAREST).rotate(ang, expand=True)
         im.paste(ic, (int(x - ic.size[0] / 2), int(y - ic.size[1] * (0.95 if sc_ == 1.0 else 0.5))), ic)
+        if name != "DUCKY" and 13.3 <= t < 15.6 and name not in jumped or name in jumped and 13.3 <= t < jumped[name]:
+            a = (t - 13.3 - 0.37 * i) % 1.4      # hearts for Ducky, floating up from each of its friends
+            if a < 1.0 and t < 15.6:
+                heart(d, x + math.sin(a * 5 + i) * s * 0.1, y - s * 1.05 - a * s * 0.8, max(3, int(look.icon * 0.9)),
+                      (255, 111, 181) if i % 2 else (236, 52, 64))
         bang = (2.9 < t < 3.9 and name != "DUCKY") or (name == "DUCKY" and 2.9 < t < 4.15) or \
             (12.35 < t < 13.4 and name != "DUCKY")
         if bang:
@@ -412,12 +514,15 @@ def duck3d(im, d, look, t, px, py, ry, cam, s):
     spot = look.line_x[5] - cam + s * 0.3
     if t < 12.15:
         return
+    dd = ImageDraw.Draw(im, "RGBA")
+    burst(dd, px, py - ry, t - 12.15, ry)
+    puff(dd, spot, look.ground, t - 12.9, size * 0.8)
     if t < 12.9:                         # out of the portal, spinning, the lines first
         p = (t - 12.15) / 0.75
         x = px + (spot - px) * p
         lift = (look.ground - (py - ry)) * (1 - p) + math.sin(math.pi * p) * look.H * 0.16
         sprite_on(im, "DUCKY", int(24 * p), max(8, int(size * (0.3 + 0.7 * ease_back(p)))), x, look.ground, lift,
-                  reveal=min(1.0, (t - 12.15) / 1.0))
+                  reveal=min(1.0, (t - 12.15) / 0.75))
         return
     x, lift, k, squash = spot, 0.0, 0, 1.0
     if t < 16.0:                         # singing and dancing for its friends
@@ -439,7 +544,8 @@ def duck3d(im, d, look, t, px, py, ry, cam, s):
         lift = (look.ground - (py - ry)) * p + math.sin(math.pi * p) * look.H * 0.18
         k = 12 + int(24 * p)
         size = max(8, int(size * (1 - 0.8 * p)))
-    head = sprite_on(im, "DUCKY", k, size, x, look.ground, lift, squash, reveal=min(1.0, (t - 12.15) / 1.0))
+    head = sprite_on(im, "DUCKY", k, size, x, look.ground, lift, squash, reveal=min(1.0, (t - 12.15) / 0.75),
+                     face=face_for("DUCKY", t, k))
     d = ImageDraw.Draw(im)
     if 13.0 <= t < 15.2:
         notes_from(d, head[0], head[1], t, [13.0 + 0.5 * j for j in range(5)], int(look.W / 48) if look.W > look.H
@@ -450,7 +556,7 @@ def duck3d(im, d, look, t, px, py, ry, cam, s):
 
 # --------------------------------------------------------- Rainbow Wave land, the friends in 3D ---
 def back3d(look, t):
-    """the layers behind Rainbow Wave land: sky, a ringed planet, ribbons of rainbow light, mountains of lines"""
+    """the layers behind Rainbow Wave land: sky, ribbons of rainbow light, a ringed planet, a ridge of mountains in lines"""
     W, H, hy = look.W, look.H, look.hy
     cam = 22 * t
     im = Image.new("RGB", (W, H), (20, 12, 34))
@@ -459,20 +565,34 @@ def back3d(look, t):
         f = y / hy
         d.rectangle((0, y, W, y + 3), fill=(int(20 + 30 * f), int(12 + 10 * f), int(34 + 40 * f)))
     stars(d, look, t, 60, 0.42)
-    px, py, pr = W * 0.18 - cam * 0.04, hy * 0.38, min(W, H) * 0.11   # far: a planet and its ring of rainbow
-    for r in range(int(pr), 0, -3):
-        f = r / pr
-        d.ellipse((px - r, py - r, px + r, py + r), fill=(int(70 + 90 * (1 - f)), int(40 + 50 * (1 - f)), int(110 + 80 * (1 - f))))
-    for j, col in enumerate(COLS):
-        rr = pr * (1.55 + 0.06 * j)
-        d.arc((px - rr, py - rr * 0.28, px + rr, py + rr * 0.28), 200, 520, fill=col + (200,), width=3)
-    for j in range(3):                   # ribbons of rainbow light, drifting
+    for j in range(3):                   # ribbons of rainbow light, drifting, far behind the planet
         col = COLS[(2 + 2 * j) % 8]
         base = hy * (0.18 + 0.16 * j)
         pts = [(x, base + 26 * math.sin(x / (240 + 60 * j) + t * 0.6 + j) - cam * 0.0) for x in range(-20, W + 30, 20)]
         for w, a in ((26, 28), (12, 50), (4, 110)):
             d.line(pts, fill=col + (a,), width=w, joint="curve")
-    for row, (par, hgt, colr) in enumerate(((0.12, 0.30, 6), (0.25, 0.20, 4))):   # mountains of rainbow lines
+    px, py, pr = W * 0.18 - cam * 0.04, hy * 0.38, min(W, H) * 0.11   # far: a planet and its ring of rainbow
+
+    def ring(a0, a1):                    # (PIL's angles: 180 to 360 the far half, above; 0 to 180 the near, below)
+        for j, col in enumerate(COLS):
+            rr = pr * (1.55 + 0.06 * j)
+            d.arc((px - rr, py - rr * 0.28, px + rr, py + rr * 0.28), a0, a1, fill=col + (200,), width=3)
+
+    def moon(front):                     # a little moon going round it, behind it, then in front
+        a = t * 0.9
+        if (math.sin(a) > 0) == front:
+            mx, my, mr = px + pr * 2.1 * math.cos(a), py + pr * 0.5 * math.sin(a), pr * 0.16
+            d.ellipse((mx - mr, my - mr, mx + mr, my + mr), fill=(200, 196, 220))
+            d.ellipse((mx - mr * 0.2, my - mr * 0.5, mx + mr * 0.4, my + mr * 0.1), fill=(170, 164, 196))
+    ring(180, 360)
+    moon(False)
+    for r in range(int(pr), 0, -3):
+        f = r / pr
+        d.ellipse((px - r, py - r, px + r, py + r), fill=(int(70 + 90 * (1 - f)), int(40 + 50 * (1 - f)), int(110 + 80 * (1 - f))))
+    ring(0, 180)
+    moon(True)
+    shooting(d, look, t, ((9.4, 0.62, 0.05), (23.2, 0.35, 0.12)))
+    for row, (par, hgt, colr) in enumerate(((0.18, 0.28, 5),)):   # a ridge of mountains in rainbow lines
         off = -cam * par
         ridge = []
         for x in range(-40, W + 60, 30):
@@ -529,9 +649,10 @@ def feet(look, x, depth):
     return look.W * x, look.hy + (look.H - look.hy) * (0.88 - 0.72 * depth), 1.0 - 0.55 * depth
 
 
-def put(im, look, name, k, x, depth, lift=0.0, scale=1.0, squash=1.0, reveal=1.0):
+def put(im, look, name, k, x, depth, lift=0.0, scale=1.0, squash=1.0, reveal=1.0, t=0.0):
     fx, fy, s = feet(look, x, depth)
-    return sprite_on(im, name, k, max(8, int(look.near * s * scale)), fx, fy, lift, squash, reveal)
+    return sprite_on(im, name, k, max(8, int(look.near * s * scale)), fx, fy, lift, squash, reveal,
+                     face=face_for(name, t, k) if reveal >= 1.0 else 0)
 
 
 def arc_out(look, t, t0, dest, dur=0.8):
@@ -544,7 +665,7 @@ def arc_out(look, t, t0, dest, dur=0.8):
     r = look.portal3_r[1] * s
     x, depth = px + (dest[0] - px) * p, pd + (dest[1] - pd) * p
     lift = r * (1 - p) + math.sin(math.pi * p) * look.H * 0.22
-    return x, depth, lift, 0.25 + 0.75 * ease_back(p), int(24 * p), min(1.0, (t - t0) / 1.1)
+    return x, depth, lift, 0.25 + 0.75 * ease_back(p), int(24 * p), min(1.0, (t - t0) / dur)
 
 
 def world3d(t, look):
@@ -615,11 +736,20 @@ def world3d(t, look):
             actors.append((depth, name, k, x, lift, scale, squash, rev))
             if t >= PARTY and i % 2 == 0:
                 actors.append((-1, "NOTES", x, depth, lift, [PARTY + i * 0.2 + j for j in range(4)]))
+    dd = ImageDraw.Draw(im, "RGBA")
+    pops = [(7.4, (0.40, 0.25))] if t < 12.0 else [(POUR_AT + 0.45 * i, SPOT[n]) for i, n in enumerate(POUR)]
+    for t0, (lx, ld) in pops:            # where each lands, a puff of dust
+        lfx, lfy, ls = feet(look, lx, ld)
+        puff(dd, lfx, lfy, t - t0 - 0.8, look.near * ls * 0.8)
     heads = {}
     for a in sorted([a for a in actors if a[0] >= 0], key=lambda a: -a[0]):
         _, name, k, x, lift, scale, squash, rev = a
-        heads[name] = put(im, look, name, k, x, _, lift, scale, squash, rev)
+        heads[name] = put(im, look, name, k, x, _, lift, scale, squash, rev, t)
     d = ImageDraw.Draw(im)
+    dd = ImageDraw.Draw(im, "RGBA")
+    for t0, _ in pops:                   # each out of the portal in a burst of sparkles
+        burst(dd, fx, fy - ry, t - t0, ry)
+    confetti(d, look, t, FINAL)
     for a in actors:
         if a[1] == "NOTES":
             hx, hy_, sz = feet(look, a[2], a[3])

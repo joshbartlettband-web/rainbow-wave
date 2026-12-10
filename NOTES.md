@@ -110,7 +110,9 @@ pattern on a big flat face (Fire Truck's stripe, the bus's) can look wrong there
   in layers that drift at their own speeds), then a 73-second tour from the host build (the screen taken
   every 40 ms and the sound recorded, a caption over each part and the control it shows). The 3D friends are
   pictures rendered once in Blender from 24 sides (`app/tools/intro_sprites.py`, about 15 minutes; there's no GPU
-  here, so whole 3D scenes would take hours); everything else is drawn in Pillow. All the sound is the host build
+  here, so whole 3D scenes would take hours). From the 8 sides that show a face there are also mouth-a-little-open,
+  mouth-wide and eyes-shut pictures (`intro_sprites.py FACES`, about 50 minutes), so they sing and blink as on the
+  FM-1. Everything else is drawn in Pillow; Rainbow Wave land's lines move the way screen.c draws them. All the sound is the host build
   playing the friends. The tour is a timeline at the top of demo_video.py; change it when the controls change. It
   needs ffmpeg.
 - The site's front page is `app/site/index.html`, written by hand: the FM-1's colors, its band letters and friends'
