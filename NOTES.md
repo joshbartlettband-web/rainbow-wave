@@ -65,6 +65,9 @@ pattern on a big flat face (Fire Truck's stripe, the bus's) can look wrong there
   (`face_fx`). Eyes are parts made by `eye()` and its kin; a mouth is wherever `smile()`, `mouth()`, `grin()` or
   `sing_at()` put one. `app.c` lays a patch over the unpacked friend and keeps what it covered (`sc_keep`, 2,048
   bytes in the pool) to put back. A new friend's mouth needs a `sing_at()` if nothing else records one.
+- The boot screen is the video's title: RAINBOW over WAVE in the band's letters over rainbow waves (`title_strip` in
+  app.c). `app_splash` draws it still the moment the FM-1 starts; then it moves while the lights roll (1.6 s) before
+  the band and the land come in.
 - ALGORITHM picks how the keys play, as Rainbow mode's does (its kid.c and seq.c): 1 FRIEND, 3 FRIENDS, STRUM,
   ACCORDION, with Rainbow mode's own chords (`key_notes` in app.c). Each key keeps the notes it started; a note two
   keys hold starts once and ends with the last of them (`play_on`, `play_off`). MIDI in plays notes as they come.

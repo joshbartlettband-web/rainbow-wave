@@ -9,6 +9,8 @@
 #define APP_BLOCK 256u                   /* frames per audio block: 5.8 ms at 44.1 kHz */
 #define APP_CANVAS_PX (240u * 56u)       /* the screen in strips of 56 rows */
 #define APP_TOUCH                        /* velocity from the keys (lib/touch.h) */
+#define APP_SPLASH                       /* the boot screen: the title (app.c) */
+void app_splash(void);
 
 /* the store: the settings and the panel calibration (the platform's), and their flash offsets */
 enum { OBJ_SETTINGS, OBJ_PANEL, OBJ_BLE, OBJ_NOBJ };
