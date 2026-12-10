@@ -201,12 +201,97 @@ def pixel_w(s, sc):
     return (len(s) * 6 - 1) * sc
 
 
-def waves(d, t, y0, rows=7, amp=10, gap=14, width=7, w=None):
-    cols = ["#ec3440", "#ff8c1e", "#ffd82e", "#50c85a", "#24c4be", "#3880f4", "#9658e2", "#ff6fb5"]
-    for r in range(rows):
-        per, sp = 180 + 40 * (r % 3), (60 + 25 * r) * (1 if r % 2 else -1)
-        pts = [(x, y0 + r * gap + amp * math.sin((x + sp * t) / per * 2 * math.pi)) for x in range(-10, (w or W) + 12, 12)]
-        d.line(pts, fill=cols[r % len(cols)], width=width, joint="curve")
+def ducky_table():
+    """Ducky's wavetable as the FM-1 builds it (crew.c's ducky, wt.c's build_into): each of 16 waves sampled 512
+    times, its first 64 harmonics taken and put back together in 256 samples, each as loud at its peak as the next"""
+    x = np.arange(512) / 512
+    h = np.arange(1, 65)
+    k = np.arange(256) / 256
+    out = []
+    for f in range(16):
+        t = f / 15
+        w = np.where(x < 0.5 + (0.1 - 0.5) * t, 1.0, -1.0) * 0.8 + np.where(x < 0.5, 4 * x - 1, 3 - 4 * x) * 0.2
+        ph = 2 * np.pi * np.outer(h, x)
+        s_, c_ = (w * np.sin(ph)).sum(1) * 2 / 512, (w * np.cos(ph)).sum(1) * 2 / 512
+        v = (s_[:, None] * np.sin(2 * np.pi * np.outer(h, k)) + c_[:, None] * np.cos(2 * np.pi * np.outer(h, k))).sum(0)
+        out.append(v / np.abs(v).max())
+    return np.array(out)
+
+
+TABLE = ducky_table()
+FW_PAL = [(0xEC, 0x34, 0x40), (0xFF, 0x8C, 0x1E), (0xFF, 0xD8, 0x2E), (0x50, 0xC8, 0x5A), (0x38, 0x80, 0xF4),
+          (0x96, 0x58, 0xE2)]
+FW_DARK = (0x12, 0x0A, 0x24)
+SOUND = {"level": None, "flow": None, "off": 0.0}   # the soundtrack's level and the lines' drift, a value a frame;
+                                                    # off: where the tour starts in it (main)
+
+
+def hear(path):
+    """the soundtrack's level a frame at a time, as the FM-1 takes its own (wt.c): each 5.8 ms block's peak, smoothed
+    by a fifth a block; and how far the lines have drifted by each frame (screen.c's flow: slow at rest, faster while
+    something plays)"""
+    import wave
+    with wave.open(str(path)) as wf:
+        a = np.frombuffer(wf.readframes(wf.getnframes()), np.int16).reshape(-1, wf.getnchannels())
+        rate = wf.getframerate()
+    a = np.abs(a.astype(np.float32)).max(1) / 32768
+    blk = int(rate * 256 / 44100)
+    pk = a[:len(a) // blk * blk].reshape(-1, blk).max(1)
+    sm, v = np.empty_like(pk), 0.0
+    for i, p in enumerate(pk):
+        v += (p - v) * 0.2
+        sm[i] = v
+    sm = np.clip(sm / max(1e-6, np.percentile(sm, 97)) * 0.9, 0, 1)
+    per = rate / blk / FPS                     # (blocks a frame)
+    n = int(len(sm) / per)
+    level = np.array([sm[int(i * per):int((i + 1) * per)].mean() for i in range(n)])
+    flow = np.cumsum(np.where(level > 0.15, 0.24, 0.09) / FPS)
+    SOUND.update(level=level, flow=flow)
+
+
+def sound_at(t, off=None):
+    """the soundtrack's level at t in the tour (0..1) and how far the lines have drifted"""
+    if SOUND["level"] is None:
+        return 0.25, 0.12 * t
+    i = min(len(SOUND["level"]) - 1, max(0, int((t + (SOUND["off"] if off is None else off)) * FPS)))
+    return float(SOUND["level"][i]), float(SOUND["flow"][i])
+
+
+def fw_lines(d, t, top, bottom, w, n=22, width=3):
+    """the FM-1's lines (screen.c), across the bottom: each line a ripple of one of Ducky's waves (the back line the
+    last, the front the first), fading to the sides, all rolling on together, a slow swell running back, swelling
+    with the sound; the RAINBOW colors from the front's red to the back's violet, each line's fill hiding those
+    behind it"""
+    lv, flow = sound_at(t)
+    xs = np.arange(-6, w + 12, 6, dtype=np.float64)
+    u = np.clip(xs / w, 0, 1)
+    taper = np.sqrt(np.sin(np.pi * u))
+    cycles = max(1, round(w / 1080))
+    swell = (t % 3.2) / 3.2
+    sc = (bottom - top) / 110                  # (the screen's 240 rows to this strip's height)
+    amp = (3.5 + 22 * lv) * sc * 1.15
+    for dd in range(n):                        # back to front
+        z = dd / (n - 1)
+        g = 1 - z
+        base = top + 12 * sc + (bottom - top - 4 * sc) * z ** 1.25 \
+            + (2.5 + 4 * lv) * sc * 0.6 * math.sin(2 * math.pi * (swell - g * 1.5))
+        fp = g * 15                            # (the back line the table's last wave, the front its first)
+        f0 = min(14, int(fp))
+        fr = fp - f0
+        si = ((u * cycles + flow + g * 0.35 + 2.0) * 256) % 256
+        j = si.astype(int)
+        e = si - j
+        wa = TABLE[f0][j] + (TABLE[f0][(j + 1) % 256] - TABLE[f0][j]) * e
+        wb = TABLE[f0 + 1][j] + (TABLE[f0 + 1][(j + 1) % 256] - TABLE[f0 + 1][j]) * e
+        wv = wa + (wb - wa) * fr
+        ys = base - (wv * 0.8 + 0.25) * amp * (0.45 + 0.55 * z) * taper
+        p = g * 5                              # the palette: 0 the front .. 5 the back
+        i0 = min(4, int(p))
+        col = tuple(int(a + (b - a) * (p - i0)) for a, b in zip(FW_PAL[i0], FW_PAL[i0 + 1]))
+        fill = tuple(int(c + (k - c) * (0.6 + 0.25 * g)) for c, k in zip(col, FW_DARK))
+        pts = list(zip(xs.tolist(), ys.tolist()))
+        d.polygon(pts + [(w + 12, bottom + 40), (-6, bottom + 40)], fill=fill)
+        d.line(pts, fill=col, width=width)
 
 
 def wrap(d, text, fnt, width):
@@ -231,9 +316,9 @@ def screen_img(raw):
 # (the screen on the left, the caption beside it)
 LAYOUTS = {
     "reddit": dict(W=1080, H=1350, bezel=(90, 300, 990, 1200), scr=(120, 330, 840), cap=(60, 52, 960, 52, 64),
-                   pill=(540, 1222), wave=1306, title=(260, 200, 700, 980, 22), outro=(150, 180, 520, 360, 910, 1090, 20)),
+                   pill=(540, 1222), lines=1232, title=(260, 200, 700, 980, 22), outro=(150, 180, 520, 360, 910, 1090, 20)),
     "youtube": dict(W=1920, H=1080, bezel=(90, 90, 990, 990), scr=(120, 120, 840), cap=(1070, 300, 780, 58, 72),
-                    pill=(1460, None), wave=1030, title=(170, 200, 640, 860, 22), outro=(40, 170, 400, 300, 735, 860, 20)),
+                    pill=(1460, None), lines=996, title=(170, 200, 640, 860, 22), outro=(40, 170, 400, 300, 735, 860, 20)),
 }
 
 
@@ -241,6 +326,7 @@ def frame(scr, t, L=LAYOUTS["reddit"]):
     W, H = L["W"], L["H"]
     im = Image.new("RGB", (W, H), BG)
     d = ImageDraw.Draw(im)
+    fw_lines(d, t, L["lines"], H, W, n=16, width=3)   # (under the rest: the pill sits on them)
     cap = next((c for c in CAPTIONS if c[0] <= t < c[1]), None)
     x0, y0, x1, y1 = L["bezel"]                 # the screen, in its bezel
     d.rounded_rectangle((x0, y0, x1, y1), 48, fill=PANEL, outline=(93, 70, 136), width=4)
@@ -260,14 +346,13 @@ def frame(scr, t, L=LAYOUTS["reddit"]):
         py = py if py is not None else cy + len(lines) * lead + 50
         d.rounded_rectangle((pcx - w // 2 - 34, py, pcx + w // 2 + 34, py + 7 * sc + 34), 40, fill=(255, 216, 46))
         pixel_text(d, pcx - w // 2, py + 17, cap[3], sc)
-    waves(d, t, L["wave"], rows=3, amp=8, gap=13, width=6, w=W)
     if t < TITLE_END + 0.4 or t >= OUTRO:      # the title and the end, over it all
         a = 1.0 if t < TITLE_END else max(0.0, 1 - (t - TITLE_END) / 0.4) if t < OUTRO else min(1.0, (t - OUTRO) / 0.5)
         card = Image.new("RGB", (W, H), BG)
         c = ImageDraw.Draw(card)
         if t < OUTRO:
             ty, gap, sub, wy, sc = L["title"]
-            waves(c, t, wy, rows=8, amp=16, gap=30, width=9, w=W)
+            fw_lines(c, t, wy, H, W, n=30, width=4)
             for k, word in enumerate(("RAINBOW", "WAVE")):
                 pixel_text(c, (W - pixel_w(word, sc)) // 2, ty + k * gap, word, sc, RAINBOW[k * 7:] + RAINBOW,
                            lambda i, k=k: int(10 * math.sin(t * 4 + (i + 7 * k) * 0.7)))
@@ -276,7 +361,7 @@ def frame(scr, t, L=LAYOUTS["reddit"]):
                 c.text(((W - c.textlength(line, font=f2)) // 2, sub + n * 62), line, fill=INK, font=f2)
         else:
             ty, gap, sy2, ssz, ty2, wy, sc = L["outro"]
-            waves(c, t, wy, rows=8, amp=16, gap=30, width=9, w=W)
+            fw_lines(c, t, wy, H, W, n=30, width=4)
             for k, word in enumerate(("TRY IT", "FREE")):
                 pixel_text(c, (W - pixel_w(word, sc)) // 2, ty + k * gap, word, sc, RAINBOW[k * 3:] + RAINBOW,
                            lambda i, k=k: int(9 * math.sin(t * 4 + (i + 6 * k) * 0.7)))
@@ -334,6 +419,9 @@ def main():
     sound = out / "audio" / "all.wav"
     subprocess.run(["ffmpeg", "-y", "-loglevel", "error"] + ins + ["-filter_complex", mix, "-map", "[o]", "-ar", "48000",
                                                                     str(sound)], check=True)
+    hear(sound)                          # the lines answer the soundtrack: the tour's and the opening's land
+    SOUND["off"] = IV.LENGTH
+    IV.level = lambda t: sound_at(t, 0.0)[0]
     # the pictures, both versions at once
     looks = {v: (L, IV.Look(L["W"], L["H"])) for v, L in LAYOUTS.items()}
     first = screen_img((out / "tour" / "f00000.raw").read_bytes())
