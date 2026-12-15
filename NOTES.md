@@ -5,8 +5,8 @@ on December 3. Read `README.md` first, and `WRITING.md` before writing anything.
 
 ## Where it stands
 
-Version 0.1. It passes the host simulator's checks, builds for the FM-1 and runs in the browser, but nobody has played
-it on a real FM-1 yet. The image is 709,344 B of the 823,228 B app slot (the 3D friends 380 KB of it and their faces 26 KB,
+Version 0.1. It passes the host simulator's checks, builds for the FM-1 and runs in the browser, and Josh has installed
+and updated it on two FM-1s. The image is 709,344 B of the 823,228 B app slot (the 3D friends 380 KB of it and their faces 26 KB,
 their pictures about 64 KB); RAM .data+.bss 85,980 B of 98,304, the two wavetables 32 KB of it; pool 335,100 B of
 344,064. RAM is tight:
 a big new buffer that is only read from the main loop belongs in the pool (`PLAT_POOL`).
@@ -149,7 +149,14 @@ Josh has played it on an FM-1 and it works well. The list, roughly in order:
 - MIDI: sync to MIDI clock (with the sequencer); a channel to listen on. Maybe: USB host (a keyboard straight into
   the FM-1) and USB audio (the sound to a computer over the same cable), each if the RAM allows. Bluetooth MIDI needs
   16 to 24 KB of RAM.
-- A release list like Rainbow mode's, and its first release.
+- The Firmware Hub (thefirmwarehub.com, where Rainbow Mode and Double Rainbow are). `fmhub.json` at the top is the
+  card: the Hub reads it from `main` every three hours, and only these fields: what (300 characters at most, no
+  links), author, kinds, play, devices, editor, video, cheat, image (square, 240 to 1024 px, 300 KB at most), sounds,
+  color, verify. Still to do: `sounds` (Josh's to write, never guessed), `main` brought up to date, a release (a
+  `v0.1` tag makes one with the package), the Hub's test (installed from M-VAVE's V15 and from another firmware, and
+  another firmware installed over it), then the form at thefirmwarehub.com/submit and the `verify` code it gives.
+  The rules, written for an assistant: thefirmwarehub.com/fmhub.md.
+- A release list like Rainbow mode's.
 - More engines beside the wavetable.
 
 ## Working with Josh

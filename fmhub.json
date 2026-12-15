@@ -1,0 +1,10 @@
+{
+  "what": "A wavetable synth for kids. 102 friends from Rainbow mode, each a sound that changes shape as it plays, turn in 3D in a landscape of rainbow lines that ripple with every note. Pedals that change the picture too, eight color themes, chords and strums, and six games, from GUESS to ECHO BEAT.",
+  "author": "Josh Bartlett",
+  "kinds": ["synth"],
+  "play": "https://joshbartlettband-web.github.io/rainbow-wave/emu/",
+  "cheat": "https://joshbartlettband-web.github.io/rainbow-wave/controls/",
+  "video": "https://joshbartlettband-web.github.io/rainbow-wave/img/rainbow-wave.mp4",
+  "image": "app/docs/img/screen.png",
+  "color": "#FF8C1E"
+}

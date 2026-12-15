@@ -7,13 +7,16 @@ playing lights up white.
 
 ![Ducky on the FM-1's screen: its name at the top, and a landscape of rainbow lines below](app/docs/img/screen.png)
 
-It's at an early stage: version 0.1, not yet tried on a real FM-1. The site, with the installer and a version you can
-play in the browser, is at <https://joshbartlettband-web.github.io/rainbow-wave/> once this repository is public.
+It's at an early stage, version 0.1, and it runs on real FM-1s: it has been installed and updated on two. The site,
+with the installer, a version you can play in the browser and a video, is at
+<https://joshbartlettband-web.github.io/rainbow-wave/>. Rainbow Wave keeps its settings in its own part of the FM-1's
+memory and doesn't read other firmwares' projects or samples.
 
 ## The crew
 
-Ducky, Kitty, Pom-Pom, Wobble, Stretch, the Queen Butterfly, Peacock, Axolotl, Cool Ducky, Unicorn, April, Flytrap,
-Night Light and Boombox. Their pictures come from Rainbow mode's art, and their sounds are in `app/dsp/crew.c`.
+All 102 of Rainbow mode's friends, starting with Ducky, Kitty, Pom-Pom, Wobble, Stretch, the Queen Butterfly,
+Peacock, Axolotl, Cool Ducky, Unicorn, April, Flytrap, Night Light and Boombox. Their pictures come from Rainbow mode's
+art, and their sounds are recipes in `app/dsp/crew.c`. Every sound is made in code; there are no recordings.
 
 ## Playing it
 
@@ -28,6 +31,9 @@ Night Light and Boombox. Their pictures come from Rainbow mode's art, and their 
 | OCT- and OCT+ | Two octaves down or up. The button stays lit while you're away from the middle. |
 | SAVE | Keeps the friend, the knobs and the octave. Lit when there's something to keep. |
 | HOME (held) | For grown-ups: the version, the frame rate and whether both cores are running. |
+
+The pedals, ALGORITHM's ways to play and games, and the colors are on the site's
+[every control](https://joshbartlettband-web.github.io/rainbow-wave/controls/) page.
 
 At power-on a light rolls along the keys and back, and around the buttons. Held keys light up, and notes still
 ringing stay half lit. Leave it alone for half a minute and a slow wave of light rolls across the keys now and then.
@@ -54,7 +60,7 @@ simulator's checks, makes the site with fm1-base's `tools/make_site.py` and publ
   Hügelton Instruments (MPL-2.0).
 - The second core plays four of the eight voices, the way Album 01 does it. If it ever fails, the FM-1 carries on
   with one core until it's switched off.
-- The wavetable engine is `app/dsp/wt.c`. Each table is eight waves, built at six widths (64 harmonics down to 2),
+- The wavetable engine is `app/dsp/wt.c`. Each table is 16 waves, built at five widths (64 harmonics down to 4),
   so high notes don't alias.
 - Rainbow Wave is GPL-3.0. No code is taken from Felucca. The band's letters are Rainbow mode's own (`app/kidfont.h`);
   the small print is fm1-base's Barlow.
