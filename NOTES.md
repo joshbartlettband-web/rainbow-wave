@@ -73,6 +73,16 @@ pattern on a big flat face (Fire Truck's stripe, the bus's) can look wrong there
 - ALGORITHM picks how the keys play, as Rainbow mode's does (its kid.c and seq.c): 1 FRIEND, 3 FRIENDS, STRUM,
   ACCORDION, with Rainbow mode's own chords (`key_notes` in app.c). Each key keeps the notes it started; a note two
   keys hold starts once and ends with the last of them (`play_on`, `play_off`). MIDI in plays notes as they come.
+- LOOP (mode 4, `app/loop.c`, #included after games.c) records what the keys play: REC counts in two clicks, records
+  two bars at 100 BPM (`LOOP_BPM`, `LOOP_BEATS`) with a soft click a beat, then loops; REC while it plays records a
+  layer once round (six at most); SEQ takes the newest away; PLAY stops and starts. Time is kept in the render
+  (`loop_render`, called in app_render before `wt_begin`), which plays the due notes through the MIDI queue
+  (`wt_midi_on`); the main loop is the only writer of the notes (`loop_key_on`/`off`), each a 32-bit word (time in
+  eighths of a sample, note, velocity, layer), 384 of them. Note ons land on the nearest sixteenth. The screen is
+  `loop_overlay` over each strip: the landscape inside the ring dimmed in place in the canvas (`lp_dim`), the ring a
+  colour a beat, each note a bubble at its time (clockwise from the top) and pitch (further out higher), a trail as
+  long as it was held (`lp.dur`, for the screen only), the hand. Its expects: `loop`, `loopn`, `layers`. Adding LOOP
+  moved the games one place on: a saved game mode from before comes back as the one after it.
 - ALGORITHM's next four are Rainbow mode's games (`app/games.c`, #included from app.c): GUESS, FOLLOW (its first
   34 songs, each with a friend's picture), CHORDS (its five lessons) and COPY ME, with its cards and mode pictures
   (`MODE_PIX`, `tools/crew_art.py` from Rainbow mode's `gen_kid_art.py`; `RAINBOW_DIR` points at a checkout). In a
@@ -80,7 +90,29 @@ pattern on a big flat face (Fire Truck's stripe, the bus's) can look wrong there
   LOFI beat is made in the sound (`beat_block` in wt.c, after the pedals) so it keeps time whatever the screen does.
   No stars or secrets yet. Then two of Rainbow Wave's own: ECHO BEAT (a rhythm tapped back on any key, judged by its
   spacing only, at the child's own speed: `echo_match`) and HIGH OR LOW (OCT+ or OCT- for the second note; the leap
-  shrinks from an octave to a half step). Their pictures are drawn in `tools/crew_art.py` (`EXTRA_ICONS`).
+  shrinks from an octave to a half step). Their pictures are drawn in `tools/crew_art.py` (`EXTRA_ICONS`; LOOP's is
+  `icon_loop`, put in after ACCORDION's). Before the child's turn in COPY ME and ECHO BEAT, two clicks count in
+  (`count_start`, `count_tick`, `MS_COUNT`; a key during the count starts the turn at once).
+- The drums (`app/dsp/drums.c`, MIT, at -O2): Plaits' 808 bass drum, snare and hi-hat (Emilie Gillet), ported to C a
+  sample at a time, with stmlib's state variable filter; the sustain modes left out. CHORDS' beat plays them
+  (`beat_block`), and a short high snare is the count-in's click (`wt_click` from the main loop, `wt_drum` from the
+  render). Each drum is worked only while it still sounds (`*_live`).
+- Engines beside the wavetable (`WE_*` in wt.h; `SNDX` in crew.c gives a sound its engine and two numbers): FM, a sine
+  phase-modulated by another at a ratio (e1), its index (e2; negative: hardest at the table's start) following the
+  place in the table, so the envelope, SHAPE and WIGGLE move it as they move a wave; CHIP, the table read at the
+  steps of a chord (`ARP`, e2 picks it) e1 times a second; AIR, noise through a band pass at the note (zero-delay
+  SVF in the voice), as tight as e2 at the table's start and wide at its end, e1 of it over the table. The table is
+  still built for every friend: the screen draws it and a buddy borrows it. An engine plays only on the friend's own
+  table (`wt_engine`); on VOWELS or PICTURE the table plays. FM: Butterfly, Star (its own S_CHIME), Ladybug, Fish,
+  Seahorse, Firefly. CHIP: Robot, Rocket. AIR: Owl, Morning Glory, Helicopter. A voice's FM phases, CHIP count and
+  AIR filter are in `voice_t` (`mph`, `arp`, `as1`, `as2`, `arng`).
+- A knob turned draws what it does in the band's corner (`knob_pic` in app.c), for as long as its word is up: KNOB 1
+  the wave a note starts on (`wt_frame`), KNOB 2 that wave faint and the one it swooshes to, KNOB 3 the wobble, KNOB 4
+  the note's loudness with RING's tail.
+- `app/tests/friends.txt` (made by `app/tools/friends_test.py` from the crew list) plays a chord on every friend and
+  checks it's heard (over -40 dBFS) and not far louder than the rest (under -12); the Build workflow runs it after
+  basic.txt. Run the tool again when friends come or go. (After JamesOS's tests; JamesOS by Aaron Grando is a
+  groovebox firmware for the FM-1, and the count-in, the drums and the knob pictures follow it too.)
 - Each friend has a buddy, a second table under its own (another friend's), hand-picked in `app/buddies.txt`
   (`app/tools/buddies.py` checks it and writes `buddies.h`): whose table, octave, level, how it moves (with the
   friend, its own pace, opposite, still), detune, pace, place. One copy of it plays, no UNISON, so the CPU stays
@@ -157,7 +189,9 @@ Josh has played it on an FM-1 and it works well. The list, roughly in order:
   another firmware installed over it), then the form at thefirmwarehub.com/submit and the `verify` code it gives.
   The rules, written for an assistant: thefirmwarehub.com/fmhub.md.
 - A release list like Rainbow mode's.
-- More engines beside the wavetable.
+- More engines beside the wavetable: FM, CHIP and AIR are in; a plucked string needs a delay line a voice, more RAM
+  than is free. Try the engines' CPU on the FM-1 (HOME's PCT) with UNISON on HUGE and all eight voices.
+- LOOP: a tempo setting (it's 100), a beat under it (the drums are there), and MIDI clock.
 
 ## Working with Josh
 

@@ -34,16 +34,23 @@ major chord built on it, black keys too; some pairs sound like magic, and findin
 Omnichord: a black key picks a chord (F#: F, G#: G, A#: A minor, C#: C, D#: D minor) and plays its root low, and the
 white keys play its notes upward, so a hand drawn across them strums it. ACCORDION: a black key plays a whole chord
 while it's held, plain chords on the lowest row, jazz ninths on the next and a stack of fourths on the top key, and the
-white keys play a tune over it. The band names each chord as it plays.
+white keys play a tune over it. The band names each chord as it plays. LOOP: press REC, two clicks count you in, and
+two bars at 100 beats a minute get recorded while a soft click keeps time. Then they go round and round, and you play
+along. REC again records another layer on top, once round; SEQ takes the newest layer away, and PLAY stops the loop
+and starts it again. The notes land on the nearest sixteenth, and the loop plays whichever friend is picked, so turn
+PRESETS under it and the same tune comes out of someone else. On the screen the loop is a ring over the dimmed
+landscape: each note a bubble in its own color, higher notes further out, with a tail as long as it was held, and a
+hand sweeps round and makes each one swell as it plays.
 
 Keep turning ALGORITHM and there are six games, the first four from Rainbow mode. Each mode shows a card when you land on it,
 a few words for a grown-up to read out. GUESS: the friend sings a note and you find it; PLAY hears it again, and two
 misses light the key. FOLLOW: a song to learn, 34 of them, the next key lit and its letter in the band; SEQ picks the
 next song. CHORDS: hold all the keys that light up, four chords a lesson from FIRST CHORDS to LOFI JAZZ; PLAY starts
 a slow, swung beat with a bass on each chord's root, and the next chord blinks a beat early. COPY ME: the friend plays
-a few notes and you play them back, one more each round, up to eight. Then two of Rainbow Wave's own. ECHO BEAT: the
+a few notes and you play them back, one more each round, up to eight; two clicks count you in before your turn.
+Then two of Rainbow Wave's own. ECHO BEAT: the
 friend plays a rhythm on one key and you tap it back on any key, as fast or slow as you like, since only the spacing
-counts; get two right and harder rhythms join in. The rhythm is written on a staff at the bottom of the screen,
+counts; get two right and harder rhythms join in. Two clicks count you in here too. The rhythm is written on a staff at the bottom of the screen,
 quarters, eighths and dotted quarters, so kids can read it too: the note playing turns orange, and each one you tap
 back turns green. HIGH OR LOW: two notes, and you press OCT+ if the second was higher
 or OCT- if it was lower. It starts with a whole octave and gets closer as you get them right, down to a half step;
@@ -52,6 +59,14 @@ cheer.
 
 Every pedal changes the picture too. ECHO doubles the ripples, CHORUS shimmers the colors, DRIVE clips the
 ripples flat, REVERSE turns the friend the other way, CRUSH goes blocky and RADIO goes brown like an old photo.
+
+Most friends play their wavetables, but a few have engines of their own. Butterfly, Star, Ladybug, Fish, Seahorse
+and Firefly are FM: one sine wave pushing another, at ratios like 3.5 to 1, so their overtones come out of tune with
+the note the way a real bell's do. Robot and Rocket are CHIP: their chords run up and round 28 or 40 times a second,
+like an old game machine. Owl, Morning Glory and Helicopter are AIR: breath through a filter tuned to the note, a
+whistle at one end of the knob and a gust at the other. The knobs move them the same way they move a wavetable, and
+the screen still draws their waves. CHORDS' beat is now an 808-style kick, snare and hi-hat, ported from Mutable
+Instruments' Plaits.
 
 Every friend has a buddy too: a second wavetable under its own, another friend's, picked by hand for what the friend's
 sound needs. Ducky's is Pink Ducky's breathy flute, Boombox has T-Rex's growl an octave down, Unicorn Star's bell an
@@ -75,7 +90,9 @@ from fresh settings once.
 The keys play the friend, up to eight notes at once. PRESETS or SELECT picks the next friend. KNOB 1 picks which of
 the friend's 16 waves a note starts on, and the band names it by how it sounds: HOLLOW, BRASSY, GLASSY, BELL, EE
 and so on. KNOB 2 sets how far a note travels through the waves as it plays, KNOB 3 adds a slow wobble and KNOB 4
-sets how long a note rings after it's let go. OCT- and OCT+ go two octaves down or up, and SAVE keeps it all for next time.
+sets how long a note rings after it's let go. Each knob draws what it does in the band's corner while you turn it:
+the wave itself for KNOB 1, the wave a note starts on and the one it slides to for KNOB 2, the wobble for KNOB 3 and
+the note's fade for KNOB 4. OCT- and OCT+ go two octaves down or up, and SAVE keeps it all for next time.
 
 It plays from MIDI too. Plug the FM-1 into a computer or tablet by USB and it shows up as RAINBOW WAVE FM-1:
 notes sent to it play the friend, and the FM-1's keys send their notes back out. The TRS MIDI jack takes notes from a
@@ -95,6 +112,8 @@ Wave plays four of its eight voices on the second core.
 
 Josh Bartlett, who also makes Rainbow mode. It's built on [fm1-base](https://github.com/charlesvestal/fm1-base) by
 Charles Vestal and [felucca-bsp](https://github.com/hugelton/felucca-bsp) by Leo Kuroshita and Hügelton Instruments,
-from their Felucca firmware.
+from their Felucca firmware. The drums are ported from [Plaits](https://github.com/pichenettes/eurorack) by Emilie
+Gillet of Mutable Instruments (MIT licence). The knob pictures, the count-in, the drums, the friends' test and the
+extra engines follow ideas from [JamesOS](https://github.com/aarongrando/JamesOS) by Aaron Grando.
 
 M-VAVE and FM-1 are trademarks of their owners. Rainbow Wave is not affiliated with M-VAVE.

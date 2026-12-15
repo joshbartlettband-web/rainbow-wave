@@ -1,0 +1,1531 @@
+# Made by tools/friends_test.py: every friend plays a chord, heard and not too loud
+wait 3000
+# DUCKY
+wait 400
+expect friend 0
+peakreset
+key 7 down 127
+key 11 down 127
+key 14 down 127
+wait 900
+key 7 up
+key 11 up
+key 14 up
+expect peak_db_min -40
+expect peak_db_max -12
+wait 300
+# KITTY
+turn PRESET 1
+wait 400
+expect friend 1
+peakreset
+key 7 down 127
+key 11 down 127
+key 14 down 127
+wait 900
+key 7 up
+key 11 up
+key 14 up
+expect peak_db_min -40
+expect peak_db_max -12
+wait 300
+# POM-POM
+turn PRESET 1
+wait 400
+expect friend 2
+peakreset
+key 7 down 127
+key 11 down 127
+key 14 down 127
+wait 900
+key 7 up
+key 11 up
+key 14 up
+expect peak_db_min -40
+expect peak_db_max -12
+wait 300
+# WOBBLE
+turn PRESET 1
+wait 400
+expect friend 3
+peakreset
+key 7 down 127
+key 11 down 127
+key 14 down 127
+wait 900
+key 7 up
+key 11 up
+key 14 up
+expect peak_db_min -40
+expect peak_db_max -12
+wait 300
+# STRETCH
+turn PRESET 1
+wait 400
+expect friend 4
+peakreset
+key 7 down 127
+key 11 down 127
+key 14 down 127
+wait 900
+key 7 up
+key 11 up
+key 14 up
+expect peak_db_min -40
+expect peak_db_max -12
+wait 300
+# QUEEN BUTTERFLY
+turn PRESET 1
+wait 400
+expect friend 5
+peakreset
+key 7 down 127
+key 11 down 127
+key 14 down 127
+wait 900
+key 7 up
+key 11 up
+key 14 up
+expect peak_db_min -40
+expect peak_db_max -12
+wait 300
+# PEACOCK
+turn PRESET 1
+wait 400
+expect friend 6
+peakreset
+key 7 down 127
+key 11 down 127
+key 14 down 127
+wait 900
+key 7 up
+key 11 up
+key 14 up
+expect peak_db_min -40
+expect peak_db_max -12
+wait 300
+# AXOLOTL
+turn PRESET 1
+wait 400
+expect friend 7
+peakreset
+key 7 down 127
+key 11 down 127
+key 14 down 127
+wait 900
+key 7 up
+key 11 up
+key 14 up
+expect peak_db_min -40
+expect peak_db_max -12
+wait 300
+# COOL DUCKY
+turn PRESET 1
+wait 400
+expect friend 8
+peakreset
+key 7 down 127
+key 11 down 127
+key 14 down 127
+wait 900
+key 7 up
+key 11 up
+key 14 up
+expect peak_db_min -40
+expect peak_db_max -12
+wait 300
+# UNICORN
+turn PRESET 1
+wait 400
+expect friend 9
+peakreset
+key 7 down 127
+key 11 down 127
+key 14 down 127
+wait 900
+key 7 up
+key 11 up
+key 14 up
+expect peak_db_min -40
+expect peak_db_max -12
+wait 300
+# APRIL
+turn PRESET 1
+wait 400
+expect friend 10
+peakreset
+key 7 down 127
+key 11 down 127
+key 14 down 127
+wait 900
+key 7 up
+key 11 up
+key 14 up
+expect peak_db_min -40
+expect peak_db_max -12
+wait 300
+# FLYTRAP
+turn PRESET 1
+wait 400
+expect friend 11
+peakreset
+key 7 down 127
+key 11 down 127
+key 14 down 127
+wait 900
+key 7 up
+key 11 up
+key 14 up
+expect peak_db_min -40
+expect peak_db_max -12
+wait 300
+# NIGHT LIGHT
+turn PRESET 1
+wait 400
+expect friend 12
+peakreset
+key 7 down 127
+key 11 down 127
+key 14 down 127
+wait 900
+key 7 up
+key 11 up
+key 14 up
+expect peak_db_min -40
+expect peak_db_max -12
+wait 300
+# BOOMBOX
+turn PRESET 1
+wait 400
+expect friend 13
+peakreset
+key 7 down 127
+key 11 down 127
+key 14 down 127
+wait 900
+key 7 up
+key 11 up
+key 14 up
+expect peak_db_min -40
+expect peak_db_max -12
+wait 300
+# PINK DUCKY
+turn PRESET 1
+wait 400
+expect friend 14
+peakreset
+key 7 down 127
+key 11 down 127
+key 14 down 127
+wait 900
+key 7 up
+key 11 up
+key 14 up
+expect peak_db_min -40
+expect peak_db_max -12
+wait 300
+# GIRAFFE
+turn PRESET 1
+wait 400
+expect friend 15
+peakreset
+key 7 down 127
+key 11 down 127
+key 14 down 127
+wait 900
+key 7 up
+key 11 up
+key 14 up
+expect peak_db_min -40
+expect peak_db_max -12
+wait 300
+# GOO
+turn PRESET 1
+wait 400
+expect friend 16
+peakreset
+key 7 down 127
+key 11 down 127
+key 14 down 127
+wait 900
+key 7 up
+key 11 up
+key 14 up
+expect peak_db_min -40
+expect peak_db_max -12
+wait 300
+# GOOBERT
+turn PRESET 1
+wait 400
+expect friend 17
+peakreset
+key 7 down 127
+key 11 down 127
+key 14 down 127
+wait 900
+key 7 up
+key 11 up
+key 14 up
+expect peak_db_min -40
+expect peak_db_max -12
+wait 300
+# SPOTTY PUP
+turn PRESET 1
+wait 400
+expect friend 18
+peakreset
+key 7 down 127
+key 11 down 127
+key 14 down 127
+wait 900
+key 7 up
+key 11 up
+key 14 up
+expect peak_db_min -40
+expect peak_db_max -12
+wait 300
+# FUZZY
+turn PRESET 1
+wait 400
+expect friend 19
+peakreset
+key 7 down 127
+key 11 down 127
+key 14 down 127
+wait 900
+key 7 up
+key 11 up
+key 14 up
+expect peak_db_min -40
+expect peak_db_max -12
+wait 300
+# BIG BLUE
+turn PRESET 1
+wait 400
+expect friend 20
+peakreset
+key 7 down 127
+key 11 down 127
+key 14 down 127
+wait 900
+key 7 up
+key 11 up
+key 14 up
+expect peak_db_min -40
+expect peak_db_max -12
+wait 300
+# SCISSORS
+turn PRESET 1
+wait 400
+expect friend 21
+peakreset
+key 7 down 127
+key 11 down 127
+key 14 down 127
+wait 900
+key 7 up
+key 11 up
+key 14 up
+expect peak_db_min -40
+expect peak_db_max -12
+wait 300
+# GHOST
+turn PRESET 1
+wait 400
+expect friend 22
+peakreset
+key 7 down 127
+key 11 down 127
+key 14 down 127
+wait 900
+key 7 up
+key 11 up
+key 14 up
+expect peak_db_min -40
+expect peak_db_max -12
+wait 300
+# SPIDER
+turn PRESET 1
+wait 400
+expect friend 23
+peakreset
+key 7 down 127
+key 11 down 127
+key 14 down 127
+wait 900
+key 7 up
+key 11 up
+key 14 up
+expect peak_db_min -40
+expect peak_db_max -12
+wait 300
+# BUTTERFLY
+turn PRESET 1
+wait 400
+expect friend 24
+peakreset
+key 7 down 127
+key 11 down 127
+key 14 down 127
+wait 900
+key 7 up
+key 11 up
+key 14 up
+expect peak_db_min -40
+expect peak_db_max -12
+wait 300
+# FROG
+turn PRESET 1
+wait 400
+expect friend 25
+peakreset
+key 7 down 127
+key 11 down 127
+key 14 down 127
+wait 900
+key 7 up
+key 11 up
+key 14 up
+expect peak_db_min -40
+expect peak_db_max -12
+wait 300
+# ROBOT
+turn PRESET 1
+wait 400
+expect friend 26
+peakreset
+key 7 down 127
+key 11 down 127
+key 14 down 127
+wait 900
+key 7 up
+key 11 up
+key 14 up
+expect peak_db_min -40
+expect peak_db_max -12
+wait 300
+# RAINBOW
+turn PRESET 1
+wait 400
+expect friend 27
+peakreset
+key 7 down 127
+key 11 down 127
+key 14 down 127
+wait 900
+key 7 up
+key 11 up
+key 14 up
+expect peak_db_min -40
+expect peak_db_max -12
+wait 300
+# PRINCESS DUCKY
+turn PRESET 1
+wait 400
+expect friend 28
+peakreset
+key 7 down 127
+key 11 down 127
+key 14 down 127
+wait 900
+key 7 up
+key 11 up
+key 14 up
+expect peak_db_min -40
+expect peak_db_max -12
+wait 300
+# FOX
+turn PRESET 1
+wait 400
+expect friend 29
+peakreset
+key 7 down 127
+key 11 down 127
+key 14 down 127
+wait 900
+key 7 up
+key 11 up
+key 14 up
+expect peak_db_min -40
+expect peak_db_max -12
+wait 300
+# CHICK
+turn PRESET 1
+wait 400
+expect friend 30
+peakreset
+key 7 down 127
+key 11 down 127
+key 14 down 127
+wait 900
+key 7 up
+key 11 up
+key 14 up
+expect peak_db_min -40
+expect peak_db_max -12
+wait 300
+# PUMPKIN
+turn PRESET 1
+wait 400
+expect friend 31
+peakreset
+key 7 down 127
+key 11 down 127
+key 14 down 127
+wait 900
+key 7 up
+key 11 up
+key 14 up
+expect peak_db_min -40
+expect peak_db_max -12
+wait 300
+# BUNNY
+turn PRESET 1
+wait 400
+expect friend 32
+peakreset
+key 7 down 127
+key 11 down 127
+key 14 down 127
+wait 900
+key 7 up
+key 11 up
+key 14 up
+expect peak_db_min -40
+expect peak_db_max -12
+wait 300
+# PANDA
+turn PRESET 1
+wait 400
+expect friend 33
+peakreset
+key 7 down 127
+key 11 down 127
+key 14 down 127
+wait 900
+key 7 up
+key 11 up
+key 14 up
+expect peak_db_min -40
+expect peak_db_max -12
+wait 300
+# PENGUIN
+turn PRESET 1
+wait 400
+expect friend 34
+peakreset
+key 7 down 127
+key 11 down 127
+key 14 down 127
+wait 900
+key 7 up
+key 11 up
+key 14 up
+expect peak_db_min -40
+expect peak_db_max -12
+wait 300
+# OWL
+turn PRESET 1
+wait 400
+expect friend 35
+peakreset
+key 7 down 127
+key 11 down 127
+key 14 down 127
+wait 900
+key 7 up
+key 11 up
+key 14 up
+expect peak_db_min -40
+expect peak_db_max -12
+wait 300
+# BEE
+turn PRESET 1
+wait 400
+expect friend 36
+peakreset
+key 7 down 127
+key 11 down 127
+key 14 down 127
+wait 900
+key 7 up
+key 11 up
+key 14 up
+expect peak_db_min -40
+expect peak_db_max -12
+wait 300
+# LADYBUG
+turn PRESET 1
+wait 400
+expect friend 37
+peakreset
+key 7 down 127
+key 11 down 127
+key 14 down 127
+wait 900
+key 7 up
+key 11 up
+key 14 up
+expect peak_db_min -40
+expect peak_db_max -12
+wait 300
+# DINO
+turn PRESET 1
+wait 400
+expect friend 38
+peakreset
+key 7 down 127
+key 11 down 127
+key 14 down 127
+wait 900
+key 7 up
+key 11 up
+key 14 up
+expect peak_db_min -40
+expect peak_db_max -12
+wait 300
+# WHALE
+turn PRESET 1
+wait 400
+expect friend 39
+peakreset
+key 7 down 127
+key 11 down 127
+key 14 down 127
+wait 900
+key 7 up
+key 11 up
+key 14 up
+expect peak_db_min -40
+expect peak_db_max -12
+wait 300
+# OCTOPUS
+turn PRESET 1
+wait 400
+expect friend 40
+peakreset
+key 7 down 127
+key 11 down 127
+key 14 down 127
+wait 900
+key 7 up
+key 11 up
+key 14 up
+expect peak_db_min -40
+expect peak_db_max -12
+wait 300
+# FISH
+turn PRESET 1
+wait 400
+expect friend 41
+peakreset
+key 7 down 127
+key 11 down 127
+key 14 down 127
+wait 900
+key 7 up
+key 11 up
+key 14 up
+expect peak_db_min -40
+expect peak_db_max -12
+wait 300
+# TURTLE
+turn PRESET 1
+wait 400
+expect friend 42
+peakreset
+key 7 down 127
+key 11 down 127
+key 14 down 127
+wait 900
+key 7 up
+key 11 up
+key 14 up
+expect peak_db_min -40
+expect peak_db_max -12
+wait 300
+# ICE CREAM
+turn PRESET 1
+wait 400
+expect friend 43
+peakreset
+key 7 down 127
+key 11 down 127
+key 14 down 127
+wait 900
+key 7 up
+key 11 up
+key 14 up
+expect peak_db_min -40
+expect peak_db_max -12
+wait 300
+# CUPCAKE
+turn PRESET 1
+wait 400
+expect friend 44
+peakreset
+key 7 down 127
+key 11 down 127
+key 14 down 127
+wait 900
+key 7 up
+key 11 up
+key 14 up
+expect peak_db_min -40
+expect peak_db_max -12
+wait 300
+# ROCKET
+turn PRESET 1
+wait 400
+expect friend 45
+peakreset
+key 7 down 127
+key 11 down 127
+key 14 down 127
+wait 900
+key 7 up
+key 11 up
+key 14 up
+expect peak_db_min -40
+expect peak_db_max -12
+wait 300
+# STRAWBERRY
+turn PRESET 1
+wait 400
+expect friend 46
+peakreset
+key 7 down 127
+key 11 down 127
+key 14 down 127
+wait 900
+key 7 up
+key 11 up
+key 14 up
+expect peak_db_min -40
+expect peak_db_max -12
+wait 300
+# STAR
+turn PRESET 1
+wait 400
+expect friend 47
+peakreset
+key 7 down 127
+key 11 down 127
+key 14 down 127
+wait 900
+key 7 up
+key 11 up
+key 14 up
+expect peak_db_min -40
+expect peak_db_max -12
+wait 300
+# T-REX
+turn PRESET 1
+wait 400
+expect friend 48
+peakreset
+key 7 down 127
+key 11 down 127
+key 14 down 127
+wait 900
+key 7 up
+key 11 up
+key 14 up
+expect peak_db_min -40
+expect peak_db_max -12
+wait 300
+# BAT
+turn PRESET 1
+wait 400
+expect friend 49
+peakreset
+key 7 down 127
+key 11 down 127
+key 14 down 127
+wait 900
+key 7 up
+key 11 up
+key 14 up
+expect peak_db_min -40
+expect peak_db_max -12
+wait 300
+# HORSE
+turn PRESET 1
+wait 400
+expect friend 50
+peakreset
+key 7 down 127
+key 11 down 127
+key 14 down 127
+wait 900
+key 7 up
+key 11 up
+key 14 up
+expect peak_db_min -40
+expect peak_db_max -12
+wait 300
+# CACTUS
+turn PRESET 1
+wait 400
+expect friend 51
+peakreset
+key 7 down 127
+key 11 down 127
+key 14 down 127
+wait 900
+key 7 up
+key 11 up
+key 14 up
+expect peak_db_min -40
+expect peak_db_max -12
+wait 300
+# VACUUM
+turn PRESET 1
+wait 400
+expect friend 52
+peakreset
+key 7 down 127
+key 11 down 127
+key 14 down 127
+wait 900
+key 7 up
+key 11 up
+key 14 up
+expect peak_db_min -40
+expect peak_db_max -12
+wait 300
+# ALIEN
+turn PRESET 1
+wait 400
+expect friend 53
+peakreset
+key 7 down 127
+key 11 down 127
+key 14 down 127
+wait 900
+key 7 up
+key 11 up
+key 14 up
+expect peak_db_min -40
+expect peak_db_max -12
+wait 300
+# BEAT BOT
+turn PRESET 1
+wait 400
+expect friend 54
+peakreset
+key 7 down 127
+key 11 down 127
+key 14 down 127
+wait 900
+key 7 up
+key 11 up
+key 14 up
+expect peak_db_min -40
+expect peak_db_max -12
+wait 300
+# TOY DRUM
+turn PRESET 1
+wait 400
+expect friend 55
+peakreset
+key 7 down 127
+key 11 down 127
+key 14 down 127
+wait 900
+key 7 up
+key 11 up
+key 14 up
+expect peak_db_min -40
+expect peak_db_max -12
+wait 300
+# BONGO
+turn PRESET 1
+wait 400
+expect friend 56
+peakreset
+key 7 down 127
+key 11 down 127
+key 14 down 127
+wait 900
+key 7 up
+key 11 up
+key 14 up
+expect peak_db_min -40
+expect peak_db_max -12
+wait 300
+# MONKEY
+turn PRESET 1
+wait 400
+expect friend 57
+peakreset
+key 7 down 127
+key 11 down 127
+key 14 down 127
+wait 900
+key 7 up
+key 11 up
+key 14 up
+expect peak_db_min -40
+expect peak_db_max -12
+wait 300
+# ELEPHANT
+turn PRESET 1
+wait 400
+expect friend 58
+peakreset
+key 7 down 127
+key 11 down 127
+key 14 down 127
+wait 900
+key 7 up
+key 11 up
+key 14 up
+expect peak_db_min -40
+expect peak_db_max -12
+wait 300
+# RACE CAR
+turn PRESET 1
+wait 400
+expect friend 59
+peakreset
+key 7 down 127
+key 11 down 127
+key 14 down 127
+wait 900
+key 7 up
+key 11 up
+key 14 up
+expect peak_db_min -40
+expect peak_db_max -12
+wait 300
+# JELLYFISH
+turn PRESET 1
+wait 400
+expect friend 60
+peakreset
+key 7 down 127
+key 11 down 127
+key 14 down 127
+wait 900
+key 7 up
+key 11 up
+key 14 up
+expect peak_db_min -40
+expect peak_db_max -12
+wait 300
+# BEAR
+turn PRESET 1
+wait 400
+expect friend 61
+peakreset
+key 7 down 127
+key 11 down 127
+key 14 down 127
+wait 900
+key 7 up
+key 11 up
+key 14 up
+expect peak_db_min -40
+expect peak_db_max -12
+wait 300
+# SNOWMAN
+turn PRESET 1
+wait 400
+expect friend 62
+peakreset
+key 7 down 127
+key 11 down 127
+key 14 down 127
+wait 900
+key 7 up
+key 11 up
+key 14 up
+expect peak_db_min -40
+expect peak_db_max -12
+wait 300
+# CRAB
+turn PRESET 1
+wait 400
+expect friend 63
+peakreset
+key 7 down 127
+key 11 down 127
+key 14 down 127
+wait 900
+key 7 up
+key 11 up
+key 14 up
+expect peak_db_min -40
+expect peak_db_max -12
+wait 300
+# WOLF
+turn PRESET 1
+wait 400
+expect friend 64
+peakreset
+key 7 down 127
+key 11 down 127
+key 14 down 127
+wait 900
+key 7 up
+key 11 up
+key 14 up
+expect peak_db_min -40
+expect peak_db_max -12
+wait 300
+# CAMEL
+turn PRESET 1
+wait 400
+expect friend 65
+peakreset
+key 7 down 127
+key 11 down 127
+key 14 down 127
+wait 900
+key 7 up
+key 11 up
+key 14 up
+expect peak_db_min -40
+expect peak_db_max -12
+wait 300
+# SCIENTIST
+turn PRESET 1
+wait 400
+expect friend 66
+peakreset
+key 7 down 127
+key 11 down 127
+key 14 down 127
+wait 900
+key 7 up
+key 11 up
+key 14 up
+expect peak_db_min -40
+expect peak_db_max -12
+wait 300
+# SUNFLOWER
+turn PRESET 1
+wait 400
+expect friend 67
+peakreset
+key 7 down 127
+key 11 down 127
+key 14 down 127
+wait 900
+key 7 up
+key 11 up
+key 14 up
+expect peak_db_min -40
+expect peak_db_max -12
+wait 300
+# RAINBOW MOM
+turn PRESET 1
+wait 400
+expect friend 68
+peakreset
+key 7 down 127
+key 11 down 127
+key 14 down 127
+wait 900
+key 7 up
+key 11 up
+key 14 up
+expect peak_db_min -40
+expect peak_db_max -12
+wait 300
+# DRAGON DUCK
+turn PRESET 1
+wait 400
+expect friend 69
+peakreset
+key 7 down 127
+key 11 down 127
+key 14 down 127
+wait 900
+key 7 up
+key 11 up
+key 14 up
+expect peak_db_min -40
+expect peak_db_max -12
+wait 300
+# GREEN GRANNY
+turn PRESET 1
+wait 400
+expect friend 70
+peakreset
+key 7 down 127
+key 11 down 127
+key 14 down 127
+wait 900
+key 7 up
+key 11 up
+key 14 up
+expect peak_db_min -40
+expect peak_db_max -12
+wait 300
+# GREEN QUEEN
+turn PRESET 1
+wait 400
+expect friend 71
+peakreset
+key 7 down 127
+key 11 down 127
+key 14 down 127
+wait 900
+key 7 up
+key 11 up
+key 14 up
+expect peak_db_min -40
+expect peak_db_max -12
+wait 300
+# KING AXOLOTL
+turn PRESET 1
+wait 400
+expect friend 72
+peakreset
+key 7 down 127
+key 11 down 127
+key 14 down 127
+wait 900
+key 7 up
+key 11 up
+key 14 up
+expect peak_db_min -40
+expect peak_db_max -12
+wait 300
+# PIXIE
+turn PRESET 1
+wait 400
+expect friend 73
+peakreset
+key 7 down 127
+key 11 down 127
+key 14 down 127
+wait 900
+key 7 up
+key 11 up
+key 14 up
+expect peak_db_min -40
+expect peak_db_max -12
+wait 300
+# MORNING GLORY
+turn PRESET 1
+wait 400
+expect friend 74
+peakreset
+key 7 down 127
+key 11 down 127
+key 14 down 127
+wait 900
+key 7 up
+key 11 up
+key 14 up
+expect peak_db_min -40
+expect peak_db_max -12
+wait 300
+# ALLEY CAT
+turn PRESET 1
+wait 400
+expect friend 75
+peakreset
+key 7 down 127
+key 11 down 127
+key 14 down 127
+wait 900
+key 7 up
+key 11 up
+key 14 up
+expect peak_db_min -40
+expect peak_db_max -12
+wait 300
+# LION CUB
+turn PRESET 1
+wait 400
+expect friend 76
+peakreset
+key 7 down 127
+key 11 down 127
+key 14 down 127
+wait 900
+key 7 up
+key 11 up
+key 14 up
+expect peak_db_min -40
+expect peak_db_max -12
+wait 300
+# SQUIRREL
+turn PRESET 1
+wait 400
+expect friend 77
+peakreset
+key 7 down 127
+key 11 down 127
+key 14 down 127
+wait 900
+key 7 up
+key 11 up
+key 14 up
+expect peak_db_min -40
+expect peak_db_max -12
+wait 300
+# GOLDENROD
+turn PRESET 1
+wait 400
+expect friend 78
+peakreset
+key 7 down 127
+key 11 down 127
+key 14 down 127
+wait 900
+key 7 up
+key 11 up
+key 14 up
+expect peak_db_min -40
+expect peak_db_max -12
+wait 300
+# PIANO PAL
+turn PRESET 1
+wait 400
+expect friend 79
+peakreset
+key 7 down 127
+key 11 down 127
+key 14 down 127
+wait 900
+key 7 up
+key 11 up
+key 14 up
+expect peak_db_min -40
+expect peak_db_max -12
+wait 300
+# FLUTE BIRD
+turn PRESET 1
+wait 400
+expect friend 80
+peakreset
+key 7 down 127
+key 11 down 127
+key 14 down 127
+wait 900
+key 7 up
+key 11 up
+key 14 up
+expect peak_db_min -40
+expect peak_db_max -12
+wait 300
+# SAX CAT
+turn PRESET 1
+wait 400
+expect friend 81
+peakreset
+key 7 down 127
+key 11 down 127
+key 14 down 127
+wait 900
+key 7 up
+key 11 up
+key 14 up
+expect peak_db_min -40
+expect peak_db_max -12
+wait 300
+# COW
+turn PRESET 1
+wait 400
+expect friend 82
+peakreset
+key 7 down 127
+key 11 down 127
+key 14 down 127
+wait 900
+key 7 up
+key 11 up
+key 14 up
+expect peak_db_min -40
+expect peak_db_max -12
+wait 300
+# PIG
+turn PRESET 1
+wait 400
+expect friend 83
+peakreset
+key 7 down 127
+key 11 down 127
+key 14 down 127
+wait 900
+key 7 up
+key 11 up
+key 14 up
+expect peak_db_min -40
+expect peak_db_max -12
+wait 300
+# SHEEP
+turn PRESET 1
+wait 400
+expect friend 84
+peakreset
+key 7 down 127
+key 11 down 127
+key 14 down 127
+wait 900
+key 7 up
+key 11 up
+key 14 up
+expect peak_db_min -40
+expect peak_db_max -12
+wait 300
+# SHARK
+turn PRESET 1
+wait 400
+expect friend 85
+peakreset
+key 7 down 127
+key 11 down 127
+key 14 down 127
+wait 900
+key 7 up
+key 11 up
+key 14 up
+expect peak_db_min -40
+expect peak_db_max -12
+wait 300
+# SEAHORSE
+turn PRESET 1
+wait 400
+expect friend 86
+peakreset
+key 7 down 127
+key 11 down 127
+key 14 down 127
+wait 900
+key 7 up
+key 11 up
+key 14 up
+expect peak_db_min -40
+expect peak_db_max -12
+wait 300
+# STARFISH
+turn PRESET 1
+wait 400
+expect friend 87
+peakreset
+key 7 down 127
+key 11 down 127
+key 14 down 127
+wait 900
+key 7 up
+key 11 up
+key 14 up
+expect peak_db_min -40
+expect peak_db_max -12
+wait 300
+# SNAIL
+turn PRESET 1
+wait 400
+expect friend 88
+peakreset
+key 7 down 127
+key 11 down 127
+key 14 down 127
+wait 900
+key 7 up
+key 11 up
+key 14 up
+expect peak_db_min -40
+expect peak_db_max -12
+wait 300
+# CATERPILLAR
+turn PRESET 1
+wait 400
+expect friend 89
+peakreset
+key 7 down 127
+key 11 down 127
+key 14 down 127
+wait 900
+key 7 up
+key 11 up
+key 14 up
+expect peak_db_min -40
+expect peak_db_max -12
+wait 300
+# FIREFLY
+turn PRESET 1
+wait 400
+expect friend 90
+peakreset
+key 7 down 127
+key 11 down 127
+key 14 down 127
+wait 900
+key 7 up
+key 11 up
+key 14 up
+expect peak_db_min -40
+expect peak_db_max -12
+wait 300
+# TRICERATOPS
+turn PRESET 1
+wait 400
+expect friend 91
+peakreset
+key 7 down 127
+key 11 down 127
+key 14 down 127
+wait 900
+key 7 up
+key 11 up
+key 14 up
+expect peak_db_min -40
+expect peak_db_max -12
+wait 300
+# STEGOSAURUS
+turn PRESET 1
+wait 400
+expect friend 92
+peakreset
+key 7 down 127
+key 11 down 127
+key 14 down 127
+wait 900
+key 7 up
+key 11 up
+key 14 up
+expect peak_db_min -40
+expect peak_db_max -12
+wait 300
+# PIZZA
+turn PRESET 1
+wait 400
+expect friend 93
+peakreset
+key 7 down 127
+key 11 down 127
+key 14 down 127
+wait 900
+key 7 up
+key 11 up
+key 14 up
+expect peak_db_min -40
+expect peak_db_max -12
+wait 300
+# DONUT
+turn PRESET 1
+wait 400
+expect friend 94
+peakreset
+key 7 down 127
+key 11 down 127
+key 14 down 127
+wait 900
+key 7 up
+key 11 up
+key 14 up
+expect peak_db_min -40
+expect peak_db_max -12
+wait 300
+# BANANA
+turn PRESET 1
+wait 400
+expect friend 95
+peakreset
+key 7 down 127
+key 11 down 127
+key 14 down 127
+wait 900
+key 7 up
+key 11 up
+key 14 up
+expect peak_db_min -40
+expect peak_db_max -12
+wait 300
+# TRAIN
+turn PRESET 1
+wait 400
+expect friend 96
+peakreset
+key 7 down 127
+key 11 down 127
+key 14 down 127
+wait 900
+key 7 up
+key 11 up
+key 14 up
+expect peak_db_min -40
+expect peak_db_max -12
+wait 300
+# FIRE TRUCK
+turn PRESET 1
+wait 400
+expect friend 97
+peakreset
+key 7 down 127
+key 11 down 127
+key 14 down 127
+wait 900
+key 7 up
+key 11 up
+key 14 up
+expect peak_db_min -40
+expect peak_db_max -12
+wait 300
+# SCHOOL BUS
+turn PRESET 1
+wait 400
+expect friend 98
+peakreset
+key 7 down 127
+key 11 down 127
+key 14 down 127
+wait 900
+key 7 up
+key 11 up
+key 14 up
+expect peak_db_min -40
+expect peak_db_max -12
+wait 300
+# HELICOPTER
+turn PRESET 1
+wait 400
+expect friend 99
+peakreset
+key 7 down 127
+key 11 down 127
+key 14 down 127
+wait 900
+key 7 up
+key 11 up
+key 14 up
+expect peak_db_min -40
+expect peak_db_max -12
+wait 300
+# HOT DOG
+turn PRESET 1
+wait 400
+expect friend 100
+peakreset
+key 7 down 127
+key 11 down 127
+key 14 down 127
+wait 900
+key 7 up
+key 11 up
+key 14 up
+expect peak_db_min -40
+expect peak_db_max -12
+wait 300
+# GOLD DUCKY
+turn PRESET 1
+wait 400
+expect friend 101
+peakreset
+key 7 down 127
+key 11 down 127
+key 14 down 127
+wait 900
+key 7 up
+key 11 up
+key 14 up
+expect peak_db_min -40
+expect peak_db_max -12
+wait 300

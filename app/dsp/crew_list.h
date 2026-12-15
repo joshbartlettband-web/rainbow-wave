@@ -48,7 +48,7 @@
     F("CUPCAKE", 0xFF89C5u, S_JAZZPERC), \
     F("ROCKET", 0xEE3441u, S_ARCADE), \
     F("STRAWBERRY", 0xEE3441u, S_PLUCK), \
-    F("STAR", 0xFFDA29u, S_BELL), \
+    F("STAR", 0xFFDA29u, S_CHIME), \
     F("T-REX", 0xFF8520u, S_GROWL), \
     F("BAT", 0x9459E6u, S_THEREMIN), \
     F("HORSE", 0x523020u, S_TWANG), \

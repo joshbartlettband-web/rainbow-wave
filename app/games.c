@@ -26,6 +26,7 @@
 static const char *const MODE_CARD[KM_N] = {
     "EVERY KEY PLAYS\nONE NOTE\nTRY THE KNOBS TOO",  "EVERY KEY PLAYS\nA BIG CHORD\nFIND MAGIC ONES",
     "BLACK KEY CHORDS\nSWEEP THE WHITE\nKEYS TO STRUM", "HOLD A BLACK KEY\nPLAY A TUNE ON\nTHE WHITE KEYS",
+    "PRESS REC AND\nPLAY A TUNE. IT\nLOOPS ROUND",
     "A FRIEND SINGS\nFIND THE NOTE\nPLAY HEARS AGAIN", "PLAY THE KEY\nTHAT LIGHTS UP\nSEQ PICKS A SONG",
     "HOLD ALL THE KEYS\nTHAT LIGHT UP\nSEQ PICKS LESSONS", "LISTEN TO THE\nFRIEND\nTHEN PLAY IT BACK",
     "LISTEN TO THE\nRHYTHM THEN TAP\nIT ON ANY KEY",   "TWO NOTES PLAY\nHIGHER PRESS OCT+\nLOWER PRESS OCT-"};
@@ -191,7 +192,8 @@ static const uint8_t COPY_KEY[5] = {7, 9, 11, 14, 16};                 /* C D E 
 static const uint8_t CHEER_KEY[4] = {19, 23, 26, 31};                  /* C5 E5 G5 C6 */
 #define COPY_MAX 8u
 enum { GS_IDLE, GS_SING, GS_WAIT };      /* GUESS */
-enum { MS_PAUSE, MS_SHOW, MS_WAIT };     /* COPY ME, and ECHO BEAT */
+enum { MS_PAUSE, MS_SHOW, MS_COUNT, MS_WAIT };   /* COPY ME, and ECHO BEAT (MS_COUNT: the two clicks, then the turn) */
+#define COUNT_MS 480u                    /* the count-in's beat: a quarter at 125 */
 enum { HS_PAUSE, HS_PLAY, HS_WAIT };     /* HIGH OR LOW */
 
 /* ECHO BEAT's rhythms, easiest first: the gaps between the notes, in eighths */
@@ -218,6 +220,8 @@ static struct {
     uint32_t e_at, e_yes, e_try, e_tap[ECHO_TAPS];
     uint8_t h_lo, h_hi, h_up, h_level, h_streak, h_wrong, h_state, h_i, h_on, h_new;   /* HIGH OR LOW: the two keys, */
     uint32_t h_at, h_yes, h_try;         /* .. which is first (h_up: the second higher), a new pair wanted */
+    uint8_t k_n;                         /* the count-in: clicks made (COPY ME and ECHO BEAT), and the next one's time */
+    uint32_t k_at;
     uint32_t rng;
 } gm = {.rng = 0x1234567u};
 
@@ -497,6 +501,27 @@ static void echo_judge(uint32_t now, int ok)
     }
 }
 
+/* the count-in before the child's turn: two clicks a beat apart, then the turn a beat after the second (a key
+ * before then starts it at once). 1: it's over */
+static void count_start(uint32_t now)
+{
+    gm.k_n = 0;
+    gm.k_at = now + COUNT_MS / 2u;
+}
+static int count_tick(int32_t lo, uint32_t now)
+{
+    if (lo >= 0)
+        return 1;
+    if ((int32_t)(now - gm.k_at) < 0)
+        return 0;
+    if (gm.k_n >= 2u)
+        return 1;
+    wt_click(gm.k_n ? 1.0f : 0.7f);
+    gm.k_n++;
+    gm.k_at += COUNT_MS;
+    return 0;
+}
+
 static void echo_tick(int32_t lo, uint32_t now)
 {
     const char *r = RHYTHM[gm.e_rhythm];
@@ -517,15 +542,21 @@ static void echo_tick(int32_t lo, uint32_t now)
             sing(ECHO_KEY, 0);
             gm.e_on = 0;
             if (gm.e_i + 1u >= n) {
-                gm.e_state = MS_WAIT;    /* the child's turn */
-                gm.e_taps = 0;
-                gm.e_at = now;
+                gm.e_state = MS_COUNT;   /* two clicks, then the child's turn */
+                count_start(now);
             } else {
                 gm.e_at += (uint32_t)(r[gm.e_i] - '0') * ECHO_EIGHTH - 130u;
                 gm.e_i++;
             }
         }
-    } else if (gm.e_state == MS_WAIT) {
+    } else if (gm.e_state == MS_COUNT) {
+        if (count_tick(lo, now)) {
+            gm.e_state = MS_WAIT;
+            gm.e_taps = 0;
+            gm.e_at = now;
+        }
+    }
+    if (gm.e_state == MS_WAIT) {
         if (lo >= 0 && gm.e_taps < ECHO_TAPS) {
             gm.e_tap[gm.e_taps++] = now;
             gm.e_at = now;
@@ -678,8 +709,9 @@ static void game_tick(int32_t lo, uint32_t keys, uint32_t now)
                     gm.m_on = 1;
                     gm.m_at = now + 420u;
                 } else {
-                    gm.m_state = MS_WAIT;   /* the child's turn */
+                    gm.m_state = MS_COUNT;  /* two clicks, then the child's turn */
                     gm.m_pos = 0;
+                    count_start(now);
                 }
             } else if (gm.m_on && (int32_t)(now - gm.m_at) >= 0) {
                 sing(gm.m_seq[gm.m_i], 0);
@@ -687,7 +719,10 @@ static void game_tick(int32_t lo, uint32_t keys, uint32_t now)
                 gm.m_i++;
                 gm.m_at = now + 240u;
             }
-        } else if (gm.m_state == MS_WAIT && lo >= 0) {
+        } else if (gm.m_state == MS_COUNT && count_tick(lo, now)) {
+            gm.m_state = MS_WAIT;
+        }
+        if (gm.m_state == MS_WAIT && lo >= 0) {
             if ((uint32_t)lo == gm.m_seq[gm.m_pos]) {
                 if (++gm.m_pos >= gm.m_len) {   /* the whole pattern: a party, and a note more */
                     gm.m_yes = now | 1u;
@@ -763,11 +798,13 @@ static int32_t game_word(char *t, uint32_t now)
         text_cat(t, gm.m_yes && now - gm.m_yes < 1500u ? (gm.m_done ? "STAR!" : "YES!")
                     : gm.m_try && now - gm.m_try < 1300u ? "TRY AGAIN"
                     : gm.m_state == MS_WAIT              ? "YOUR TURN"
+                    : gm.m_state == MS_COUNT             ? (gm.k_n == 1u ? "ONE" : gm.k_n == 2u ? "TWO" : "READY")
                                                          : "LISTEN");
     } else if (set.mode == KM_ECHO) {
         text_cat(t, gm.e_yes && now - gm.e_yes < 1500u   ? "YES!"
                     : gm.e_try && now - gm.e_try < 1300u ? "TRY AGAIN"
                     : gm.e_state == MS_WAIT              ? "YOUR TURN"
+                    : gm.e_state == MS_COUNT             ? (gm.k_n == 1u ? "ONE" : gm.k_n == 2u ? "TWO" : "READY")
                                                          : "LISTEN");
     } else if (set.mode == KM_HILO) {
         text_cat(t, gm.h_yes && now - gm.h_yes < 1400u   ? "YES!"

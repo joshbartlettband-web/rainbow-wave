@@ -43,7 +43,7 @@ SOUND = {
     "PUMPKIN": "S_GLITCH", "BUNNY": "S_PLUCK", "PANDA": "S_PAD", "PENGUIN": "S_WAVELEAD", "OWL": "S_WHISPER",
     "BEE": "S_BUZZ", "LADYBUG": "S_BELLTREE", "DINO": "S_ACID", "WHALE": "S_FROZEN", "OCTOPUS": "S_MARIMBA",
     "FISH": "S_FMPLUCK", "TURTLE": "S_HANDDRUM", "ICE CREAM": "S_RINGBELL", "CUPCAKE": "S_JAZZPERC",
-    "ROCKET": "S_ARCADE", "STRAWBERRY": "S_PLUCK", "STAR": "S_BELL", "T-REX": "S_GROWL", "BAT": "S_THEREMIN",
+    "ROCKET": "S_ARCADE", "STRAWBERRY": "S_PLUCK", "STAR": "S_CHIME", "T-REX": "S_GROWL", "BAT": "S_THEREMIN",
     "HORSE": "S_TWANG", "CACTUS": "S_TWANG", "VACUUM": "S_HOOVER", "ALIEN": "S_SWOOPSAWS", "BEAT BOT": "S_DRUMKIT",
     "TOY DRUM": "S_TOYDRUM", "BONGO": "S_BONGO", "MONKEY": "S_CYMBAL", "ELEPHANT": "S_BRASS", "RACE CAR": "S_SYNCLEAD",
     "JELLYFISH": "S_STRINGS", "BEAR": "S_SAWBASS", "SNOWMAN": "S_RINGBELL", "CRAB": "S_CLAV", "WOLF": "S_HOWL",
@@ -153,6 +153,19 @@ def icon_guess():                       # GUESS: a speech bubble, a note and a q
     return p.done()
 
 
+def icon_loop():                        # LOOP: a ring of rainbow going round, an arrow at its end, a red record dot
+    p = g.Pic()
+    cols = ["red", "orange", "yellow", "green", "blue", "purple"]
+    for i, c in enumerate(cols):                            # the ring, a colour every sixty degrees, from the top
+        p.pie(24, 25, 20, -90 + 60 * i, -30 + 60 * i - (14 if i == 5 else 0), c)
+    p.ell(24, 25, 12, 12, None)                             # its hole
+    p.poly([(17, 1), (26, 5), (17, 10)], "purple")          # the arrow, carrying round to the start
+    p.ell(24, 25, 7, 7, "dred")                             # the record dot
+    p.ell(23, 24, 6, 6, "red")
+    p.rect(20, 21, 21, 22, "white")
+    return p.done()
+
+
 EXTRA_ICONS = [icon_echo, icon_hilo]    # ALGORITHM's pictures after Rainbow mode's: Rainbow Wave's own games
 
 
@@ -202,6 +215,7 @@ def main():
         h.append("    },")
     h.append("};")
     icons = [icon_guess if f is g.icon_guess else f for f in g.ICONS] + EXTRA_ICONS   # (ours where redrawn)
+    icons.insert(4, icon_loop)                                    # (LOOP: after the four ways to play, before the games)
     modes = [pack(f().im.convert("RGBA")) for f in icons]        # ALGORITHM's pictures
     h.append(f"/* ALGORITHM's pictures, one for each way the keys play (Rainbow mode's ICONS, in its order, then ours) */")
     h.append(f"static const uint16_t MODE_PAL[{len(modes)}][16] = {{")

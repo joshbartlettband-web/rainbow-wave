@@ -44,6 +44,7 @@ After `git clone --recursive` (or `git submodule update --init --recursive`), fr
 
     python3 base/tools/build.py app --host                 # the host simulator, then:
     app/build/host/wave_host app/tests/basic.txt app/build/host
+    app/build/host/wave_host app/tests/friends.txt app/build/host   # every friend (tools/friends_test.py writes it)
     python3 base/tools/build.py app --web                  # the browser version: app/build/emu/
     python3 base/tools/build.py app --release 0.1          # app/build/wave-0.1.fwsc (JieLi toolchain, AC79 SDK)
 
@@ -62,6 +63,8 @@ simulator's checks, makes the site with fm1-base's `tools/make_site.py` and publ
   with one core until it's switched off.
 - The wavetable engine is `app/dsp/wt.c`. Each table is 16 waves, built at five widths (64 harmonics down to 4),
   so high notes don't alias.
+- The drums (`app/dsp/drums.c`) are ported from Mutable Instruments [Plaits](https://github.com/pichenettes/eurorack)
+  by Emilie Gillet, under its MIT licence (the notice is in the file).
 - Rainbow Wave is GPL-3.0. No code is taken from Felucca. The band's letters are Rainbow mode's own (`app/kidfont.h`);
   the small print is fm1-base's Barlow.
 

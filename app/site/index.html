@@ -86,7 +86,7 @@
   .band:nth-of-type(even) { transform: rotate(.6deg); border-radius: 20px 20px 6px 20px; }
   .pic { flex: none; width: var(--s, 48px); height: var(--s, 48px); image-rendering: pixelated;
          background: url(img/friends.png) calc(var(--i) * -1 * var(--s, 48px)) 0 / calc(var(--s, 48px) * {{NFRIENDS}}) var(--s, 48px) no-repeat; }
-  .pic.mode { background-image: url(img/modes.png); background-size: calc(var(--s, 48px) * 10) var(--s, 48px); }
+  .pic.mode { background-image: url(img/modes.png); background-size: calc(var(--s, 48px) * 11) var(--s, 48px); }
   .band .pic { --s: 52px; }
 
   /* what it does: a wavy line for each, its own color */
@@ -241,9 +241,10 @@
 
   <h2 class="band" style="--c:#ffd82e"><span class="pic" style="--i:0" aria-hidden="true"></span>What it does</h2>
   <ul class="facts">
-    <li>Every friend is a wave that moves. Ducky's quack narrows, Kitty goes "mee-ow" and Boombox opens from a round bass into a buzz. KNOB 1 picks which of the friend's 16 waves a note starts on, and the screen names it, from Ducky's BATH TIME to MEGA QUACK.</li>
+    <li>Every friend is a wave that moves. Ducky's quack narrows, Kitty goes "mee-ow" and Boombox opens from a round bass into a buzz. KNOB 1 picks which of the friend's 16 waves a note starts on, and the screen names it, from Ducky's BATH TIME to MEGA QUACK, and draws the wave itself in the corner.</li>
     <li>The friends are modeled in 3D and turn slowly in the lines, their own colors where the light falls and the rainbow in their shadows. They blink, and their mouths open when they sing.</li>
     <li>Every friend has a buddy too: a second wave under its own, borrowed from another friend and picked by hand. Boombox gets T-Rex's growl an octave down. Unicorn gets Star's bell an octave up.</li>
+    <li>A few friends have engines of their own. Butterfly, Star and four more are FM bells, their overtones out of tune the way a real bell's are. Robot and Rocket run their chords up and round like an old game machine. Owl, Morning Glory and Helicopter are breath, a whistle or a gust.</li>
     <li>The top row of buttons is a pedalboard: echo, chorus, drive, tremolo, a backwards reverb and a toy-computer crush. The bottom row bends the voice itself. Every pedal changes the picture as well.</li>
     <li>Hold HOME and the knobs pick the screen's colors (RAINBOW, SUNSET, OCEAN, FOREST, CANDY, NIGHT, FIRE or MONO) and what fills in under the lines.</li>
     <li>It plays from MIDI too, from a computer or tablet over USB or a keyboard on the TRS jack, and the FM-1's keys send their notes back out.</li>
@@ -257,21 +258,23 @@
     <li><img src="img/s-frog.png" width="240" height="240" alt="A frog in green lines, gone blocky" loading="lazy"><p><b>FOREST</b>Frog, with CRUSH: blocky</p></li>
   </ul>
 
-  <h2 class="band" style="--c:#50c85a"><span class="pic mode" style="--i:4" aria-hidden="true"></span>Ten ways to play</h2>
-  <p>Turn ALGORITHM. The first four change how the keys play, as in Rainbow mode. The rest are games, and each one shows a card with a few words for a grown-up to read out.</p>
+  <h2 class="band" style="--c:#50c85a"><span class="pic mode" style="--i:4" aria-hidden="true"></span>Eleven ways to play</h2>
+  <p>Turn ALGORITHM. The first four change how the keys play, as in Rainbow mode, and LOOP records what you play and plays it back round and round. The rest are games, and each one shows a card with a few words for a grown-up to read out.</p>
   <ul class="modes">
     <li><span class="pic mode" style="--i:0" aria-hidden="true"></span><span><b>1 FRIEND</b>Every key plays its own note.</span></li>
     <li><span class="pic mode" style="--i:1" aria-hidden="true"></span><span><b>3 FRIENDS</b>Every key plays a whole chord. Some pairs sound like magic.</span></li>
     <li><span class="pic mode" style="--i:2" aria-hidden="true"></span><span><b>STRUM</b>A black key picks a chord, then sweep the white keys like an Omnichord.</span></li>
     <li><span class="pic mode" style="--i:3" aria-hidden="true"></span><span><b>ACCORDION</b>Hold a black key for a chord and play a tune on the white keys.</span></li>
-    <li><span class="pic mode" style="--i:4" aria-hidden="true"></span><span><b>GUESS</b>The friend sings a note. Find it on the keys.</span></li>
-    <li><span class="pic mode" style="--i:5" aria-hidden="true"></span><span><b>FOLLOW</b>34 old songs. The next key lights up.</span></li>
-    <li><span class="pic mode" style="--i:6" aria-hidden="true"></span><span><b>CHORDS</b>Five lessons, from a first C to lofi jazz, with a slow beat to play over.</span></li>
-    <li><span class="pic mode" style="--i:7" aria-hidden="true"></span><span><b>COPY ME</b>The friend plays a few notes and you play them back, one more each round.</span></li>
-    <li><span class="pic mode" style="--i:8" aria-hidden="true"></span><span><b>ECHO BEAT<span class="new">NEW</span></b>The friend plays a rhythm, written on a staff. Tap it back on any key, as fast or slow as you like.</span></li>
-    <li><span class="pic mode" style="--i:9" aria-hidden="true"></span><span><b>HIGH OR LOW<span class="new">NEW</span></b>Two notes. Was the second one higher or lower? Press OCT+ or OCT-.</span></li>
+    <li><span class="pic mode" style="--i:4" aria-hidden="true"></span><span><b>LOOP<span class="new">NEW</span></b>Press REC, two clicks count you in, and two bars go round and round. REC again adds a layer, SEQ takes one away.</span></li>
+    <li><span class="pic mode" style="--i:5" aria-hidden="true"></span><span><b>GUESS</b>The friend sings a note. Find it on the keys.</span></li>
+    <li><span class="pic mode" style="--i:6" aria-hidden="true"></span><span><b>FOLLOW</b>34 old songs. The next key lights up.</span></li>
+    <li><span class="pic mode" style="--i:7" aria-hidden="true"></span><span><b>CHORDS</b>Five lessons, from a first C to lofi jazz, with a slow beat to play over.</span></li>
+    <li><span class="pic mode" style="--i:8" aria-hidden="true"></span><span><b>COPY ME</b>The friend plays a few notes, two clicks count you in, and you play them back, one more each round.</span></li>
+    <li><span class="pic mode" style="--i:9" aria-hidden="true"></span><span><b>ECHO BEAT<span class="new">NEW</span></b>The friend plays a rhythm, written on a staff. Tap it back on any key, as fast or slow as you like.</span></li>
+    <li><span class="pic mode" style="--i:10" aria-hidden="true"></span><span><b>HIGH OR LOW<span class="new">NEW</span></b>Two notes. Was the second one higher or lower? Press OCT+ or OCT-.</span></li>
   </ul>
   <ul class="games">
+    <li><img src="img/s-loop.png" width="240" height="240" alt="LOOP: a rainbow ring over the dimmed landscape, colored note bubbles round it and a white hand sweeping" loading="lazy"></li>
     <li><img src="img/s-guess.png" width="240" height="240" alt="GUESS's card: A friend sings, find the note, PLAY hears again" loading="lazy"></li>
     <li><img src="img/s-follow.png" width="240" height="240" alt="FOLLOW: a star for Twinkle and the letter C" loading="lazy"></li>
     <li><img src="img/s-chords.png" width="240" height="240" alt="CHORDS: YES!" loading="lazy"></li>

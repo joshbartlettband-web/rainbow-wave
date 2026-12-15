@@ -22,7 +22,15 @@ typedef struct {
     float wiggle_hz, wiggle;             /* a slow wobble through the table */
     int8_t octave;                       /* the friend's register */
     const float *p;                      /* the recipe's numbers, for shape or spec (crew.c), or 0 */
+    uint8_t engine;                      /* WE_*: what plays it (the table is still built: the screen draws it) */
+    float e1, e2;                        /* the engine's two numbers (WE_FM: ratio, index; WE_CHIP: steps a second,
+                                            chord; WE_AIR: how much breath, how tight at the start) */
 } wt_sound_t;
+/* the engines beside the table: two-operator FM (bells and chimes, their partials out of tune with the note as real
+ * bells' are), CHIP (the table played as a fast arpeggio, as old game machines did chords), AIR (breath: noise
+ * through a band pass at the note, tighter or wider with the place in the table, over a little of the table) */
+enum { WE_TABLE, WE_FM, WE_CHIP, WE_AIR };
+void wt_engine(int on);                  /* main loop: the friend's engine on (its own table), or the table alone */
 
 /* the table a friend plays: its own, a vowel's (a e i o u along the table), or its picture's (each row a wave) */
 enum { WT_OWN, WT_VOWELS, WT_PICTURE, WT_TABLES };
@@ -51,6 +59,8 @@ void wt_buddy(float level, int32_t octave, float cents, uint32_t moves, float pa
 void wt_beat(int on, float bpm);
 void wt_beat_roots(const uint8_t *pc);   /* four pitch classes, a bar each */
 float wt_beat_pos(void);                 /* beats since it started; -1 off */
+void wt_click(float accent);             /* main loop: a count-in's click (0..1 how strong) */
+void wt_drum(uint32_t which, float accent);   /* the render only: 0 kick, 1 snare, 2 hat, 3 click */
 
 /* the voice pedals: like the pedalboard's (fx.h), each a first and a second flavour, four settings 0..1 (0.5 as made) */
 enum { WV_WARP, WV_UNISON, WV_GLIDE, WV_FILTER, WV_N };

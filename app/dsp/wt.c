@@ -17,6 +17,7 @@
 #include "fx.h"
 #include "plat.h"
 #include "fastmath.h"
+#include "drums.h"
 
 #define SR 44100.0f
 #define BLOCK_MAX 256u
@@ -72,6 +73,10 @@ typedef struct {
     uint8_t fresh;                       /* just started: the first block starts where it is */
     float ramp;                          /* the attack's own straight line, 0..1: the envelope is its S-curve, so the
                                             attack has no corner at either end (a sine showed one as a tick) */
+    uint32_t mph[COPIES];                /* the engines': FM's modulators' phases; */
+    uint32_t arp;                        /* CHIP's samples since the note began; */
+    float as1, as2;                      /* AIR's band pass, and its noise */
+    uint32_t arng;
 } voice_t;
 enum { ENV_OFF, ENV_ATT, ENV_DEC, ENV_SUS, ENV_REL };
 
@@ -82,6 +87,19 @@ static int32_t held[8];                  /* LEGATO: the keys held, the newest la
 static uint32_t n_held;
 static float att_k, dec_k, sus_l, rel_k;           /* per sample, from the friend and RING */
 static float lvl_smooth;
+static volatile int eng_on;              /* the friend's engine plays (its own table on): wt_engine */
+void wt_engine(int on) { eng_on = on; }
+static inline float sin_lut(float turns) /* a sine from the table (SHAPE_N a turn), in a straight line between */
+{
+    float f = (turns - fm_floorf(turns)) * (float)SHAPE_N, fr;
+    uint32_t i = (uint32_t)f;
+    fr = f - (float)i;
+    i &= SHAPE_N - 1u;
+    return sin_t[i] + (sin_t[(i + 1u) & (SHAPE_N - 1u)] - sin_t[i]) * fr;
+}
+/* CHIP's chords: the steps of each, round and round (e2 picks: 0 major, 1 minor, 2 up the octave, 3 fifths) */
+static const float ARP[4][4] = {{1.0f, 1.259921f, 1.498307f, 2.0f}, {1.0f, 1.189207f, 1.498307f, 2.0f},
+                                {1.0f, 2.0f, 1.0f, 2.0f}, {1.0f, 1.498307f, 2.0f, 2.996614f}};
 
 /* the queues: one the main loop fills, one the render (MIDI in), each with a single writer; the render takes both at
  * wt_begin */
@@ -400,9 +418,14 @@ static void voice_start(voice_t *v, int32_t note, uint32_t vel, int glide)
         }
         v->ramp = r;
     }
+    v->arp = 0;
     if (v->env < 0.001f) {               /* a fresh voice starts at the top of its wave; a taken one goes on */
-        for (c = 0; c < COPIES; c++)
+        for (c = 0; c < COPIES; c++) {
             v->ph[c] = c * 0x33333333u;  /* (the copies apart, so they don't start as one) */
+            v->mph[c] = 0;
+        }
+        v->as1 = v->as2 = 0.0f;
+        v->arng = 0x9E3779B9u ^ (uint32_t)note * 2654435761u;
         v->sph = 0;
         v->lfo = 0.0f;
         v->lp[0] = v->lp[1] = v->bp[0] = v->bp[1] = 0.0f;
@@ -533,6 +556,11 @@ static void render(voice_t *v0, uint32_t nv, float (*out)[BLOCK_MAX])
     }
     if (warp && vprm[WV_WARP][2] > 0.05f)    /* WOBBLE: the warp's amount swaying (wt_begin moves it) */
         wob = 0.3f * fm_sin_turns(warp_lfo);
+    uint32_t eng = eng_on ? s->engine : WE_TABLE, arp_per = 1u;
+    float fm_ratio = s->e1, air = eng == WE_AIR ? s->e1 : 0.0f;
+    const float *arp_mul = ARP[(uint32_t)s->e2 & 3u];
+    if (eng == WE_CHIP)
+        arp_per = (uint32_t)(SR / fm_maxf(s->e1, 1.0f));
     for (i = 0; i < n; i++)
         out[0][i] = out[1][i] = 0.0f;
     for (k = 0; k < nv; k++) {
@@ -589,6 +617,14 @@ static void render(voice_t *v0, uint32_t nv, float (*out)[BLOCK_MAX])
         ffc = v->fcl;
         lenf = (float)MIP_LEN(mip);
         lmask = MIP_LEN(mip) - 1u;
+        float ag = 0.0f, ar = 1.0f, again = 0.0f;
+        if (eng == WE_AIR) {             /* AIR: a band pass at the note, tight at the start of the table, wide at its end */
+            float fr0 = fm_minf(v->inc * bend_mul * (1.0f / 4294967296.0f), 0.2f), q;
+            ag = FM_PI * fr0 * (1.0f + 3.29f * fr0 * fr0);
+            q = s->e2 * (1.0f - 0.9f * pos) + 1.0f;
+            ar = 1.0f / q;
+            again = 2.3f * fm_sqrtf(q);  /* (narrow lets less noise through: made up) */
+        }
         fa = (uint32_t)fp;               /* the two waves the place is between */
         if (fa >= WT_FRAMES - 1u)
             fa = WT_FRAMES - 2u;
@@ -651,6 +687,15 @@ static void render(voice_t *v0, uint32_t nv, float (*out)[BLOCK_MAX])
             else
                 v->inc = v->tinc;
             inc = v->inc * bend_mul;
+            if (eng == WE_CHIP)          /* CHIP: the note's chord a step at a time */
+                inc *= arp_mul[(v->arp++ / arp_per) & 3u];
+            float idx = 0.0f;
+            if (eng == WE_FM) {          /* FM: how hard the modulator pushes, by the place in the table (e2 < 0: the
+                                            other way, hardest at the start), less for high notes */
+                float place = ((float)fa + ff) * (1.0f / (float)(WT_FRAMES - 1u));
+                idx = (s->e2 >= 0.0f ? s->e2 * place : -s->e2 * (1.0f - place)) * (1.0f / 6.2831853f) *
+                      (1.0f - 0.5f * fm_maxf(v->key, 0.0f));
+            }
             for (c = 0; c < copies; c++) {
                 uint32_t ph = v->ph[c], j;
                 float x = (float)ph * (1.0f / 4294967296.0f), fr, sa, sb, y;
@@ -661,18 +706,39 @@ static void render(voice_t *v0, uint32_t nv, float (*out)[BLOCK_MAX])
                     float d = 0.5f - 0.47f * warp_amt, bx = x < d ? 0.5f * x / d : 0.5f + 0.5f * (x - d) / (1.0f - d);
                     x = x + (bx - x) * wmix;
                 }
-                x *= lenf;
-                j = (uint32_t)x & lmask;
-                fr = x - fm_floorf(x);
-                sa = (float)a[j] + ((float)a[j + 1u] - (float)a[j]) * fr;
-                sb = (float)b[j] + ((float)b[j + 1u] - (float)b[j]) * fr;
-                y = (sa + (sb - sa) * ff) * cg[c];
+                if (eng == WE_FM) {      /* FM: a sine, its phase pushed by another at the ratio */
+                    float m = sin_lut((float)v->mph[c] * (1.0f / 4294967296.0f));
+                    y = sin_lut(x + idx * m) * 30000.0f * cg[c];
+                    v->mph[c] += (uint32_t)(inc * mul[c] * fm_ratio);
+                } else {
+                    x *= lenf;
+                    j = (uint32_t)x & lmask;
+                    fr = x - fm_floorf(x);
+                    sa = (float)a[j] + ((float)a[j + 1u] - (float)a[j]) * fr;
+                    sb = (float)b[j] + ((float)b[j + 1u] - (float)b[j]) * fr;
+                    y = (sa + (sb - sa) * ff) * cg[c];
+                }
                 l += y * (1.0f - pan[c]);
                 r += y * pan[c];
                 v->ph[c] = ph + (uint32_t)(inc * mul[c]);
             }
             if (copies == 1u)            /* (one copy: in the middle, as loud as before) */
                 l = r = l * 2.0f;
+            if (eng == WE_AIR) {         /* AIR: breath at the note, over a little of the table */
+                float nz, hp, bp;
+                v->arng ^= v->arng << 13;
+                v->arng ^= v->arng >> 17;
+                v->arng ^= v->arng << 5;
+                nz = (float)(int32_t)v->arng * (1.0f / 2147483648.0f);
+                hp = (nz - ar * v->as1 - ag * v->as1 - v->as2) / (1.0f + ar * ag + ag * ag);
+                bp = ag * hp + v->as1;
+                v->as1 = ag * hp + bp;
+                v->as2 += 2.0f * ag * bp;
+                v->as2 = fm_clampf(v->as2, -8.0f, 8.0f);
+                bp = bp * ar * again * 30000.0f * air;
+                l = l * (1.0f - air) + bp;
+                r = r * (1.0f - air) + bp;
+            }
             if (bl > 0.0f) {             /* the buddy, one copy, in the middle; the friend a little quieter under it */
                 uint32_t bj;
                 float bx = (float)v->bph * (1.0f / 4294967296.0f) * blen, bfr, s0, s1, yb;
@@ -751,16 +817,23 @@ void wt_drop_b(void)
         buf_b[0][i] = buf_b[1][i] = 0.0f;
 }
 
-/* The beat, for the games (CHORDS' LOFI): slow and swung, a soft kick on 1 and the "and" of 2, a snare on 2 and 4,
+/* The beat, for the games (CHORDS' LOFI): slow and swung, a kick on 1 and the "and" of 2, a snare on 2 and 4,
  * hats on the eighths, the second of each pair late; and a round bass on the bar's root (wt_beat_roots: a bar each,
- * four, round and round). Made here in the render, so it keeps time whatever the screen is doing. Mono, after the
- * pedalboard: the pedals leave it dry. */
+ * four, round and round). The drums are Plaits' 808 kick, snare and hi-hat (drums.c). And the click a count-in
+ * makes (wt_click): the snare's shell tuned high and short, a woodblock. Made here in the render, so it keeps time
+ * whatever the screen is doing. Mono, after the pedalboard: the pedals leave it dry. */
 static volatile int beat_on;
 static volatile float beat_bpm = 78.0f;
 static volatile uint8_t beat_root[4];
 static volatile uint32_t beat_eighths;   /* eighths begun since it started */
-static float beat_left, kick_ph, kick_f, kick_e, snare_e, hat_e, bass_ph, bass_f, bass_e, bass_lp;
-static uint32_t beat_rng = 0x2545F491u;
+static float beat_left, bass_ph, bass_f, bass_e, bass_lp;
+static dr_kick_t dk;
+static dr_snare_t ds, dclick;
+static dr_hat_t dh;
+static uint32_t kick_live, snare_live, hat_live, click_live;   /* samples each still sounds for (none: not worked) */
+static volatile uint32_t click_req;      /* clicks asked for (wt_click): the render takes them */
+static uint32_t click_done;
+static volatile float click_acc;
 
 void wt_beat(int on, float bpm)
 {
@@ -785,47 +858,74 @@ float wt_beat_pos(void)                  /* beats since it started (-1: off) */
     return beat_on ? ((float)beat_eighths - 1.0f + (1.0f - beat_left / eighth)) * 0.5f : -1.0f;
 }
 
+void wt_click(float accent)              /* main loop: a count-in's click, at the next block */
+{
+    click_acc = accent;
+    click_req++;
+}
+
+void wt_drum(uint32_t which, float accent)   /* the render (the loop): a drum now; 0 kick, 1 snare, 2 hat, 3 click */
+{
+    switch (which) {
+    case 0:
+        dr_kick_hit(&dk, accent);
+        kick_live = (uint32_t)(1.2f * SR);
+        break;
+    case 1:
+        dr_snare_hit(&ds, accent, 190.0f, 0.55f, 0.35f);
+        snare_live = (uint32_t)(0.6f * SR);
+        break;
+    case 2:
+        dr_hat_hit(&dh, accent, 400.0f, 0.55f, 0.18f, 0.25f);
+        hat_live = (uint32_t)(0.35f * SR);
+        break;
+    default:
+        dr_snare_hit(&dclick, accent, 1250.0f, 0.2f, 0.12f);
+        click_live = (uint32_t)(0.25f * SR);
+        break;
+    }
+}
+
 static void beat_block(float *l, float *r, uint32_t n)
 {
     uint32_t i;
     float eighth = 30.0f / beat_bpm * SR, swing = eighth * 0.18f;
-    if (!beat_on && kick_e < 1e-4f && snare_e < 1e-4f && hat_e < 1e-4f && bass_e < 1e-4f)
+    if (click_done != click_req) {
+        click_done = click_req;
+        wt_drum(3u, click_acc);
+    }
+    if (!beat_on && !kick_live && !snare_live && !hat_live && !click_live && bass_e < 1e-4f)
         return;
     for (i = 0; i < n; i++) {
-        float v;
+        float v = 0.0f;
         if (beat_on && (beat_left -= 1.0f) <= 0.0f) {   /* an eighth begins */
             uint32_t e = beat_eighths++ % 8u, odd = e & 1u;
             beat_left = eighth + (odd ? -swing : swing);   /* (swung: the first long, the second short) */
-            if (e == 0u || e == 3u) {    /* kick */
-                kick_e = 1.0f;
-                kick_f = 140.0f;
-            }
+            if (e == 0u || e == 3u)      /* kick */
+                wt_drum(0u, e ? 0.45f : 0.7f);
             if (e == 2u || e == 6u)      /* snare */
-                snare_e = 1.0f;
-            hat_e = odd ? 0.35f : 0.55f;
+                wt_drum(1u, 0.5f);
+            wt_drum(2u, odd ? 0.25f : 0.5f);
             if (e == 0u) {               /* the bar's root, low */
                 bass_f = 65.406f * fm_exp2f((float)beat_root[(beat_eighths / 8u) % 4u] / 12.0f);
                 bass_e = 1.0f;
             }
         }
-        beat_rng ^= beat_rng << 13;
-        beat_rng ^= beat_rng >> 17;
-        beat_rng ^= beat_rng << 5;
-        v = 0.0f;
-        if (kick_e > 1e-4f) {            /* a sine falling in pitch */
-            kick_ph += kick_f / SR;
-            kick_ph -= fm_floorf(kick_ph);
-            v += fm_sin_turns(kick_ph) * kick_e * 0.8f;
-            kick_f += (48.0f - kick_f) * 0.0009f;
-            kick_e *= 0.99955f;
+        if (kick_live) {
+            kick_live--;
+            v += dr_kick(&dk, 52.0f, 0.35f, 0.42f, 0.8f, 0.25f) * 1.4f;
         }
-        if (snare_e > 1e-4f) {           /* noise, soft (a brushed snare) */
-            v += ((float)(int32_t)beat_rng * (1.0f / 2147483648.0f)) * snare_e * 0.24f;
-            snare_e *= 0.9993f;
+        if (snare_live) {
+            snare_live--;
+            v += dr_snare(&ds, 0.35f, 0.55f) * 0.32f;
         }
-        if (hat_e > 1e-4f) {             /* noise, short */
-            v += ((float)(int32_t)(beat_rng >> 1 ^ beat_rng) * (1.0f / 2147483648.0f)) * hat_e * 0.06f;
-            hat_e *= 0.9965f;
+        if (hat_live) {
+            hat_live--;
+            v += dr_hat(&dh) * 0.2f;
+        }
+        if (click_live) {
+            click_live--;
+            v += dr_snare(&dclick, 0.12f, 0.0f) * 0.3f;
         }
         if (bass_e > 1e-4f) {            /* a round bass: a triangle, softened */
             float tri;

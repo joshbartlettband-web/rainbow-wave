@@ -181,6 +181,9 @@ static float g_hoover(float x, float t, const float *p) { return 0.6f * (saw(x) 
 /* a preset: its wave (a shape or a spectrum) and numbers, attack, decay, sustain, release (s), where a note starts
  * in the table and how far its envelope moves it, the wiggle (Hz, depth), the octave */
 #define SND(sh, sp, P, a, d, s, r, s0, sw, wh, wg, oct) {sh, sp, a, d, s, r, s0, sw, wh, wg, oct, P}
+/* the same, on another engine (wt.h: WE_*) with its two numbers; the table is still built, for the screen and for a
+ * buddy that borrows it */
+#define SNDX(sh, sp, P, a, d, s, r, s0, sw, wh, wg, oct, e, e1, e2) {sh, sp, a, d, s, r, s0, sw, wh, wg, oct, P, e, e1, e2}
 static const float P_FLUTE[] = {0.25f, 0.1f, 0.0f};
 #define S_FLUTE SND(g_sine, 0, P_FLUTE, .06f, .3f, .8f, .3f, .2f, .4f, 5.0f, .03f, 0)   /* a soft flute */
 static const float P_MARIMBA[] = {4, 0.5f, 10, 0.2f, 0.6f};
@@ -202,11 +205,12 @@ static const float P_CHOIR[] = {320, 800, 2500, 750, 1200, 2700, 120, 0.0f};
 static const float P_SYNCLEAD[] = {5.0f, 0.3f};
 #define S_SYNCLEAD SND(g_sync, 0, P_SYNCLEAD, .01f, .4f, .7f, .25f, 0.0f, .8f, 5.0f, .03f, 0)   /* a sync lead, tearing */
 static const float P_BELL[] = {5, .6f, 9, .4f, .8f};
-#define S_BELL SND(0, g_bell, P_BELL, .001f, .9f, 0.0f, .8f, .8f, -.8f, 0.0f, 0.0f, 1)   /* a bell */
+#define S_BELL SNDX(0, g_bell, P_BELL, .001f, .9f, 0.0f, .8f, .8f, -.8f, 0.0f, 0.0f, 1, WE_FM, 3.5f, -5.0f)   /* a bell: FM, its partials out of tune, bright at the strike */
+#define S_CHIME SNDX(0, g_bell, P_BELL, .001f, .9f, 0.0f, .8f, .8f, -.8f, 0.0f, 0.0f, 1, WE_FM, 1.4142f, -3.5f)   /* a chime: FM at the square root of two, a gong's shimmer */
 static const float P_WAVEBASS[] = {.4f, .1f, .3f, .5f, 3, 10};
 #define S_WAVEBASS SND(0, g_saw, P_WAVEBASS, .005f, .3f, .5f, .15f, 0.0f, .7f, 0.0f, 0.0f, -1)   /* a round bass, opening */
 static const float P_8BIT[] = {3, 8, 0};
-#define S_8BIT SND(g_steps, 0, P_8BIT, .001f, .2f, .6f, .1f, 0.0f, .5f, 0.0f, 0.0f, 0)   /* eight-bit */
+#define S_8BIT SNDX(g_steps, 0, P_8BIT, .001f, .2f, .6f, .1f, 0.0f, .5f, 0.0f, 0.0f, 0, WE_CHIP, 28.0f, 0.0f)   /* eight-bit: CHIP, a major chord up and round */
 static const float P_CLOUDPAD[] = {.03f, .25f, .5f, 1.0f};
 #define S_CLOUDPAD SND(0, g_comb, P_CLOUDPAD, .4f, .8f, .8f, 1.0f, .2f, .5f, .3f, .2f, 0)   /* a cloud of a pad */
 static const float P_CHIPCHOIR[] = {650, 1100, 2500, 400, 1900, 2600, 100, 0.0f};
@@ -224,17 +228,17 @@ static const float P_PAD[] = {.35f, .15f, .7f, .2f, 2, 6};
 static const float P_WAVELEAD[] = {1.2f, 2.5f, 1.0f};
 #define S_WAVELEAD SND(g_fold, 0, P_WAVELEAD, .01f, .3f, .7f, .2f, .1f, .5f, 5.0f, .04f, 0)   /* a folded lead */
 static const float P_WHISPER[] = {300, 600, 2300, 350, 700, 2400, 220, .25f};
-#define S_WHISPER SND(0, g_vowel, P_WHISPER, .2f, .5f, .7f, .6f, .2f, .3f, 4.0f, .06f, 0)   /* a whisper: hoo */
+#define S_WHISPER SNDX(0, g_vowel, P_WHISPER, .2f, .5f, .7f, .6f, .2f, .3f, 4.0f, .06f, 0, WE_AIR, 0.6f, 30.0f)   /* a whisper: hoo, AIR */
 static const float P_BUZZ[] = {.02f, .05f, 1.0f, .6f, 6, 14};
 #define S_BUZZ SND(0, g_saw, P_BUZZ, .01f, .2f, .8f, .1f, .2f, .5f, 12.0f, .08f, 0)   /* a buzz */
 static const float P_BELLTREE[] = {7, .7f, 13, .5f, .5f};
-#define S_BELLTREE SND(0, g_bell, P_BELLTREE, .001f, .6f, 0.0f, .6f, .9f, -.9f, 0.0f, 0.0f, 1)   /* a bell tree */
+#define S_BELLTREE SNDX(0, g_bell, P_BELLTREE, .001f, .6f, 0.0f, .6f, .9f, -.9f, 0.0f, 0.0f, 1, WE_FM, 2.76f, -4.0f)   /* a bell tree: FM */
 static const float P_ACID[] = {.25f, .02f, 1.0f, 1.4f, 2, 12};
 #define S_ACID SND(0, g_saw, P_ACID, .002f, .25f, .3f, .1f, 0.0f, .9f, 0.0f, 0.0f, -1)   /* acid: a squelch */
 static const float P_FROZEN[] = {.08f, .35f, .7f, .5f};
 #define S_FROZEN SND(0, g_comb, P_FROZEN, .6f, 1.0f, .8f, 1.2f, .2f, .4f, .2f, .25f, 0)   /* frozen */
 static const float P_FMPLUCK[] = {3, .8f, 7, .4f, .3f};
-#define S_FMPLUCK SND(0, g_bell, P_FMPLUCK, .001f, .35f, 0.0f, .3f, .8f, -.8f, 0.0f, 0.0f, 0)   /* a bright pluck */
+#define S_FMPLUCK SNDX(0, g_bell, P_FMPLUCK, .001f, .35f, 0.0f, .3f, .8f, -.8f, 0.0f, 0.0f, 0, WE_FM, 1.0f, -5.0f)   /* a bright pluck: FM */
 static const float P_HANDDRUM[] = {5, .2f, .3f, .1f};
 #define S_HANDDRUM SND(0, g_metal, P_HANDDRUM, .001f, .2f, 0.0f, .2f, .2f, .6f, 0.0f, 0.0f, -1)   /* a hand drum */
 static const float P_RINGBELL[] = {7, .8f, 11, .6f, .2f};
@@ -242,7 +246,7 @@ static const float P_RINGBELL[] = {7, .8f, 11, .6f, .2f};
 static const float P_JAZZPERC[] = {4, .7f, 9, .3f, .5f};
 #define S_JAZZPERC SND(0, g_bell, P_JAZZPERC, .001f, .3f, 0.0f, .3f, .7f, -.7f, 0.0f, 0.0f, 0)   /* a little vibraphone */
 static const float P_ARCADE[] = {2, 6, 0};
-#define S_ARCADE SND(g_steps, 0, P_ARCADE, .001f, .3f, .3f, .2f, .9f, -.9f, 8.0f, .1f, 1)   /* an arcade game */
+#define S_ARCADE SNDX(g_steps, 0, P_ARCADE, .001f, .3f, .3f, .2f, .9f, -.9f, 8.0f, .1f, 1, WE_CHIP, 40.0f, 3.0f)   /* an arcade game: CHIP, fifths, fast */
 static const float P_GROWL[] = {2.0f, 6.0f, 1.0f};
 #define S_GROWL SND(g_fold, 0, P_GROWL, .005f, .4f, .7f, .2f, 0.0f, .6f, 7.0f, .05f, -1)   /* a growl */
 static const float P_THEREMIN[] = {.05f, .02f, 0.0f};
@@ -284,7 +288,7 @@ static const float P_FANFARE[] = {.45f, .05f, 1.0f, .2f, 3, 8};
 static const float P_TWINKLE[] = {9, .8f, 14, .6f, .2f};
 #define S_TWINKLE SND(0, g_bell, P_TWINKLE, .001f, .6f, .1f, .6f, .7f, -.7f, 0.0f, 0.0f, 2)   /* a twinkle */
 static const float P_WIND[] = {350, 800, 2200, 400, 900, 2400, 260, .3f};
-#define S_WIND SND(0, g_vowel, P_WIND, .15f, .5f, .7f, .4f, .2f, .3f, 4.0f, .08f, 0)   /* a breathy flute */
+#define S_WIND SNDX(0, g_vowel, P_WIND, .15f, .5f, .7f, .4f, .2f, .3f, 4.0f, .08f, 0, WE_AIR, 0.5f, 18.0f)   /* a breathy flute: AIR */
 static const float P_FATBASS[] = {.12f, .03f, .6f, .8f, 2, 4};
 #define S_FATBASS SND(0, g_saw, P_FATBASS, .003f, .4f, .7f, .2f, 0.0f, .6f, 2.0f, .05f, -1)   /* a fat, growly bass */
 static const float P_ORGAN[] = {1, .6f, .9f, .3f, .5f, .2f, .4f, .1f, .3f};
@@ -302,7 +306,7 @@ static const float P_PWMSTRINGS[] = {.5f, .15f, .3f};
 static const float P_FMBASS[] = {2, 1.0f, 3, .6f, .5f};
 #define S_FMBASS SND(0, g_bell, P_FMBASS, .002f, .3f, .6f, .15f, .6f, -.6f, 0.0f, 0.0f, -1)   /* a deep bass */
 static const float P_GLASS[] = {4, .7f, 8, .5f, .4f};
-#define S_GLASS SND(0, g_bell, P_GLASS, .001f, .8f, .1f, .8f, .7f, -.6f, 0.0f, 0.0f, 1)   /* a glassy bell */
+#define S_GLASS SNDX(0, g_bell, P_GLASS, .001f, .8f, .1f, .8f, .7f, -.6f, 0.0f, 0.0f, 1, WE_FM, 5.19f, -2.5f)   /* a glassy bell: FM */
 static const float P_BOWL[] = {13, .3f, .3f, .15f};
 #define S_BOWL SND(0, g_metal, P_BOWL, .1f, 1.2f, .4f, 1.2f, .2f, .5f, .5f, .1f, 0)   /* a singing bowl */
 static const float P_SNAIL[] = {.1f, 0.0f, 0.0f};
@@ -310,7 +314,7 @@ static const float P_SNAIL[] = {.1f, 0.0f, 0.0f};
 static const float P_BOOP[] = {.5f, .5f, .6f};
 #define S_BOOP SND(g_pulse, 0, P_BOOP, .002f, .2f, 0.0f, .15f, 0.0f, 0.0f, 0.0f, 0.0f, 0)   /* a boop */
 static const float P_PING[] = {6, 1.0f, 12, .4f, .3f};
-#define S_PING SND(0, g_bell, P_PING, .001f, .3f, 0.0f, .3f, .8f, -.8f, 0.0f, 0.0f, 1)   /* a ping */
+#define S_PING SNDX(0, g_bell, P_PING, .001f, .3f, 0.0f, .3f, .8f, -.8f, 0.0f, 0.0f, 1, WE_FM, 7.07f, -3.0f)   /* a ping: FM, high and metallic */
 static const float P_TUBA[] = {.6f, .25f, .3f, 0.0f, 1, 1};
 #define S_TUBA SND(0, g_saw, P_TUBA, .04f, .4f, .8f, .2f, 0.0f, .6f, 4.0f, .03f, -1)   /* a tuba's honk */
 static const float P_RASPY[] = {.15f, .03f, 1.0f, .6f, 5, 12};
@@ -326,7 +330,7 @@ static const float P_SIREN[] = {.5f, .3f, 0.0f};
 static const float P_TOMS[] = {7, .1f, .4f, .25f};
 #define S_TOMS SND(0, g_metal, P_TOMS, .001f, .25f, 0.0f, .2f, .2f, .6f, 0.0f, 0.0f, -1)   /* a tom */
 static const float P_WHOOSH[] = {29, .9f, .02f, .1f};
-#define S_WHOOSH SND(0, g_metal, P_WHOOSH, .2f, .6f, .7f, .5f, .3f, .5f, 8.0f, .4f, 0)   /* a rotor's whoosh */
+#define S_WHOOSH SNDX(0, g_metal, P_WHOOSH, .2f, .6f, .7f, .5f, .3f, .5f, 8.0f, .4f, 0, WE_AIR, 0.7f, 4.0f)   /* a rotor's whoosh: AIR, wide */
 static const float P_KAZOO[] = {500, 1500, 2500, 600, 1700, 2600, 120, .1f};
 #define S_KAZOO SND(0, g_vowel, P_KAZOO, .02f, .2f, .9f, .15f, .1f, .4f, 6.0f, .05f, 0)   /* a kazoo */
 static const float P_ROCKORGAN[] = {1, 1, 1, .8f, .5f, .8f, .3f, .4f, .5f};

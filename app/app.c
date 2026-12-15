@@ -37,10 +37,10 @@ typedef struct {
 static const char *const BG_NAME[BG_N] = {"RAINBOW", "SUNSET", "OCEAN", "FOREST", "CANDY", "NIGHT", "FIRE", "MONO"};
 static const char *const FILL_NAME[FILL_N] = {"RAINBOW", "DARK", "GLOW", "STRIPES", "SOLID"};
 static const char *const TABLE_NAME[WT_TABLES] = {"OWN", "VOWELS", "PICTURE"};
-/* how the keys play (ALGORITHM): below, key_notes; the four games after them (games.c) */
-enum { KM_ONE, KM_CHOIR, KM_STRUM, KM_ACCORD, KM_GUESS, KM_FOLLOW, KM_CHORDS, KM_COPY, KM_ECHO, KM_HILO, KM_N };
-static const char *const MODE_NAME[KM_N] = {"1 FRIEND", "3 FRIENDS", "STRUM",   "ACCORDION", "GUESS",
-                                            "FOLLOW",   "CHORDS",    "COPY ME", "ECHO BEAT", "HIGH OR LOW"};
+/* how the keys play (ALGORITHM): below, key_notes; LOOP (loop.c); the games after them (games.c) */
+enum { KM_ONE, KM_CHOIR, KM_STRUM, KM_ACCORD, KM_LOOP, KM_GUESS, KM_FOLLOW, KM_CHORDS, KM_COPY, KM_ECHO, KM_HILO, KM_N };
+static const char *const MODE_NAME[KM_N] = {"1 FRIEND", "3 FRIENDS", "STRUM",     "ACCORDION", "LOOP",       "GUESS",
+                                            "FOLLOW",   "CHORDS",    "COPY ME",   "ECHO BEAT", "HIGH OR LOW"};
 static settings_t set;
 static uint8_t set_dirty;
 
@@ -114,10 +114,14 @@ static void midi_in(void)                /* audio interrupt */
 }
 
 static float gain_now;
+static void loop_render(uint32_t n);     /* loop.c */
+static void loop_init(void);
+static uint32_t loop_buttons(uint32_t now);
 void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
 {
     float gain = (float)master_q12 / 4096.0f;
     midi_in();
+    loop_render(n);                      /* (LOOP: its notes due in this block, before the voices start it) */
     gain_now += (gain - gain_now) * 0.5f;    /* MASTER eases over a few blocks: no step */
     wt_begin(n);
     if (plat_cpu2_on() && plat_cpu2_run(c2_job, 0)) {   /* the second core takes its half while this one works */
@@ -199,6 +203,8 @@ static void sound_build(void)
         }
     }
     wt_table(set.table, lum);
+    wt_engine(set.table == WT_OWN);      /* (FM, CHIP and AIR play their friends' own sounds; on VOWELS or the
+                                            picture, the table plays) */
     wt_sub((float)set.sub / KNOB_STEPS);
     wt_build(&CREW[set.friend].sound);
     wt_buddy_build(&CREW[set.buddy[set.friend][0]].sound);
@@ -217,6 +223,7 @@ void app_init(void)
         plat_store_save(OBJ_SETTINGS, &set, sizeof set);
     }
     c2_runs = !set.one_core && plat_cpu2_set(1) == 0;
+    loop_init();
 }
 
 /* --------------------------------------------------------------------- UI --- */
@@ -235,6 +242,7 @@ static struct {
     char game_word[24];                  /* a game's word in the band (games.c: game_word), and its picture */
     int32_t game_pic;
     uint32_t lit_keys;                   /* the keys lit last, bright or dim (the host's checks) */
+    uint8_t kpic;                        /* a knob just turned (1..4): its picture in the band's corner with its word */
 } ui;
 
 static void text_cat(char *d, const char *s)
@@ -274,6 +282,7 @@ void app_say(const char *a, const char *b)
     ui.msg_until = plat_ms() + 1300u;
     ui.band_until = ui.msg_until;
     ui.redraw_band = 1;
+    ui.kpic = 0;
     if (ann_on()) {
         t[0] = 0;
         text_cat(t, ui.msg[0]);
@@ -318,6 +327,7 @@ static void band_note(const char *a, const char *b)   /* a word on the band for 
     ui.msg_until = plat_ms() + 1300u;
     ui.band_until = ui.msg_until;
     ui.redraw_band = 1;
+    ui.kpic = 0;
 }
 
 static void keys_off(void);
@@ -518,6 +528,10 @@ static void midi_apply(void)            /* main loop: what MIDI asked of the kno
 }
 
 static void game_tick(int32_t lo, uint32_t keys, uint32_t now);   /* games.c */
+static void loop_key_on(int32_t note, uint32_t vel);   /* loop.c */
+static void loop_key_off(int32_t note);
+static void loop_button(uint32_t b);
+static void loop_mode_left(void);
 static void game_button(uint32_t b, uint32_t now);
 static void game_mode_set(uint32_t now);
 static int game_on(void);
@@ -536,12 +550,18 @@ static void input(void)
             if (lo < 0)
                 lo = (int32_t)k;
             kb_n[k] = (uint8_t)key_notes(k, kb_note[k]);
-            for (i = 0; i < kb_n[k]; i++)
+            for (i = 0; i < kb_n[k]; i++) {
                 play_on(kb_note[k][i], v);
+                if (set.mode == KM_LOOP)
+                    loop_key_on(kb_note[k][i], v);
+            }
             ui.played_at = plat_ms();
         } else if (!(keys & bit) && (ui.keys & bit)) {
-            for (i = 0; i < kb_n[k]; i++)
+            for (i = 0; i < kb_n[k]; i++) {
                 play_off(kb_note[k][i]);
+                if (set.mode == KM_LOOP)
+                    loop_key_off(kb_note[k][i]);
+            }
             kb_n[k] = 0;
         }
     }
@@ -552,6 +572,9 @@ static void input(void)
         if (game_on() && (k == B_SEQ || k == B_PLAY || (set.mode == KM_HILO && (k == B_OCTDN || k == B_OCTUP)))) {
                                          /* a game's: SEQ picks, PLAY plays (not their pedals); HIGH OR LOW's answers */
             game_button(k, now);
+            pedal_used |= bit;
+        } else if (set.mode == KM_LOOP && (k == B_REC || k == B_PLAY || k == B_SEQ)) {   /* LOOP's, not pedals */
+            loop_button(k);
             pedal_used |= bit;
         } else if (k == B_OCTDN)
             octave_step(-1);
@@ -572,7 +595,7 @@ static void input(void)
     }
     for (k = 0; k < NB; k++) {           /* a pedal let go after a tap: its next flavour (not spoken: a try) */
         uint32_t bit = 1u << k;
-        if (game_on() && (k == B_SEQ || k == B_PLAY))
+        if ((game_on() || set.mode == KM_LOOP) && (k == B_SEQ || k == B_PLAY || (k == B_REC && set.mode == KM_LOOP)))
             continue;
         if (PEDAL[k] && (btn & bit))
             held = held ? held : (uint32_t)PEDAL[k];
@@ -598,6 +621,8 @@ static void input(void)
             band_note("SUB", t);
         } else if (k == EN_ALGO) {       /* ALGORITHM: how the keys play, a step a turn */
             keys_off();
+            if (set.mode == KM_LOOP)
+                loop_mode_left();
             set.mode = (uint8_t)clamp((int32_t)set.mode + (e > 0 ? 1 : -1), 0, KM_N - 1);
             set_dirty = 1;
             game_mode_set(now);          /* (its card, and its game from the start) */
@@ -655,6 +680,7 @@ static void input(void)
                 int_text((int32_t)set.knob[i], t);
                 app_say(KNOB_NAME[i], t);
             }
+            ui.kpic = (uint8_t)(i + 1u);     /* (and what it does, drawn in the band's corner) */
         }
     }
     game_tick(lo, keys, now);
@@ -729,6 +755,8 @@ static void lights(void)
         b_lit |= 1u << B_OCTUP;
     if (set_dirty)
         b_lit |= 1u << B_SAVE;
+    if (set.mode == KM_LOOP)             /* LOOP's REC, PLAY and SEQ, not their pedals */
+        b_lit = (b_lit & ~(1u << B_SEQ | 1u << B_PLAY | 1u << B_REC)) | loop_buttons(now);
     if (game_on())                       /* a game's SEQ and PLAY, not their pedals (HIGH OR LOW: OCT- and OCT+) */
         b_lit = (b_lit & ~(1u << B_SEQ | 1u << B_PLAY | (set.mode == KM_HILO ? 1u << B_OCTDN | 1u << B_OCTUP : 0u))) |
                 game_buttons(now);
@@ -747,6 +775,7 @@ static void lights(void)
  * most, and higher notes make them run faster. */
 #define BAND_H 56
 static void game_overlay(int32_t y0, int32_t h, uint32_t now);
+static void loop_overlay(int32_t y0, int32_t h, uint32_t now);
 static void terrain_draw(int32_t top_y)   /* from row top_y down (the band above it, when it shows), a strip at a
                                             time (screen.c fills each) */
 {
@@ -755,6 +784,7 @@ static void terrain_draw(int32_t top_y)   /* from row top_y down (the band above
         int32_t h = 240 - y0 < 56 ? 240 - y0 : 56;
         cv_begin(240, (uint32_t)h, 0);
         screen_strip(cv_px, y0, h);
+        loop_overlay(y0, h, plat_ms());  /* (LOOP's ring) */
         game_overlay(y0, h, plat_ms());  /* (a card, confetti) */
         cv_blit(0, (uint32_t)y0);
     }
@@ -928,6 +958,83 @@ static void band_words(const char *s)
 }
 
 #include "games.c"
+#include "loop.c"
+
+/* A knob's picture, in the band's corner where the friend's picture goes (48 by 48 from 4, 4): SHAPE the wave a note
+ * starts on, as the table has it; SWOOSH that wave faint and the one a note swooshes to bright; WIGGLE a wobble as
+ * deep and as fast as the knob sets it; RING a note's loudness, up, along and away, the tail as long as RING makes it */
+#define KP_X 4
+#define KP_Y 4
+#define KP_W 48
+static float knob_start(void)            /* where in the table a note starts, 0..1 (as the screen works it out) */
+{
+    return fm_clampf(CREW[set.friend].sound.shape0 + ((float)set.knob[0] / KNOB_STEPS - 0.5f) * 1.2f, 0.0f, 1.0f);
+}
+static void kp_line(int32_t x0, int32_t y0, int32_t x1, int32_t y1, uint16_t c)   /* a line two pixels wide */
+{
+    int32_t x, lo, hi;
+    for (x = x0; x <= x1; x++) {
+        int32_t ya = y0 + (y1 - y0) * (x - x0) / (x1 > x0 ? x1 - x0 : 1);
+        int32_t yb = y0 + (y1 - y0) * (x + 1 - x0) / (x1 > x0 ? x1 - x0 : 1);
+        lo = ya < yb ? ya : yb;
+        hi = ya < yb ? yb : ya;
+        if (x < x1 || x0 == x1)
+            cv_rect(x, lo, 2, hi - lo + 2, c);
+    }
+}
+static void kp_wave(float at, uint16_t c)   /* the table's wave at a place, across the box */
+{
+    const int16_t *w = wt_frame((uint32_t)(at * (float)(WT_FRAMES - 1u) + 0.5f));
+    int32_t x, px = 0, py = 0, cy = KP_Y + KP_W / 2;
+    for (x = 0; x < KP_W - 8; x++) {
+        int32_t y = cy - (int32_t)w[(uint32_t)x * WT_LEN / (KP_W - 8)] * 17 / 32768;
+        if (x)
+            kp_line(KP_X + 3 + px, py, KP_X + 3 + x, y, c);
+        px = x;
+        py = y;
+    }
+}
+static void knob_pic(uint32_t k)
+{
+    const wt_sound_t *s = &CREW[set.friend].sound;
+    float v = (float)set.knob[k] / KNOB_STEPS;
+    uint16_t ink = 0xFFFFu, dim = c565(0x6A5A8Cu);
+    int32_t x, px = 0, py = 0, cy = KP_Y + KP_W / 2;
+    cv_rect(KP_X, KP_Y, KP_W, KP_W, c565(0x1C1230u));
+    cv_rect(KP_X + 2, cy, KP_W - 4, 1, c565(0x3A2E56u));   /* (the middle line) */
+    if (k == 0u) {
+        kp_wave(knob_start(), ink);
+    } else if (k == 1u) {
+        float a = knob_start(), b = fm_clampf(a + s->sweep * v * 2.0f, 0.0f, 1.0f);
+        kp_wave(a, dim);
+        kp_wave(b, ink);
+    } else if (k == 2u) {               /* WIGGLE: a wobble, deeper and quicker as it turns up */
+        float depth = fm_clampf(s->wiggle * v * 2.0f * 3.0f + 0.06f, 0.0f, 1.0f), cyc = 1.0f + 3.0f * v;
+        for (x = 0; x < KP_W - 8; x++) {
+            int32_t y = cy - (int32_t)(16.0f * depth * fm_sin_turns(cyc * (float)x / (float)(KP_W - 8)));
+            if (x)
+                kp_line(KP_X + 3 + px, py, KP_X + 3 + x, y, ink);
+            px = x;
+            py = y;
+        }
+    } else {                             /* RING: up, held, then the tail: a quarter to four times the friend's */
+        float rel = s->release * fm_exp2f((v - 0.5f) * 4.0f), tail = fm_clampf(rel / 2.0f, 0.05f, 1.0f);
+        int32_t top = KP_Y + 8, bot = KP_Y + KP_W - 8, sus = bot - (int32_t)((float)(bot - top) * s->sustain);
+        int32_t x0 = KP_X + 4, xa = x0 + 3, xd = xa + 5, xr = xd + 10, xe = KP_X + KP_W - 6;
+        kp_line(x0, bot, xa, top, ink);
+        kp_line(xa, top, xd, sus, ink);
+        kp_line(xd, sus, xr, sus, ink);
+        px = xr;
+        py = sus;
+        for (x = xr + 1; x <= xe; x++) {   /* the tail, falling away as RING lets it */
+            float u = (float)(x - xr) / ((float)(xe - xr) * tail);
+            int32_t y = bot - (int32_t)((float)(bot - sus) * fm_exp2f(-u * 4.0f));
+            kp_line(px, py, x, y, ink);
+            px = x;
+            py = y;
+        }
+    }
+}
 
 static void band_draw(void)
 {
@@ -945,12 +1052,14 @@ static void band_draw(void)
     }
     cv_begin(240, BAND_H, c565(c->rgb));
     for (y = 0; y < CREW_ART_W; y++)
-        for (x = 0; x < CREW_ART_W; x++)
+        for (x = 0; x < CREW_ART_W && !(ui.kpic && now < ui.msg_until); x++)
         {                                /* (two pixels a byte, each a colour of the picture's own sixteen; 0 none) */
             uint32_t c = (pic[(y * CREW_ART_W + x) >> 1] >> ((x & 1u) ? 0 : 4)) & 15u;
             if (c)
                 cv_pset((int32_t)(4u + x), (int32_t)(4u + y), pal[c]);
         }
+    if (ui.kpic && now < ui.msg_until)   /* a knob turned: its picture there instead */
+        knob_pic(ui.kpic - 1u);
     if (ui.btn >> B_HOME & 1u) {         /* HOME held: the grown-ups' numbers */
         char n[12];
         t[0] = 0;
@@ -999,6 +1108,7 @@ void app_frame(void)
     uint32_t now = plat_ms();
     float pos;
     input();
+    loop_tick();
     speak();
     lights();
     if (now - ui.boot_at < INTRO_MS) {   /* the title, the friend spinning; then the band and the land */
@@ -1238,7 +1348,13 @@ int app_expect(const char *what, int *got)
         *got = set.mode == KM_GUESS ? gm.g_target : set.mode == KM_FOLLOW ? (int)song_key(gm.f_song, gm.f_pos)
              : set.mode == KM_COPY  ? gm.m_seq[gm.m_pos % COPY_MAX]
              : set.mode == KM_HILO  ? gm.h_up : -1;   /* (HIGH OR LOW: 1 up, 0 down) */
-    else if (!strcmp(what, "gstate"))   /* GUESS: GS_*; COPY ME: MS_* */
+    else if (!strcmp(what, "loop"))     /* LOOP: LP_* (0 empty, 1 the count-in, 2 recording, 3 looping, 4 a layer, 5 stopped) */
+        *got = lp.state;
+    else if (!strcmp(what, "loopn"))    /* LOOP: the notes kept, on and off */
+        *got = (int32_t)lp.n;
+    else if (!strcmp(what, "layers"))
+        *got = lp.layers;
+    else if (!strcmp(what, "gstate"))   /* GUESS: GS_*; COPY ME and ECHO BEAT: MS_* (2 the count-in, 3 the turn) */
         *got = set.mode == KM_COPY ? gm.m_state : set.mode == KM_ECHO ? gm.e_state : set.mode == KM_HILO ? gm.h_state
              : gm.g_state;
     else if (!strcmp(what, "glen"))     /* COPY ME's pattern; FOLLOW's place; CHORDS' chord */
