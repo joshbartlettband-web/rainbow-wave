@@ -73,7 +73,7 @@ pattern on a big flat face (Fire Truck's stripe, the bus's) can look wrong there
 - ALGORITHM picks how the keys play, as Rainbow mode's does (its kid.c and seq.c): 1 FRIEND, 3 FRIENDS, STRUM,
   ACCORDION, with Rainbow mode's own chords (`key_notes` in app.c). Each key keeps the notes it started; a note two
   keys hold starts once and ends with the last of them (`play_on`, `play_off`). MIDI in plays notes as they come.
-- LOOP (mode 4, `app/loop.c`, #included after games.c) records what the keys play: REC counts in two clicks, records
+- LOOP (mode 4, `app/loop.c`, #included after games.c) records what the keys play: REC counts in four clicks (`LOOP_COUNT`), records
   two bars at 100 BPM (`LOOP_BPM`, `LOOP_BEATS`) with a soft click a beat, then loops; REC while it plays records a
   layer once round (six at most); SEQ takes the newest away; PLAY stops and starts. Time is kept in the render
   (`loop_render`, called in app_render before `wt_begin`), which plays the due notes through the MIDI queue

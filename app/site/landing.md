@@ -34,7 +34,7 @@ major chord built on it, black keys too; some pairs sound like magic, and findin
 Omnichord: a black key picks a chord (F#: F, G#: G, A#: A minor, C#: C, D#: D minor) and plays its root low, and the
 white keys play its notes upward, so a hand drawn across them strums it. ACCORDION: a black key plays a whole chord
 while it's held, plain chords on the lowest row, jazz ninths on the next and a stack of fourths on the top key, and the
-white keys play a tune over it. The band names each chord as it plays. LOOP: press REC, two clicks count you in, and
+white keys play a tune over it. The band names each chord as it plays. LOOP: press REC, four clicks count you in, and
 two bars at 100 beats a minute get recorded while a soft click keeps time. Then they go round and round, and you play
 along. REC again records another layer on top, once round; SEQ takes the newest layer away, and PLAY stops the loop
 and starts it again. The notes land on the nearest sixteenth, and the loop plays whichever friend is picked, so turn

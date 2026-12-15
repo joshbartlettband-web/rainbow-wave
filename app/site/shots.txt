@@ -79,7 +79,7 @@ wait 2500
 turn ALGO 4
 wait 500
 tap REC
-wait 1250
+wait 2450
 key 7 down 110
 wait 300
 key 7 up

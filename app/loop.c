@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 /* Rainbow Wave: LOOP, a way to play (ALGORITHM, after ACCORDION), #included from app.c after games.c.
  *
- * The keys play as 1 FRIEND does. REC: two clicks count in, then two bars at 100 beats a minute are recorded, a soft
+ * The keys play as 1 FRIEND does. REC: four clicks count in (a bar), then two bars at 100 beats a minute are recorded, a soft
  * click on each beat, and the loop plays them round and round. REC again while it plays: a layer more, recorded over
  * one time round (REC once more ends it sooner). PLAY: stop, and go again from the top. SEQ: the newest layer away
  * (all of them, one at a time). The notes kept are put on the nearest sixteenth, and the loop plays the friend picked
@@ -17,6 +17,7 @@
 #define LOOP_BEATS 8u
 #define LOOP_LEN (LOOP_BEAT * LOOP_BEATS)      /* 211,680 samples: 4.8 s */
 #define LOOP_STEP (LOOP_BEAT / 4u)             /* a sixteenth: where notes are put */
+#define LOOP_COUNT 4u                          /* the count-in's clicks, a beat apart: a bar */
 #define LOOP_EV 384u                           /* notes on and off, all layers */
 #define LOOP_LAYERS 6u
 #define LOOP_NONE 0xFFFFu
@@ -133,14 +134,14 @@ static void loop_render(uint32_t n)      /* the render, before the voices start 
         }
     }
     st = lp.state;
-    if (st == LP_COUNT) {                /* two clicks a beat apart, then the loop from the top */
+    if (st == LP_COUNT) {                /* four clicks a beat apart, the first the strongest, then the loop from the top */
         uint32_t c0 = lp.count, c1 = c0 + n;
         if (c0 == 0u)
-            wt_drum(3u, 0.7f);
-        else if (c0 < LOOP_BEAT && c1 >= LOOP_BEAT)
             wt_drum(3u, 1.0f);
-        if (c1 >= 2u * LOOP_BEAT) {
-            lp.pos = c1 - 2u * LOOP_BEAT;
+        else if (c0 / LOOP_BEAT != c1 / LOOP_BEAT && c1 < LOOP_COUNT * LOOP_BEAT)
+            wt_drum(3u, 0.7f);
+        if (c1 >= LOOP_COUNT * LOOP_BEAT) {
+            lp.pos = c1 - LOOP_COUNT * LOOP_BEAT;
             if (lp.dub_after) {
                 lp.dub_left = LOOP_LEN;
                 lp.dub_from = 0;
@@ -448,8 +449,8 @@ static void loop_overlay(int32_t y0, int32_t h, uint32_t now)
         lp_disc(LR_X, LR_Y, r, red, y0, h);
         if (LR_Y - 7 < y0 + h && LR_Y + 7 >= y0)
             kf_text(LR_X - 17, LR_Y - 7 - y0, "REC", 3, 2);
-    } else if (st == LP_COUNT) {         /* the count: 1, 2 */
-        char d[2] = {lp.count < LOOP_BEAT ? '1' : '2', 0};
+    } else if (st == LP_COUNT) {         /* the count: 1, 2, 3, 4 */
+        char d[2] = {(char)('1' + lp.count / LOOP_BEAT), 0};
         lp_disc(LR_X, LR_Y, 30, dark, y0, h);
         if (LR_Y - 21 < y0 + h && LR_Y + 21 >= y0)
             kf_text(LR_X - 15, LR_Y - 21 - y0, d, 1, 6);
