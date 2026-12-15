@@ -2,10 +2,11 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """Rainbow Wave: a short video of what it does, in two versions: YouTube's (1920 by 1080) and Reddit's (1080 by 1350).
 
-First the opening (tools/intro_video.py, 24 s): Rainbow mode's friends find a portal of rainbow waves and come
-through it into Rainbow Wave land in 3D. Then the tour (73 s), from the host build itself: the FM-1's screen and sound
-as the simulator plays a demo (a tune, the friends, the wave names, the pedals, the buddy, the colors, ALGORITHM and
-two games), with a caption over each part and the control it shows, a title at its start and the site at the end.
+First the opening (tools/intro_video.py, 31 s): Rainbow mode's friends find a portal of rainbow waves and come
+through it into Rainbow Wave land in 3D. Then the tour (101 s), from the host build itself: the FM-1's screen and sound
+as the simulator plays a demo (a tune, the friends, the wave names, the pedals, the engines, the buddy, the colors,
+ALGORITHM, LOOP and two games), with a caption over each part and the control it shows, a title at its start and the
+site at the end.
 
 The tour is a timeline (DEMO below: when, and what the hands do). It is written out as a host script that takes the
 screen every 40 ms (25 frames a second) and records the sound, each command costing the simulated time it takes, so
@@ -86,53 +87,78 @@ at(29.0, "tap FX")
 at(30.6, "tap SEL")
 at(32.2, "tap GLO")
 at(35.0, "tap FX", "tap FX", "tap SEL", "tap SEL", "tap GLO", "tap GLO")
+# the engines: Butterfly's FM bell, Robot's CHIP chords, Owl's AIR
+at(36.0, "turn PRESET 24 1")             # Butterfly
+for t, k, d in ((36.4, 19, 0.6), (37.2, 14, 0.6), (38.0, 23, 0.9)):
+    note(t, k, d)
+at(39.3, "turn PRESET 2 1")              # Robot
+for t, k in ((39.6, 7), (40.6, 12), (41.6, 14)):
+    note(t, k, 0.9)
+at(42.8, "turn PRESET 9 1")              # Owl
+note(43.1, 14, 1.4)
+note(44.7, 19, 1.5)
 # the buddy: Boombox, its buddy down, then up
-at(36.0, "turn PRESET 13 1")
+at(46.5, "turn PRESET -22 1")
 for i in range(15):
-    note(36.4 + 0.45 * i, (0, 3, 5, 7, 5)[i % 5], 0.35)
-at(37.5, "press HOME", "turn K4 -12 50", "release HOME")
-at(39.9, "press HOME", "turn K4 16 50", "release HOME")
+    note(46.9 + 0.45 * i, (0, 3, 5, 7, 5)[i % 5], 0.35)
+at(48.0, "press HOME", "turn K4 -12 50", "release HOME")
+at(50.4, "press HOME", "turn K4 16 50", "release HOME")
 # the colors: HOME and KNOB 1, a step a second (HOME let go at once, so the band names the color, not the numbers)
 for i in range(5):
-    at(43.4 + 0.9 * i, "press HOME", "turn K1 1 1", "release HOME")
-at(48.0, "press HOME", "turn K1 -5 1", "release HOME")
+    at(53.9 + 0.9 * i, "press HOME", "turn K1 1 1", "release HOME")
+at(58.5, "press HOME", "turn K1 -5 1", "release HOME")
 for i in range(10):
-    note(43.3 + 0.5 * i, (7, 14, 12, 11, 9)[i % 5], 0.4)
+    note(53.8 + 0.5 * i, (7, 14, 12, 11, 9)[i % 5], 0.4)
 # ALGORITHM: Piano Pal, 3 FRIENDS' chords, then STRUM
-at(49.0, "turn PRESET 66 1")
-at(49.5, "turn ALGO 1 1")
-for t, k in ((50.3, 7), (51.1, 12), (51.9, 14)):
+at(59.5, "turn PRESET 66 1")
+at(60.0, "turn ALGO 1 1")
+for t, k in ((60.8, 7), (61.6, 12), (62.4, 14)):
     note(t, k, 0.7)
-at(52.8, "turn ALGO 1 1")
-for t, b in ((53.3, 1), (54.6, 3)):
+at(63.3, "turn ALGO 1 1")
+for t, b in ((63.8, 1), (65.1, 3)):
     at(t, f"key {b} down", "strum 0 9 70")
     at(t + 1.1, f"key {b} up")
-# the games: FOLLOW (Twinkle, its lit keys), then ECHO BEAT (ta ta ta, tapped back)
-at(56.0, "turn ALGO 3 1")
-tune(57.0, (7, 7, 14, 14, 16, 16, 14))
-at(60.6, "turn ALGO 3 1")
-note(60.9, 3, 0.1)                       # (the card away, so the staff shows)
-for t in (63.3, 63.8, 64.3):
+# LOOP: REC, four clicks, two bars of a tune on Piano Pal, round again; REC half way round: a sparkly layer on top
+at(66.5, "turn ALGO 2 1")
+at(67.0, "tap REC")                      # (clicks at 67.0, 67.6, 68.2, 68.8; it records from 69.4)
+BEAT = 0.6
+for b, k, d in ((0, 7, 0.4), (1, 11, 0.4), (2, 14, 0.4), (3, 19, 0.8), (4, 16, 0.4), (5, 14, 0.25), (5.5, 11, 0.25),
+                (6, 9, 1.0)):
+    note(69.42 + b * BEAT, k, d)
+at(76.6, "tap REC")                      # (the loop came round at 74.2: half way, at beat 4)
+for t, k in ((76.9, 23), (77.5, 26), (78.1, 31), (79.3, 23), (79.9, 26), (80.5, 28)):
+    note(t, k, 0.25)
+# the games: FOLLOW (Twinkle, its lit keys), then ECHO BEAT (ta ta ta, two clicks, tapped back)
+at(84.0, "turn ALGO 2 1")
+tune(85.0, (7, 7, 14, 14, 16, 16, 14))
+at(88.6, "turn ALGO 3 1")
+note(88.9, 3, 0.1)                       # (the card away, so the staff shows)
+for t in (92.0, 92.5, 93.0):
     note(t, 3, 0.12)
 # the end: back to 1 FRIEND and Ducky, a chord
-at(66.0, "turn ALGO -8 1", "turn PRESET -79 1")
+at(94.5, "turn ALGO -9 1", "turn PRESET -79 1")
 for k in (7, 11, 14, 19):
-    note(66.6, k, 4.5)
-END = 73.0
+    note(95.1, k, 4.5)
+END = 101.5
 
 # what each part says, and the control it shows
 CAPTIONS = [(3.5, 11.0, "102 friends from Rainbow mode. Each one is a sound that changes shape as it plays.", "THE KEYS"),
             (11.0, 21.4, "Turn PRESETS to meet them, each one built in 3D and turning in rainbow lines.", "PRESETS"),
-            (21.4, 28.0, "KNOB 1 picks one of the friend's 16 waves, and the screen names it.", "KNOB 1"),
+            (21.4, 28.0, "KNOB 1 picks one of the friend's 16 waves. The screen names it and draws it.", "KNOB 1"),
             (28.0, 36.0, "The top row is a pedalboard: echo, chorus, crush and more. The picture changes too.",
              "FX SEL GLO"),
-            (36.0, 43.0, "Every friend has a buddy, a second wave picked by hand. Hold HOME and turn KNOB 4.",
+            (36.0, 46.5, "A few friends have engines of their own: Butterfly's FM bell, Robot's chip chords, "
+             "Owl's breath.", "PRESETS"),
+            (46.5, 53.5, "Every friend has a buddy, a second wave picked by hand. Hold HOME and turn KNOB 4.",
              "HOME + KNOB 4"),
-            (43.0, 49.0, "Hold HOME and turn KNOB 1 for the colors.", "HOME + KNOB 1"),
-            (49.0, 56.0, "ALGORITHM changes how the keys play: big chords, a strum, an accordion...", "ALGORITHM"),
-            (56.0, 60.5, "...and six games. FOLLOW lights the next key of a song.", "ALGORITHM"),
-            (60.5, 66.5, "In ECHO BEAT the friend plays a rhythm, written on a staff. Tap it back.", "ANY KEY")]
-TITLE_END, OUTRO = 3.5, 67.0
+            (53.5, 59.5, "Hold HOME and turn KNOB 1 for the colors.", "HOME + KNOB 1"),
+            (59.5, 66.5, "ALGORITHM changes how the keys play: big chords, a strum, an accordion...", "ALGORITHM"),
+            (66.5, 76.5, "...and LOOP. Four clicks, then two bars go round and round.", "REC"),
+            (76.5, 84.0, "REC again while it plays adds a layer on top. SEQ takes one away.", "REC"),
+            (84.0, 88.5, "Then six games. FOLLOW lights the next key of a song.", "ALGORITHM"),
+            (88.5, 94.5, "In ECHO BEAT the friend plays a rhythm, written on a staff. Two clicks, then tap it back.",
+             "ANY KEY")]
+TITLE_END, OUTRO = 3.5, 95.5
 
 
 def cost(cmd):
