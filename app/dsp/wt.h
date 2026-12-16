@@ -29,7 +29,9 @@ typedef struct {
 /* the engines beside the table: two-operator FM (bells and chimes, their partials out of tune with the note as real
  * bells' are), CHIP (the table played as a fast arpeggio, as old game machines did chords), AIR (breath: noise
  * through a band pass at the note, tighter or wider with the place in the table, over a little of the table) */
-enum { WE_TABLE, WE_FM, WE_CHIP, WE_AIR };
+enum { WE_TABLE, WE_FM, WE_CHIP, WE_AIR, WE_SAY };   /* WE_SAY: the table is a word (crew.c's g_say): each note
+                                            runs through it once, at the word's own pace (SAY_SECONDS) */
+float wt_say_seconds(const wt_sound_t *s);   /* (crew.c) how long a speaking friend's word takes
 void wt_engine(int on);                  /* main loop: the friend's engine on (its own table), or the table alone */
 
 /* the table a friend plays: its own, a vowel's (a e i o u along the table), or its picture's (each row a wave) */

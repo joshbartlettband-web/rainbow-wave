@@ -561,6 +561,7 @@ static void render(voice_t *v0, uint32_t nv, float (*out)[BLOCK_MAX])
     const float *arp_mul = ARP[(uint32_t)s->e2 & 3u];
     if (eng == WE_CHIP)
         arp_per = (uint32_t)(SR / fm_maxf(s->e1, 1.0f));
+    float say_len = eng == WE_SAY ? wt_say_seconds(s) * SR * fm_exp2f((k_swoosh - 0.5f) * 2.0f) : 1.0f;
     for (i = 0; i < n; i++)
         out[0][i] = out[1][i] = 0.0f;
     for (k = 0; k < nv; k++) {
@@ -577,6 +578,11 @@ static void render(voice_t *v0, uint32_t nv, float (*out)[BLOCK_MAX])
             v->lfo -= 1.0f;
         pos = fm_clampf(base + sweep * env + wig * fm_sin_turns(v->lfo) + (vel - 0.62f) * 0.3f + v->key * 0.12f,
                         0.0f, 1.0f);
+        if (eng == WE_SAY) {             /* a word: from SHAPE's place through to its end, once, at its pace (SWOOSH:
+                                            slower as it turns up), then held on its last sound */
+            pos = fm_clampf(base + wig * fm_sin_turns(v->lfo) + (float)v->arp / say_len, 0.0f, 1.0f);
+            v->arp += n;
+        }
         v->pos = pos;
         fp = pos * (float)(WT_FRAMES - 1u);
         if (warp) {                      /* the warp's amount, the envelope adding to it */

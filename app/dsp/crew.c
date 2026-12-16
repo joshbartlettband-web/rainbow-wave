@@ -184,6 +184,34 @@ static float g_hoover(float x, float t, const float *p) { return 0.6f * (saw(x) 
 /* the same, on another engine (wt.h: WE_*) with its two numbers; the table is still built, for the screen and for a
  * buddy that borrows it */
 #define SNDX(sh, sp, P, a, d, s, r, s0, sw, wh, wg, oct, e, e1, e2) {sh, sp, a, d, s, r, s0, sw, wh, wg, oct, P, e, e1, e2}
+
+/* the speaking friends: a word along the table (speech_words.h, from tools/speech_words.py: Plaits' LPC words, MIT),
+ * p[0] which; the note runs through it at the word's pace (WE_SAY, e1 its length) */
+#include "speech_words.h"
+static float g_say(uint32_t h, float t, const float *p)
+{
+    uint32_t w = (uint32_t)p[0], f = (uint32_t)(t * 15.0f + 0.5f);
+    float a;
+    if (h < 1u || h > 64u || w >= SAY_N)
+        return 0.0f;
+    a = (float)SAY_HARM[w][f > 15u ? 15u : f][h - 1u] * (1.0f / 255.0f);
+    return a * a;
+}
+float wt_say_seconds(const wt_sound_t *s) { return s->p ? SAY_SECONDS[(uint32_t)s->p[0] % SAY_N] : 0.5f; }
+#define SAY(i) static const float P_SAY_##i[] = {i}
+SAY(0); SAY(1); SAY(2); SAY(3); SAY(4); SAY(5); SAY(6); SAY(7); SAY(8); SAY(9);
+/* each: a quick start, held while the key is, a short release; the word at its own pace (SWOOSH: faster or slower) */
+#define SAYS(i, oct) SNDX(0, g_say, P_SAY_##i, .01f, .2f, .9f, .15f, 0.0f, 0.0f, 0.0f, 0.0f, oct, WE_SAY, 0.0f, 0.0f)
+#define S_SAY_RED SAYS(0, 0)        /* Ladybug: "red" */
+#define S_SAY_ORANGE SAYS(1, 0)     /* Fox: "orange" */
+#define S_SAY_YELLOW SAYS(2, 0)     /* Chick: "yellow" */
+#define S_SAY_GREEN SAYS(3, -1)     /* Frog: "green", down low */
+#define S_SAY_BLUE SAYS(4, -1)      /* Whale: "blue", deep */
+#define S_SAY_INDIGO SAYS(5, 0)     /* Rainbow: "indigo" */
+#define S_SAY_VIOLET SAYS(6, 0)     /* Princess Ducky: "violet" */
+#define S_SAY_B SAYS(7, 0)          /* Bee: "b" */
+#define S_SAY_EIGHT SAYS(8, 0)      /* Octopus: "eight", for its arms */
+#define S_SAY_FIVE SAYS(9, 0)       /* Starfish: "five", for its arms */
 static const float P_FLUTE[] = {0.25f, 0.1f, 0.0f};
 #define S_FLUTE SND(g_sine, 0, P_FLUTE, .06f, .3f, .8f, .3f, .2f, .4f, 5.0f, .03f, 0)   /* a soft flute */
 static const float P_MARIMBA[] = {4, 0.5f, 10, 0.2f, 0.6f};

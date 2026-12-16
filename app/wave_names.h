@@ -27,22 +27,22 @@ static const char *const WAVE_NAMES[102][16] = {
     {"HUSH", "OOO", "WHISPER", "FLOAT", "DRIFT", "HAUNT", "SPOOKY", "OOH OOH", "ECHO", "CHOIR", "WAIL", "PEEKABOO", "BOO", "BOO HOO", "WOOOO", "BIG BOO"},   /* GHOST */
     {"DANGLE", "THREAD", "SPIN", "WEB", "EIGHT LEGS", "CREEP", "CRAWL", "TIPTOE", "CLIMB", "ZIP LINE", "SWING", "ITSY", "BITSY", "TICKLE", "EEK", "GOTCHA"},   /* SPIDER */
     {"WINGS", "FLUTTER", "PETAL", "NECTAR", "BLOSSOM", "DAISY", "SUNBEAM", "BREEZE", "DEW DROP", "POLLEN", "GARDEN", "HOVER", "LAND", "SIP", "FLIT", "FLY AWAY"},   /* BUTTERFLY */
-    {"POND", "LILY PAD", "RIBBIT", "CROAK", "HOP", "LEAP", "SPLASH", "TONGUE", "ZAP FLY", "GULP", "BIG HOP", "PUFF UP", "BULLFROG", "BASS CROAK", "BOING", "KING FROG"},   /* FROG */
+    {"GREEN", "GREEN", "GREEN", "GREEN", "-REEN", "-REEN", "-REEN", "-EEN", "-EEN", "-EEN", "-EN", "-EN", "-EN", "-N", "-N", "-N"},   /* FROG */
     {"BOOT UP", "BEEP", "BOOP", "BLEEP", "BLOOP", "CIRCUIT", "PIXEL", "8 BIT", "BYTE", "CHIP", "COMPUTE", "RESET", "BEEP BOOP", "DANCE", "ROBO", "POWER UP"},   /* ROBOT */
-    {"DRIZZLE", "SUNSHOWER", "RED", "ORANGE", "YELLOW", "GREEN", "BLUE", "PURPLE", "ARC", "CLOUD", "FLUFFY", "SKY", "PRISM", "GLEAM", "BRIGHT", "FULL ARC"},   /* RAINBOW */
-    {"CURTSY", "TIARA", "GOWN", "WALTZ", "BALLROOM", "TWIRL", "GLIDE", "SPARKLE", "JEWELS", "ROYAL", "CASTLE", "FANFARE", "TEA PARTY", "DING", "CHIMES", "ROYAL BELL"},   /* PRINCESS DUCKY */
-    {"SLY", "SNEAK", "TIPTOE", "POUNCE", "BUSHY TAIL", "FOREST", "DEN", "DUSK", "MOON", "YIP", "HOWL", "QUIET", "SNOW", "STILL", "STARS", "CURL UP"},   /* FOX */
-    {"PEEP", "CHEEP", "CRACK", "HATCH", "FLUFF", "TINY", "WARM", "NEST", "NUZZLE", "SLEEPY", "DOZE", "YOLK", "FEATHER", "HUG", "CUDDLE", "PEEP PEEP"},   /* CHICK */
+    {"INDIGO", "INDIGO", "INDIGO", "-NDIGO", "-NDIGO", "-NDIGO", "-DIGO", "-DIGO", "-IGO", "-IGO", "-IGO", "-GO", "-GO", "-GO", "-O", "-O"},   /* RAINBOW */
+    {"VIOLET", "VIOLET", "VIOLET", "-IOLET", "-IOLET", "-IOLET", "-OLET", "-OLET", "-LET", "-LET", "-LET", "-ET", "-ET", "-ET", "-T", "-T"},   /* PRINCESS DUCKY */
+    {"ORANGE", "ORANGE", "ORANGE", "-RANGE", "-RANGE", "-RANGE", "-ANGE", "-ANGE", "-NGE", "-NGE", "-NGE", "-GE", "-GE", "-GE", "-E", "-E"},   /* FOX */
+    {"YELLOW", "YELLOW", "YELLOW", "-ELLOW", "-ELLOW", "-ELLOW", "-LLOW", "-LLOW", "-LOW", "-LOW", "-LOW", "-OW", "-OW", "-OW", "-W", "-W"},   /* CHICK */
     {"GLOW", "FLICKER", "GRIN", "CARVE", "CANDLE", "SPOOKY", "SCOOP", "SEEDS", "HOLLOW", "PATCH", "VINE", "HARVEST", "AUTUMN", "CRUNCH", "HAYRIDE", "PIE"},   /* PUMPKIN */
     {"THUMP", "HOP", "BOING", "CARROT", "NIBBLE", "MUNCH", "TWITCH", "WIGGLE NOSE", "FLUFFY", "COTTON", "PAWS", "SOFT EARS", "BURROW", "SNUGGLE", "NAP", "DREAMS"},   /* BUNNY */
     {"BAMBOO", "CHEW", "ROLL", "TUMBLE", "LAZY", "SNOOZE", "MUNCH", "FOREST", "MISTY", "CALM", "CUDDLY", "FLUFF", "BIG HUG", "SNOWY", "ROUND", "PANDA HUG"},   /* PANDA */
     {"WADDLE", "FLAP", "SLIDE", "BELLY SLIDE", "ICE", "SPLASH", "DIVE", "SWIM", "FISH", "SNOW", "IGLOO", "HUDDLE", "SQUAWK", "TUXEDO", "CHILLY", "BRRR"},   /* PENGUIN */
     {"HOO", "WHO", "HOO HOO", "NIGHT", "MOON", "BLINK", "WISE", "FEATHERS", "PERCH", "TREE", "HUSH", "SWOOP", "GLIDE", "STARS", "WHO WHO", "GOOD NIGHT"},   /* OWL */
-    {"BUZZ", "BZZZ", "HONEY", "HIVE", "POLLEN", "FLOWER", "ZOOM", "BUSY", "DANCE", "STRIPES", "BUMBLE", "ZIGZAG", "NECTAR", "HUM", "SWARM", "BUZZ BUZZ"},   /* BEE */
-    {"SPOTS", "ONE SPOT", "TWO SPOTS", "LEAF", "DEW", "CRAWL", "WISH", "LUCKY", "RED", "DOTS", "DOTTY", "TICKLE", "TINKLE", "FLY HOME", "GARDEN", "LUCKY BUG"},   /* LADYBUG */
+    {"B", "B", "B", "B", "B", "B", "B", "B", "B", "B", "B", "B", "B", "B", "B", "B"},   /* BEE */
+    {"RED", "RED", "RED", "RED", "RED", "RED", "-ED", "-ED", "-ED", "-ED", "-ED", "-D", "-D", "-D", "-D", "-D"},   /* LADYBUG */
     {"EGG", "HATCH", "STOMP", "CHOMP", "RAWR", "TAIL", "SPIKES", "ROAR", "GROWL", "BIG FEET", "JUNGLE", "VOLCANO", "RUMBLE", "ERUPT", "RAWR RAWR", "DINO ROAR"},   /* DINO */
-    {"SPOUT", "SPLASH", "DEEP", "OCEAN", "ICEBERG", "FROST", "SNOW", "ARCTIC", "SONG", "SING", "FLOAT", "BREACH", "WAVE", "ECHO", "SPRAY", "GIANT"},   /* WHALE */
-    {"INK", "CURL", "WIGGLE", "ARMS", "EIGHT", "SUCKERS", "SQUIRT", "REEF", "TICK", "TOCK", "TAP TAP", "CLINK", "SHELL", "CORAL", "CHIME", "HUG HUG"},   /* OCTOPUS */
+    {"BLUE", "BLUE", "BLUE", "BLUE", "-LUE", "-LUE", "-LUE", "-LUE", "-UE", "-UE", "-UE", "-UE", "-E", "-E", "-E", "-E"},   /* WHALE */
+    {"EIGHT", "EIGHT", "EIGHT", "EIGHT", "-IGHT", "-IGHT", "-IGHT", "-GHT", "-GHT", "-GHT", "-HT", "-HT", "-HT", "-T", "-T", "-T"},   /* OCTOPUS */
     {"BLUB", "BUBBLE", "SWISH", "FINS", "STRIPES", "SWIM", "REEF", "DART", "NIBBLE", "SPLASH", "SCHOOL", "FLIP", "FLOP", "SHIMMER", "GLUG", "BLUB BLUB"},   /* FISH */
     {"SHELL", "SLOW", "TAP", "PAT", "KNOCK", "TONK", "TINK", "BONK", "STEADY", "PLOD", "BEACH", "SAND", "WAVES", "SUNSHINE", "DRUM", "FINISH LINE"},   /* TURTLE */
     {"SCOOP", "CONE", "SPRINKLE", "CHERRY", "VANILLA", "FROSTY", "SWIRL", "DRIP", "LICK", "MELT", "BRAIN FREEZE", "DING DING", "TRUCK BELL", "SUNDAE", "YUM", "DOUBLE SCOOP"},   /* ICE CREAM */
@@ -89,7 +89,7 @@ static const char *const WAVE_NAMES[102][16] = {
     {"BAA", "WOOL", "FLUFF", "FLEECE", "GRAZE", "FLOCK", "HILLS", "CLOUDY", "KNIT", "SHEAR", "LEAP", "COUNT ONE", "SLEEPY", "BAA BAA", "BLEAT", "WOOLLY"},   /* SHEEP */
     {"FIN", "CIRCLE", "DEEP", "DUN DUN", "GLIDE", "TEETH", "CHOMP", "BITE", "REEF", "PATROL", "CRUISE", "LURK", "BIG FIN", "OCEAN", "HUNGRY", "BOSS FISH"},   /* SHARK */
     {"CURL", "DRIFT", "SEAWEED", "CORAL", "SNOUT", "FLOAT", "TAIL", "BOB", "SHELL", "PEARL", "GLISTEN", "WAVES", "SPARKLE", "GLASS", "TIDE POOL", "SEA GLASS"},   /* SEAHORSE */
-    {"FIVE ARMS", "SAND", "BEACH", "TIDE", "SHELL", "SPLASH", "ROCK", "SALTY", "CLING", "HUG", "HUM", "BOWL", "RING", "CHIME", "GONG", "STARRY"},   /* STARFISH */
+    {"FIVE", "FIVE", "FIVE", "FIVE", "-IVE", "-IVE", "-IVE", "-IVE", "-VE", "-VE", "-VE", "-VE", "-E", "-E", "-E", "-E"},   /* STARFISH */
     {"SLOW", "SLOWER", "SLIME", "SHELL", "SPIRAL", "CREEP", "LEAF", "DEW", "PEEK", "EYES", "STRETCH", "NAP", "RAIN", "TRAIL", "HOME", "SNOOZE"},   /* SNAIL */
     {"BOOP", "MUNCH", "LEAF", "CRAWL", "INCH", "WIGGLE", "SEGMENT", "HUNGRY", "CHEW", "NIBBLE", "GROW", "CHUBBY", "COCOON", "WAIT", "CHANGE", "WINGS!"},   /* CATERPILLAR */
     {"FLICKER", "BLINK", "GLOW", "PING", "SPARK", "NIGHT", "BLINK BLINK", "TWINKLE", "LANTERN", "DANCE", "FIELD", "SUMMER", "FLASH", "BEACON", "FIREWORK", "STARLIGHT"},   /* FIREFLY */
