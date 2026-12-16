@@ -316,6 +316,7 @@ static void beat_set(int on)
     gm.c_beat = (uint8_t)on;
     if (on)
         beat_roots();
+    wt_beat_style(0);                    /* (LOFI: CHORDS' own) */
     wt_beat(on, 78.0f);
     gm.c_pos = gm.c_ok = 0;
 }

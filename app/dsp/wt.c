@@ -817,20 +817,53 @@ void wt_drop_b(void)
         buf_b[0][i] = buf_b[1][i] = 0.0f;
 }
 
-/* The beat, for the games (CHORDS' LOFI): slow and swung, a kick on 1 and the "and" of 2, a snare on 2 and 4,
- * hats on the eighths, the second of each pair late; and a round bass on the bar's root (wt_beat_roots: a bar each,
- * four, round and round). The drums are Plaits' 808 kick, snare and hi-hat (drums.c). And the click a count-in
- * makes (wt_click): the snare's shell tuned high and short, a woodblock. Made here in the render, so it keeps time
- * whatever the screen is doing. Mono, after the pedalboard: the pedals leave it dry. */
+/* The beat: a bar of sixteen steps a groove (GROOVE: the drums' lanes and a bass line), round and round. LOFI is
+ * CHORDS' (slow and swung, its bass on each bar's root: wt_beat_roots); the rest are for playing over (wt_beat_style,
+ * HOME + PRESET in app.c), more today's than Rainbow mode's: boom bap, trap, house, breaks, drill, dembow, drum and
+ * bass, afrobeats. The drums are Plaits' 808 kick, snare and hi-hat (drums.c); a clap is the snare all noise, an open
+ * hat the hat let ring, a rim the count-in's woodblock. The bass is a soft triangle, or an 808: a sine that drops
+ * into its note and rings, driven. Hats: x closed, o open, r a roll of two, t of three. Bass: a MIDI note, 0 a rest,
+ * 1 holds, 2 the bar's root (LOFI). Made here in the render, so it keeps time whatever the screen is doing. Mono,
+ * after the pedalboard: the pedals leave it dry. And the click a count-in makes (wt_click). */
+typedef struct {
+    const char *name;
+    uint8_t bpm, swing, by8, is808;      /* tempo; swing in hundredths of a step, on 16ths (or eighths: by8); the bass */
+    const char *kick, *snare, *clap, *hat, *rim;
+    uint8_t bass[16];
+} groove_t;
+static const groove_t GROOVE[] = {
+    {"LOFI", 78, 36, 1, 0, "x.....x.........", "....x.......x...", 0, "x.x.x.x.x.x.x.x.", 0,
+     {2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1}},
+    {"BOOM BAP", 90, 14, 0, 0, "x.....x...x.x...", "....x.......x...", 0, "x.x.x.x.x.x.x.o.", 0,
+     {33, 0, 0, 0, 0, 0, 33, 0, 0, 0, 40, 0, 43, 0, 0, 0}},
+    {"TRAP", 140, 0, 0, 1, "x......x..x.....", "........x.......", "........x.......", "x.x.x.xrx.x.x.t.", 0,
+     {33, 1, 1, 1, 1, 1, 1, 36, 1, 1, 40, 1, 1, 1, 1, 1}},
+    {"HOUSE", 124, 0, 0, 0, "x...x...x...x...", 0, "....x.......x...", "x.o.x.o.x.o.x.o.", 0,
+     {0, 0, 36, 0, 0, 0, 36, 0, 0, 0, 41, 0, 0, 0, 43, 0}},
+    {"BREAKS", 132, 6, 0, 0, "x.x.......xx....", "....x..x.x..x..x", 0, "x.x.x.x.x.x.x.x.", 0,
+     {36, 0, 0, 0, 0, 0, 0, 36, 0, 0, 43, 0, 0, 0, 40, 0}},
+    {"DRILL", 142, 0, 0, 1, "x......x..x...x.", "........x.....x.", 0, "x..x..x.x..x.t.x", 0,
+     {40, 1, 1, 1, 1, 1, 38, 1, 1, 1, 36, 1, 1, 1, 33, 1}},
+    {"DEMBOW", 96, 0, 0, 0, "x...x...x...x...", "...x..x....x..x.", 0, "x.x.x.x.x.x.x.x.", 0,
+     {45, 0, 0, 45, 0, 0, 45, 0, 40, 0, 0, 40, 0, 0, 40, 0}},
+    {"DRUM AND BASS", 172, 0, 0, 0, "x.........x.....", "....x.......x...", 0, "x.x.x.x.x.x.x.xx", "...x.......x....",
+     {33, 1, 1, 1, 1, 1, 1, 1, 36, 1, 1, 1, 40, 1, 38, 1}},
+    {"AFROBEATS", 104, 8, 0, 0, "x.....x.x.....x.", 0, "....x.......x...", "x.xxx.xxx.xxx.x.", "...x..x....x..x.",
+     {45, 0, 0, 45, 0, 0, 0, 0, 43, 0, 0, 43, 0, 0, 40, 0}},
+};
+#define NGROOVES (sizeof GROOVE / sizeof GROOVE[0])
 static volatile int beat_on;
 static volatile float beat_bpm = 78.0f;
+static volatile uint32_t beat_style;
 static volatile uint8_t beat_root[4];
-static volatile uint32_t beat_eighths;   /* eighths begun since it started */
-static float beat_left, bass_ph, bass_f, bass_e, bass_lp;
+static volatile uint32_t beat_steps;     /* sixteenths begun since it started */
+static volatile uint32_t beat_restart;   /* asked from the render (the loop's top): start the bar again now */
+static float beat_left, bass_ph, bass_f, bass_f0, bass_e, bass_lp, bass_dec;
 static dr_kick_t dk;
-static dr_snare_t ds, dclick;
+static dr_snare_t ds, dclick, dclap;
 static dr_hat_t dh;
-static uint32_t kick_live, snare_live, hat_live, click_live;   /* samples each still sounds for (none: not worked) */
+static uint32_t kick_live, snare_live, hat_live, click_live, clap_live;   /* samples each still sounds for */
+static uint32_t hat_more, hat_gap, hat_wait;   /* a roll's hits still to come, how far apart, and the wait for the next */
 static volatile uint32_t click_req;      /* clicks asked for (wt_click): the render takes them */
 static uint32_t click_done;
 static volatile float click_acc;
@@ -838,12 +871,18 @@ static volatile float click_acc;
 void wt_beat(int on, float bpm)
 {
     if (on && !beat_on) {
-        beat_eighths = 0;
+        beat_steps = 0;
         beat_left = 0.0f;
     }
     beat_bpm = fm_clampf(bpm, 40.0f, 200.0f);
     beat_on = on;
 }
+
+void wt_beat_style(uint32_t s) { beat_style = s < NGROOVES ? s : 0u; }
+uint32_t wt_grooves(void) { return NGROOVES; }
+const char *wt_groove_name(uint32_t s) { return GROOVE[s < NGROOVES ? s : 0u].name; }
+float wt_groove_bpm(uint32_t s) { return (float)GROOVE[s < NGROOVES ? s : 0u].bpm; }
+void wt_beat_top(void) { beat_restart = 1; }   /* the render (LOOP): the bar from its start, now */
 
 void wt_beat_roots(const uint8_t *pc)   /* four bars' roots, pitch classes */
 {
@@ -854,8 +893,8 @@ void wt_beat_roots(const uint8_t *pc)   /* four bars' roots, pitch classes */
 
 float wt_beat_pos(void)                  /* beats since it started (-1: off) */
 {
-    float eighth = 30.0f / beat_bpm * SR;
-    return beat_on ? ((float)beat_eighths - 1.0f + (1.0f - beat_left / eighth)) * 0.5f : -1.0f;
+    float step = 15.0f / beat_bpm * SR;
+    return beat_on ? ((float)beat_steps - 1.0f + (1.0f - beat_left / step)) * 0.25f : -1.0f;
 }
 
 void wt_click(float accent)              /* main loop: a count-in's click, at the next block */
@@ -864,7 +903,7 @@ void wt_click(float accent)              /* main loop: a count-in's click, at th
     click_req++;
 }
 
-void wt_drum(uint32_t which, float accent)   /* the render (the loop): a drum now; 0 kick, 1 snare, 2 hat, 3 click */
+void wt_drum(uint32_t which, float accent)   /* the render: a drum now; 0 kick, 1 snare, 2 hat, 3 click, 4 clap, 5 open */
 {
     switch (which) {
     case 0:
@@ -876,8 +915,13 @@ void wt_drum(uint32_t which, float accent)   /* the render (the loop): a drum no
         snare_live = (uint32_t)(0.6f * SR);
         break;
     case 2:
-        dr_hat_hit(&dh, accent, 400.0f, 0.55f, 0.18f, 0.25f);
-        hat_live = (uint32_t)(0.35f * SR);
+    case 5:
+        dr_hat_hit(&dh, accent, 400.0f, 0.55f, which == 5u ? 0.55f : 0.18f, 0.25f);
+        hat_live = (uint32_t)((which == 5u ? 0.8f : 0.35f) * SR);
+        break;
+    case 4:
+        dr_snare_hit(&dclap, accent, 900.0f, 0.3f, 0.3f);
+        clap_live = (uint32_t)(0.4f * SR);
         break;
     default:
         dr_snare_hit(&dclick, accent, 1250.0f, 0.2f, 0.12f);
@@ -886,30 +930,68 @@ void wt_drum(uint32_t which, float accent)   /* the render (the loop): a drum no
     }
 }
 
+static int lane_hit(const char *lane, uint32_t i) { return lane && lane[i] && lane[i] != '.'; }
+
+static void beat_step(const groove_t *g, uint32_t i, float step)   /* a sixteenth begins: its hits, its bass */
+{
+    uint32_t b = g->bass[i], root = b == 2u;
+    int strong = (i & 3u) == 0u;
+    if (lane_hit(g->kick, i))
+        wt_drum(0u, strong ? 0.75f : 0.5f);
+    if (lane_hit(g->snare, i))
+        wt_drum(1u, 0.55f);
+    if (lane_hit(g->clap, i))
+        wt_drum(4u, 0.8f);
+    if (lane_hit(g->rim, i))
+        wt_drum(3u, 0.35f);
+    if (lane_hit(g->hat, i)) {
+        char h = g->hat[i];
+        wt_drum(h == 'o' ? 5u : 2u, strong ? 0.55f : (i & 1u) ? 0.25f : 0.4f);
+        hat_more = h == 'r' ? 1u : h == 't' ? 2u : 0u;   /* a roll: the rest of it inside the step */
+        hat_gap = (uint32_t)(step / (float)(hat_more + 1u));
+        hat_wait = hat_gap;
+    }
+    if (root)                            /* the bar's root (LOFI, CHORDS' lesson), low */
+        b = 36u + beat_root[(beat_steps / 16u) % 4u];
+    if (b > 2u) {
+        float hz = 440.0f * fm_exp2f(((float)b - 69.0f) / 12.0f);
+        bass_f0 = hz;
+        bass_f = g->is808 ? hz * 2.0f : hz;   /* (an 808 drops into its note) */
+        bass_e = 1.0f;
+        bass_dec = g->is808 ? 0.99996f : root ? 0.99997f : 0.99985f;
+    } else if (b == 0u) {
+        bass_dec = 0.9985f;              /* a rest: the note before lets go */
+    }
+}
+
 static void beat_block(float *l, float *r, uint32_t n)
 {
     uint32_t i;
-    float eighth = 30.0f / beat_bpm * SR, swing = eighth * 0.18f;
+    const groove_t *g = &GROOVE[beat_style < NGROOVES ? beat_style : 0u];
+    float step = 15.0f / beat_bpm * SR, sw = step * (float)g->swing * 0.01f;
     if (click_done != click_req) {
         click_done = click_req;
         wt_drum(3u, click_acc);
     }
-    if (!beat_on && !kick_live && !snare_live && !hat_live && !click_live && bass_e < 1e-4f)
+    if (beat_restart) {
+        beat_restart = 0;
+        beat_steps = 0;
+        beat_left = 0.0f;
+    }
+    if (!beat_on && !kick_live && !snare_live && !hat_live && !click_live && !clap_live && bass_e < 1e-4f)
         return;
     for (i = 0; i < n; i++) {
         float v = 0.0f;
-        if (beat_on && (beat_left -= 1.0f) <= 0.0f) {   /* an eighth begins */
-            uint32_t e = beat_eighths++ % 8u, odd = e & 1u;
-            beat_left = eighth + (odd ? -swing : swing);   /* (swung: the first long, the second short) */
-            if (e == 0u || e == 3u)      /* kick */
-                wt_drum(0u, e ? 0.45f : 0.7f);
-            if (e == 2u || e == 6u)      /* snare */
-                wt_drum(1u, 0.5f);
-            wt_drum(2u, odd ? 0.25f : 0.5f);
-            if (e == 0u) {               /* the bar's root, low */
-                bass_f = 65.406f * fm_exp2f((float)beat_root[(beat_eighths / 8u) % 4u] / 12.0f);
-                bass_e = 1.0f;
-            }
+        if (beat_on && (beat_left -= 1.0f) <= 0.0f) {   /* a sixteenth begins */
+            uint32_t k = beat_steps++ % 16u;
+            int late = g->by8 ? (k & 2u) != 0u : (k & 1u) != 0u;   /* (swung: the first of each pair long) */
+            beat_left += step + (late ? -1.0f : 1.0f) * (g->by8 ? sw * 0.5f : sw);
+            beat_step(g, k, step);
+        }
+        if (hat_more && --hat_wait == 0u) {   /* a roll's next hit */
+            wt_drum(2u, 0.3f);
+            hat_more--;
+            hat_wait = hat_gap;
         }
         if (kick_live) {
             kick_live--;
@@ -919,6 +1001,10 @@ static void beat_block(float *l, float *r, uint32_t n)
             snare_live--;
             v += dr_snare(&ds, 0.35f, 0.55f) * 0.32f;
         }
+        if (clap_live) {
+            clap_live--;
+            v += dr_snare(&dclap, 0.3f, 1.0f) * 0.45f;
+        }
         if (hat_live) {
             hat_live--;
             v += dr_hat(&dh) * 0.2f;
@@ -927,15 +1013,25 @@ static void beat_block(float *l, float *r, uint32_t n)
             click_live--;
             v += dr_snare(&dclick, 0.12f, 0.0f) * 0.3f;
         }
-        if (bass_e > 1e-4f) {            /* a round bass: a triangle, softened */
-            float tri;
-            bass_ph += bass_f / SR;
-            bass_ph -= fm_floorf(bass_ph);
-            tri = 4.0f * fm_fabsf(bass_ph - 0.5f) - 1.0f;
-            bass_lp += (tri - bass_lp) * 0.08f;
-            v += bass_lp * bass_e * 0.45f;
-            bass_e *= 0.99997f;
+        if (bass_e > 1e-4f) {
+            if (g->is808) {              /* an 808: a sine dropping into its note, ringing, a little driven */
+                float s;
+                bass_f += (bass_f0 - bass_f) * 0.0012f;
+                bass_ph += bass_f / SR;
+                bass_ph -= fm_floorf(bass_ph);
+                s = fm_sin_turns(bass_ph) * bass_e * 1.6f;
+                v += s / (1.0f + fm_fabsf(s)) * 0.6f;
+            } else {                     /* a round bass: a triangle, softened */
+                float tri;
+                bass_ph += bass_f / SR;
+                bass_ph -= fm_floorf(bass_ph);
+                tri = 4.0f * fm_fabsf(bass_ph - 0.5f) - 1.0f;
+                bass_lp += (tri - bass_lp) * 0.08f;
+                v += bass_lp * bass_e * 0.45f;
+            }
+            bass_e *= bass_dec;
         }
+        v *= g == GROOVE ? 1.0f : 0.75f;   /* (a groove to play over sits under the friend: CHORDS' as it was) */
         l[i] += v;
         r[i] += v;
     }

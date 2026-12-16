@@ -59,8 +59,13 @@ void wt_buddy(float level, int32_t octave, float cents, uint32_t moves, float pa
 void wt_beat(int on, float bpm);
 void wt_beat_roots(const uint8_t *pc);   /* four pitch classes, a bar each */
 float wt_beat_pos(void);                 /* beats since it started; -1 off */
+void wt_beat_style(uint32_t s);           /* the groove: 0 LOFI (CHORDS'), then BOOM BAP, TRAP, HOUSE... */
+uint32_t wt_grooves(void);
+const char *wt_groove_name(uint32_t s);
+float wt_groove_bpm(uint32_t s);
+void wt_beat_top(void);                  /* the render only (LOOP): the bar again from its start, now */
 void wt_click(float accent);             /* main loop: a count-in's click (0..1 how strong) */
-void wt_drum(uint32_t which, float accent);   /* the render only: 0 kick, 1 snare, 2 hat, 3 click */
+void wt_drum(uint32_t which, float accent);   /* the render only: 0 kick, 1 snare, 2 hat, 3 click, 4 clap, 5 open hat */
 
 /* the voice pedals: like the pedalboard's (fx.h), each a first and a second flavour, four settings 0..1 (0.5 as made) */
 enum { WV_WARP, WV_UNISON, WV_GLIDE, WV_FILTER, WV_N };

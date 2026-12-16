@@ -103,6 +103,12 @@ pattern on a big flat face (Fire Truck's stripe, the bus's) can look wrong there
   sample at a time, with stmlib's state variable filter; the sustain modes left out. CHORDS' beat plays them
   (`beat_block`), and a short high snare is the count-in's click (`wt_click` from the main loop, `wt_drum` from the
   render). Each drum is worked only while it still sounds (`*_live`).
+- Beats to play over (HOME + PRESET, `groove_step` in app.c; not saved: none at power-on): wt.c's `GROOVE`, a bar of
+  sixteen steps each, drum lanes (kick, snare, clap, hat with open hats and rolls, rim) and a bass line in C / A minor.
+  LOFI first is CHORDS' own; then BOOM BAP, TRAP, HOUSE, BREAKS, DRILL, DEMBOW, DRUM AND BASS, AFROBEATS (Josh asked
+  for them more today's than Rainbow mode's, with dance, rap, hip hop and breaks). TRAP and DRILL's bass is an 808
+  (`is808`: a sine dropping into its note, ringing, driven). Under LOOP the beat runs at LOOP_BPM and `wt_beat_top`
+  starts its bar at the loop's top. A game turns it off; CHORDS sets LOFI back (`beat_set`).
 - Engines beside the wavetable (`WE_*` in wt.h; `SNDX` in crew.c gives a sound its engine and two numbers): FM, a sine
   phase-modulated by another at a ratio (e1), its index (e2; negative: hardest at the table's start) following the
   place in the table, so the envelope, SHAPE and WIGGLE move it as they move a wave; CHIP, the table read at the

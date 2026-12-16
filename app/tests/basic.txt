@@ -519,3 +519,16 @@ tap OCT+
 wait 60
 expect party 1
 expect octave 1
+# a beat to play over: HOME + PRESET; a game turns it off
+turn ALGO -10
+wait 30
+expect mode 0
+press HOME
+turn PRESET 2
+release HOME
+wait 300
+expect groove 2
+expect beat 0
+turn ALGO 9
+wait 30
+expect groove 0

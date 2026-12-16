@@ -243,6 +243,7 @@ static struct {
     int32_t game_pic;
     uint32_t lit_keys;                   /* the keys lit last, bright or dim (the host's checks) */
     uint8_t kpic;                        /* a knob just turned (1..4): its picture in the band's corner with its word */
+    uint8_t groove;                      /* the beat under the keys (HOME + PRESET): 0 none, else wt.c's GROOVE */
 } ui;
 
 static void text_cat(char *d, const char *s)
@@ -527,6 +528,29 @@ static void midi_apply(void)            /* main loop: what MIDI asked of the kno
     }
 }
 
+/* the beat (HOME + PRESET): NO BEAT, then wt.c's grooves after LOFI (CHORDS' own): BOOM BAP, TRAP, HOUSE, BREAKS,
+ * DRILL, DEMBOW, DRUM AND BASS, AFROBEATS, each at its own tempo; under LOOP at the loop's, from its top. A game turns
+ * it off (CHORDS has its own) */
+#define LOOP_BPM 100u
+static int game_on(void);
+static void groove_apply(void)
+{
+    if (!ui.groove || game_on()) {
+        if (!game_on())
+            wt_beat(0, 100.0f);
+        return;
+    }
+    wt_beat_style(ui.groove);
+    wt_beat(1, set.mode == KM_LOOP ? (float)LOOP_BPM : wt_groove_bpm(ui.groove));
+}
+static void groove_step(int32_t d)
+{
+    int32_t n = (int32_t)wt_grooves();
+    ui.groove = (uint8_t)(((int32_t)ui.groove + d + n) % n);   /* (0 the first: NO BEAT, as LOFI is CHORDS') */
+    groove_apply();
+    app_say("BEAT", ui.groove ? wt_groove_name(ui.groove) : "OFF");
+}
+
 static void game_tick(int32_t lo, uint32_t keys, uint32_t now);   /* games.c */
 static void loop_key_on(int32_t note, uint32_t vel);   /* loop.c */
 static void loop_key_off(int32_t note);
@@ -610,7 +634,9 @@ static void input(void)
     for (k = 0; k < NE; k++) {
         if ((e = plat_enc((int)k)) == 0)
             continue;
-        if (k == EN_PRESET || k == EN_SELECT) {
+        if (k == EN_PRESET && (btn >> B_HOME & 1u) && !game_on()) {   /* HOME + PRESET: a beat to play over */
+            groove_step(e > 0 ? 1 : -1);
+        } else if (k == EN_PRESET || k == EN_SELECT) {
             friend_set(e > 0 ? 1 : -1);
         } else if (k == EN_ALGO && (btn >> B_HOME & 1u)) {   /* HOME + ALGORITHM: the sub, an octave down */
             char t[8];
@@ -626,6 +652,9 @@ static void input(void)
             set.mode = (uint8_t)clamp((int32_t)set.mode + (e > 0 ? 1 : -1), 0, KM_N - 1);
             set_dirty = 1;
             game_mode_set(now);          /* (its card, and its game from the start) */
+            if (game_on())
+                ui.groove = 0;           /* (the beat off in a game) */
+            groove_apply();
             app_say(MODE_NAME[set.mode], "");
             ui.mode_pic_until = ui.msg_until;
         } else if (k == EN_K4 && (btn >> B_HOME & 1u)) {   /* HOME held, KNOB 4: how much of the buddy */
@@ -1409,6 +1438,8 @@ int app_expect(const char *what, int *got)
         *got = set.mode == KM_GUESS ? gm.g_target : set.mode == KM_FOLLOW ? (int)song_key(gm.f_song, gm.f_pos)
              : set.mode == KM_COPY  ? gm.m_seq[gm.m_pos % COPY_MAX]
              : set.mode == KM_HILO  ? gm.h_up : -1;   /* (HIGH OR LOW: 1 up, 0 down) */
+    else if (!strcmp(what, "groove"))   /* the beat to play over (HOME + PRESET): 0 none */
+        *got = ui.groove;
     else if (!strcmp(what, "loop"))     /* LOOP: LP_* (0 empty, 1 the count-in, 2 recording, 3 looping, 4 a layer, 5 stopped) */
         *got = lp.state;
     else if (!strcmp(what, "loopn"))    /* LOOP: the notes kept, on and off */

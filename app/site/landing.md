@@ -68,6 +68,11 @@ whistle at one end of the knob and a gust at the other. The knobs move them the 
 the screen still draws their waves. CHORDS' beat is now an 808-style kick, snare and hi-hat, ported from Mutable
 Instruments' Plaits.
 
+Hold HOME and turn PRESETS for a beat to play over: BOOM BAP, TRAP, HOUSE, BREAKS, DRILL, DEMBOW, DRUM AND BASS
+or AFROBEATS, each at its own tempo with its own bass line (an 808 that slides for trap and drill), and NO BEAT at
+the start. The bass lines stay on the white keys, so anything you play fits. Under LOOP the beat locks to the loop:
+the same tempo, its bar starting at the loop's top. A game turns it off.
+
 Every friend has a buddy too: a second wavetable under its own, another friend's, picked by hand for what the friend's
 sound needs. Ducky's is Pink Ducky's breathy flute, Boombox has T-Rex's growl an octave down, Unicorn Star's bell an
 octave up. Hold HOME and turn KNOB 4 for how much of the buddy you hear; all the way down is the friend alone. For

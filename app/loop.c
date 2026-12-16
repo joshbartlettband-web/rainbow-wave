@@ -12,7 +12,6 @@
  * notes played (loop_key_on, loop_key_off), the only writer of the notes. The screen: a ring over the landscape, the
  * loop's time round it clockwise from the top, a hand sweeping round with the music; each note a bubble in its pitch's
  * colour, higher notes further out, with a trail as long as it was held; a bubble swells as the hand plays it. */
-#define LOOP_BPM 100u
 #define LOOP_BEAT (44100u * 60u / LOOP_BPM)    /* 26,460 samples */
 #define LOOP_BEATS 8u
 #define LOOP_LEN (LOOP_BEAT * LOOP_BEATS)      /* 211,680 samples: 4.8 s */
@@ -113,6 +112,7 @@ static void loop_render(uint32_t n)      /* the render, before the voices start 
             } else if (st == LP_STOP) {
                 lp.pos = 0;
                 lp.state = LP_PLAY;
+                wt_beat_top();
             } else if (st == LP_COUNT) {
                 lp.state = lp.dub_after ? LP_STOP : LP_EMPTY;
             }
@@ -142,6 +142,7 @@ static void loop_render(uint32_t n)      /* the render, before the voices start 
             wt_drum(3u, 0.7f);
         if (c1 >= LOOP_COUNT * LOOP_BEAT) {
             lp.pos = c1 - LOOP_COUNT * LOOP_BEAT;
+            wt_beat_top();               /* (a groove under it: its bar from the loop's top) */
             if (lp.dub_after) {
                 lp.dub_left = LOOP_LEN;
                 lp.dub_from = 0;
@@ -160,8 +161,9 @@ static void loop_render(uint32_t n)      /* the render, before the voices start 
         if (st == LP_REC && a / LOOP_BEAT != (b - 1u) / LOOP_BEAT && b < LOOP_LEN)
             wt_drum(3u, 0.3f);           /* the first time round: a soft click a beat, to keep time */
         lp_play_span(a, b < LOOP_LEN ? b : LOOP_LEN, skip);
-        if (b >= LOOP_LEN) {             /* round again */
+        if (b >= LOOP_LEN) {             /* round again (a groove under it: its bar from the top again) */
             b -= LOOP_LEN;
+            wt_beat_top();
             lp_play_span(0, b, skip);
             if (st == LP_REC) {          /* the first recording done: it loops */
                 lp.layers++;
