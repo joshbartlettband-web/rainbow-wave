@@ -64,6 +64,7 @@ static uint32_t sc_kept, sc_face;        /* how many kept; what is on now (bit 0
 static struct {
     uint32_t sounding, kick_at;          /* the voices sounding; when the newest note began */
     uint32_t blink_at, seed;             /* the next blink; a little random for when */
+    int32_t head_x, head_y;              /* the friend's highest point on the screen */
     float hi_f;                          /* the white line, where it is (GLIDE slides it) */
 } lv;
 /* the colours (HOME + K1): each a run of six from the front line to the back, and the dark its fill sinks into */
@@ -500,6 +501,27 @@ void screen_geom(const screen_in_t *i, float pos)
         lsw[d] = swap16(tcol[d]);
         fsw[d] = swap16(tfill[d]);
     }
+    {                                    /* the friend's head: its highest point, where the notes rise from */
+        int32_t top = 999, sum = 0, cnt = 0;
+        for (d = 0; d < nl; d++)
+            for (x = 0; x < 240; x++)
+                if (tpix[d][x] != NONE && ty[d][x] < top + 3) {
+                    if (ty[d][x] < top - 3) {
+                        top = ty[d][x];
+                        sum = cnt = 0;
+                    }
+                    sum += x;
+                    cnt++;
+                }
+        lv.head_x = cnt ? sum / cnt : 120;
+        lv.head_y = top < 999 ? top : 120;
+    }
+}
+
+int screen_head(int32_t *x, int32_t *y) { *x = lv.head_x; *y = lv.head_y; return sc_n >= 0; }
+int screen_has_mouth(void)               /* the friend has a mouth that sings (SCULPT_FX), else notes rise */
+{
+    return sc_n >= 0 && SCULPT_FX_AT[(uint32_t)sc_n * 3u + 3u] != SCULPT_FX_AT[(uint32_t)sc_n * 3u + 1u];
 }
 
 void screen_strip(uint16_t *px, int32_t y0, int32_t h)   /* rows y0 .. y0 + h - 1, into px (turned for the canvas) */

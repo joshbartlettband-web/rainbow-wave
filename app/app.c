@@ -776,6 +776,65 @@ static void lights(void)
 #define BAND_H 56
 static void game_overlay(int32_t y0, int32_t h, uint32_t now);
 static void loop_overlay(int32_t y0, int32_t h, uint32_t now);
+
+/* A friend with no mouth (a train, a rocket, Butterfly...) sings with notes instead, as in Rainbow mode: an eighth
+ * note rises from its head as each note starts and another every 0.4 s while one is held, sides taking turns, each
+ * 56 pixels up over 1.2 s, swaying, in a rainbow colour; four at most */
+#define SN_N 4u
+#define SN_MS 1200u
+static struct {
+    uint32_t at[SN_N];                   /* when each rose (0: none) */
+    int16_t x[SN_N], y[SN_N];
+    uint8_t col[SN_N], next, side;
+    uint32_t sounding, last;
+} sn;
+static const char *const SN_NOTE[9] = {"....XX..", "....X.X.", "....X..X", "....X...", "....X...", "....X...",
+                                       ".XXXX...", "XXXXX...", ".XXX...."};
+static const uint32_t SN_RGB[6] = {0xEC3440u, 0xFF8C1Eu, 0xFFD82Eu, 0x50C85Au, 0x3880F4u, 0x9658E2u};
+
+static void sing_notes_tick(uint32_t now)   /* each frame: a note rises when a note starts, and while one is held */
+{
+    uint32_t snd = wt_sounding(), i = sn.next % SN_N;
+    int32_t hx, hy;
+    int fresh = (snd & ~sn.sounding) != 0;
+    sn.sounding = snd;
+    if (screen_has_mouth() || !screen_head(&hx, &hy) || !snd)
+        return;
+    if (!fresh && now - sn.last < 400u)
+        return;
+    sn.last = now;
+    sn.side ^= 1u;
+    sn.at[i] = now | 1u;
+    sn.x[i] = (int16_t)(hx + (sn.side ? 20 : -36));   /* beside the head, not over it, and low enough to be seen
+                                            rising all the way (below the band) */
+    sn.y[i] = (int16_t)(hy + 34 < 132 ? 132 : hy + 34);
+    sn.col[i] = (uint8_t)(sn.next % 6u);
+    sn.next++;
+}
+
+static void sing_notes_draw(int32_t y0, int32_t h, uint32_t now)
+{
+    uint32_t i, pass;
+    for (i = 0; i < SN_N; i++) {
+        uint32_t age = now - sn.at[i];
+        int32_t x, y, gx, gy;
+        if (!sn.at[i] || age >= SN_MS)
+            continue;
+        x = sn.x[i] + (int32_t)(5.0f * fm_sin_turns((float)age * (1.0f / 600.0f)));
+        y = sn.y[i] - 18 - (int32_t)(56u * age / SN_MS);   /* (its top: the note 18 tall) */
+        if (y + 22 < y0 || y - 4 >= y0 + h)
+            continue;
+        for (pass = 0; pass < 2u; pass++)   /* the ink outline, then the note */
+            for (gy = 0; gy < 9; gy++)
+                for (gx = 0; gx < 8; gx++)
+                    if (SN_NOTE[gy][gx] == 'X') {
+                        if (pass == 0)
+                            cv_rect(x + gx * 2 - 1, y + gy * 2 - 1 - y0, 4, 4, c565(0x341A3Au));   /* (the band letters' ink) */
+                        else
+                            cv_rect(x + gx * 2, y + gy * 2 - y0, 2, 2, c565(SN_RGB[sn.col[i]]));
+                    }
+    }
+}
 static void terrain_draw(int32_t top_y)   /* from row top_y down (the band above it, when it shows), a strip at a
                                             time (screen.c fills each) */
 {
@@ -785,6 +844,7 @@ static void terrain_draw(int32_t top_y)   /* from row top_y down (the band above
         cv_begin(240, (uint32_t)h, 0);
         screen_strip(cv_px, y0, h);
         loop_overlay(y0, h, plat_ms());  /* (LOOP's ring) */
+        sing_notes_draw(y0, h, plat_ms());   /* (a friend with no mouth: its notes) */
         game_overlay(y0, h, plat_ms());  /* (a card, confetti) */
         cv_blit(0, (uint32_t)y0);
     }
@@ -1174,6 +1234,7 @@ void app_frame(void)
         si.spin = intro_spin(now - ui.boot_at - INTRO_MS);   /* (out of the title, whirling) */
         screen_geom(&si, pos);
     }
+    sing_notes_tick(now);
     terrain_draw(ui.band_shown ? BAND_H : 0);
     ui.frames++;
     if (now - ui.fps_at >= 1000u) {
