@@ -302,7 +302,7 @@ def fox():
         parts.append(rod((s * 0.37, 0.34, 0.08), (s * 0.55, 0.64, 0.06), 0.09, RUST, r2=0.01))
         parts.append(blob((s * 0.30, -0.16, 0.16), (0.20, 0.14, 0.18), WHITE))           # the cheek ruffs, tucked in
         parts += eye_white((s * 0.22, 0.12, 0.34), 0.10, (s * 0.2, 0, 1), 0.065)
-    sing_at((0, -0.37, 0.40), 0.06, n=(0, -0.4, 1))          # (its mouth, under the nose on the snout's end)
+    sing_at((0, -0.40, 0.43), 0.07, n=(0, -0.6, 0.8))        # (its mouth, just under the nose on the snout's end)
     return parts
 
 
@@ -1137,7 +1137,7 @@ def flutebird():
         parts.append(blob((-0.30, 0.22, sz * 0.22), (0.05, 0.03, 0.02), PINK))
         parts.append(rod((0.0, -0.58, sz * 0.12), (0.0, -0.78, sz * 0.12), 0.02, ORANGE))
         parts.append(blob((0.20, -0.18, sz * 0.38), (0.24, 0.16, 0.05), DBLUE, axis=(0, 0, 1), ang=0.3))
-    sing_at((-0.60, 0.27, 0), 0.05, n=(-1, 0, 0), front=0.0)   # (the beak opens at its tip, as the ducks' bills do)
+    sing_at((-0.52, 0.28, 0), 0.09, n=(-1, 0, 0), front=0.0)   # (the beak's front half opens, as the ducks' bills do)
     return parts
 
 
