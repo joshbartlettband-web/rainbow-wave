@@ -65,6 +65,12 @@ pattern on a big flat face (Fire Truck's stripe, the bus's) can look wrong there
   (`face_fx`). Eyes are parts made by `eye()` and its kin; a mouth is wherever `smile()`, `mouth()`, `grin()` or
   `sing_at()` put one. `app.c` lays a patch over the unpacked friend and keeps what it covered (`sc_keep`, 2,048
   bytes in the pool) to put back. A new friend's mouth needs a `sing_at()` if nothing else records one.
+- A friend with no mouth sings with notes instead (issue #1, as Rainbow mode does): `sing_notes_tick`/`_draw` in
+  app.c, from the head that `screen_head` finds each frame, when `screen_has_mouth` says its mouth patches are empty.
+  Eleven are left like that: Flytrap, Scissors, Butterfly, Pumpkin (its grin is carved), Ladybug (a black face: an
+  open mouth wouldn't show), Race Car, Firefly, Train, Fire Truck, School Bus, Helicopter. Fox, Robot, Elephant (its
+  trunk's end), Flute Bird, Sax Cat and Rocket's little pilot got mouths. A `sing_at()` must sit on the surface the
+  slices sample, or its patches come out empty: check `SCULPT_FX_AT` after a run.
 - The boot screen is the video's title: RAINBOW over WAVE in the band's letters (`title_strip` in app.c).
   `app_splash` draws it still the moment the FM-1 starts. Then (`INTRO_MS`, 1.65 s, while the lights roll) the
   friend's picture pops in under it and spins faster and faster, its rows turning to rainbow lines, growing as the
