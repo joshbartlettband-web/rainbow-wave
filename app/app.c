@@ -529,7 +529,7 @@ static void midi_apply(void)            /* main loop: what MIDI asked of the kno
 }
 
 /* the beat (HOME + PRESET): NO BEAT, then wt.c's grooves after LOFI (CHORDS' own): BOOM BAP, TRAP, HOUSE, BREAKS,
- * DRILL, DEMBOW, DRUM AND BASS, AFROBEATS, each at its own tempo; under LOOP at the loop's, from its top. A game turns
+ * SLIDE, DEMBOW, DRUM AND BASS, AFROBEATS, JERSEY CLUB, GARAGE, AMAPIANO, BAILE FUNK, DANCEHALL, NEW JACK, each at its own tempo; under LOOP at the loop's, from its top. A game turns
  * it off (CHORDS has its own) */
 #define LOOP_BPM 100u
 static int game_on(void);

@@ -68,8 +68,8 @@ whistle at one end of the knob and a gust at the other. The knobs move them the 
 the screen still draws their waves. CHORDS' beat is now an 808-style kick, snare and hi-hat, ported from Mutable
 Instruments' Plaits.
 
-Hold HOME and turn PRESETS for a beat to play over: BOOM BAP, TRAP, HOUSE, BREAKS, DRILL, DEMBOW, DRUM AND BASS
-or AFROBEATS, each at its own tempo with its own bass line (an 808 that slides for trap and drill), and NO BEAT at
+Hold HOME and turn PRESETS for a beat to play over: BOOM BAP, TRAP, HOUSE, BREAKS, SLIDE, DEMBOW, DRUM AND BASS,
+AFROBEATS, JERSEY CLUB, GARAGE, AMAPIANO, BAILE FUNK, DANCEHALL or NEW JACK, each at its own tempo with its own bass line (an 808 that slides for trap, SLIDE, amapiano and baile funk), and NO BEAT at
 the start. The bass lines stay on the white keys, so anything you play fits. Under LOOP the beat locks to the loop:
 the same tempo, its bar starting at the loop's top. A game turns it off.
 

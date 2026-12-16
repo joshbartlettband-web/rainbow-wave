@@ -105,8 +105,9 @@ pattern on a big flat face (Fire Truck's stripe, the bus's) can look wrong there
   render). Each drum is worked only while it still sounds (`*_live`).
 - Beats to play over (HOME + PRESET, `groove_step` in app.c; not saved: none at power-on): wt.c's `GROOVE`, a bar of
   sixteen steps each, drum lanes (kick, snare, clap, hat with open hats and rolls, rim) and a bass line in C / A minor.
-  LOFI first is CHORDS' own; then BOOM BAP, TRAP, HOUSE, BREAKS, DRILL, DEMBOW, DRUM AND BASS, AFROBEATS (Josh asked
-  for them more today's than Rainbow mode's, with dance, rap, hip hop and breaks). TRAP and DRILL's bass is an 808
+  LOFI first is CHORDS' own; then BOOM BAP, TRAP, HOUSE, BREAKS, SLIDE (Josh's name for it, not DRILL), DEMBOW, DRUM
+  AND BASS, AFROBEATS, JERSEY CLUB, GARAGE, AMAPIANO, BAILE FUNK, DANCEHALL, NEW JACK (Josh asked for them more
+  today's than Rainbow mode's, with dance, rap, hip hop and breaks). TRAP, SLIDE, AMAPIANO and BAILE FUNK's bass is an 808
   (`is808`: a sine dropping into its note, ringing, driven). Under LOOP the beat runs at LOOP_BPM and `wt_beat_top`
   starts its bar at the loop's top. A game turns it off; CHORDS sets LOFI back (`beat_set`).
 - Engines beside the wavetable (`WE_*` in wt.h; `SNDX` in crew.c gives a sound its engine and two numbers): FM, a sine

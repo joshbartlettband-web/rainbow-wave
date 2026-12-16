@@ -819,8 +819,8 @@ void wt_drop_b(void)
 
 /* The beat: a bar of sixteen steps a groove (GROOVE: the drums' lanes and a bass line), round and round. LOFI is
  * CHORDS' (slow and swung, its bass on each bar's root: wt_beat_roots); the rest are for playing over (wt_beat_style,
- * HOME + PRESET in app.c), more today's than Rainbow mode's: boom bap, trap, house, breaks, drill, dembow, drum and
- * bass, afrobeats. The drums are Plaits' 808 kick, snare and hi-hat (drums.c); a clap is the snare all noise, an open
+ * HOME + PRESET in app.c), more today's than Rainbow mode's: boom bap, trap, house, breaks, slide, dembow, drum and
+ * bass, afrobeats, jersey club, garage, amapiano, baile funk, dancehall, new jack swing. The drums are Plaits' 808 kick, snare and hi-hat (drums.c); a clap is the snare all noise, an open
  * hat the hat let ring, a rim the count-in's woodblock. The bass is a soft triangle, or an 808: a sine that drops
  * into its note and rings, driven. Hats: x closed, o open, r a roll of two, t of three. Bass: a MIDI note, 0 a rest,
  * 1 holds, 2 the bar's root (LOFI). Made here in the render, so it keeps time whatever the screen is doing. Mono,
@@ -842,7 +842,7 @@ static const groove_t GROOVE[] = {
      {0, 0, 36, 0, 0, 0, 36, 0, 0, 0, 41, 0, 0, 0, 43, 0}},
     {"BREAKS", 132, 6, 0, 0, "x.x.......xx....", "....x..x.x..x..x", 0, "x.x.x.x.x.x.x.x.", 0,
      {36, 0, 0, 0, 0, 0, 0, 36, 0, 0, 43, 0, 0, 0, 40, 0}},
-    {"DRILL", 142, 0, 0, 1, "x......x..x...x.", "........x.....x.", 0, "x..x..x.x..x.t.x", 0,
+    {"SLIDE", 142, 0, 0, 1, "x......x..x...x.", "........x.....x.", 0, "x..x..x.x..x.t.x", 0,
      {40, 1, 1, 1, 1, 1, 38, 1, 1, 1, 36, 1, 1, 1, 33, 1}},
     {"DEMBOW", 96, 0, 0, 0, "x...x...x...x...", "...x..x....x..x.", 0, "x.x.x.x.x.x.x.x.", 0,
      {45, 0, 0, 45, 0, 0, 45, 0, 40, 0, 0, 40, 0, 0, 40, 0}},
@@ -850,6 +850,18 @@ static const groove_t GROOVE[] = {
      {33, 1, 1, 1, 1, 1, 1, 1, 36, 1, 1, 1, 40, 1, 38, 1}},
     {"AFROBEATS", 104, 8, 0, 0, "x.....x.x.....x.", 0, "....x.......x...", "x.xxx.xxx.xxx.x.", "...x..x....x..x.",
      {45, 0, 0, 45, 0, 0, 0, 0, 43, 0, 0, 43, 0, 0, 40, 0}},
+    {"JERSEY CLUB", 140, 0, 0, 0, "x..x..x.x..x..x.", 0, "....x.......x...", "x.x.x.x.x.x.x.x.", 0,
+     {33, 0, 0, 33, 0, 0, 33, 0, 40, 0, 0, 40, 0, 0, 43, 0}},
+    {"GARAGE", 132, 12, 0, 0, "x.........x.....", "....x.......x...", 0, "..o...o...o...o.", "...x..x..x....x.",
+     {45, 0, 0, 0, 0, 0, 45, 0, 0, 0, 43, 0, 0, 0, 40, 0}},
+    {"AMAPIANO", 112, 4, 0, 1, "x...x...x...x...", 0, "....x.......x...", "x.xxx.xxx.xxx.xx", "...x..x....x.x..",
+     {33, 0, 0, 36, 0, 0, 40, 0, 0, 0, 38, 0, 36, 0, 0, 0}},
+    {"BAILE FUNK", 130, 0, 0, 1, "x..x...x..x.x...", 0, "...x..x....x..x.", 0, 0,
+     {36, 0, 0, 36, 0, 0, 0, 36, 0, 0, 36, 0, 36, 0, 0, 0}},
+    {"DANCEHALL", 100, 6, 0, 0, "x..x....x..x....", "......x.......x.", 0, "x.x.x.x.x.x.x.x.", "..x...x...x...x.",
+     {40, 0, 0, 40, 0, 0, 0, 0, 38, 0, 0, 38, 0, 0, 0, 0}},
+    {"NEW JACK", 104, 25, 0, 0, "x..x..x...x..x..", "....x.......x...", "....x.......x...", "x.x.x.x.x.x.x.x.", 0,
+     {36, 0, 0, 36, 0, 0, 41, 0, 43, 0, 0, 40, 0, 0, 38, 0}},
 };
 #define NGROOVES (sizeof GROOVE / sizeof GROOVE[0])
 static volatile int beat_on;
