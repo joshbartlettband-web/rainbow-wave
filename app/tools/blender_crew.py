@@ -253,6 +253,7 @@ def robot():
     for s in (1, -1):
         parts.append(box((s * 0.52, 0.10, 0), (0.05, 0.16, 0.16), 0.02, SLATE))
         parts += iris((s * 0.17, 0.20, 0.30), 0.09, (s * 0.1, 0, 1), 0.06, BLUE)
+    sing_at((0, 0.075, 0.32), 0.08)                          # (its mouth, on the screen between eyes and buttons)
     return parts
 
 
@@ -301,7 +302,7 @@ def fox():
         parts.append(rod((s * 0.37, 0.34, 0.08), (s * 0.55, 0.64, 0.06), 0.09, RUST, r2=0.01))
         parts.append(blob((s * 0.30, -0.16, 0.16), (0.20, 0.14, 0.18), WHITE))           # the cheek ruffs, tucked in
         parts += eye_white((s * 0.22, 0.12, 0.34), 0.10, (s * 0.2, 0, 1), 0.065)
-    sing_at((0, -0.40, 0.40), 0.07)                          # (its mouth, to sing with)
+    sing_at((0, -0.37, 0.40), 0.06, n=(0, -0.4, 1))          # (its mouth, under the nose on the snout's end)
     return parts
 
 
@@ -547,8 +548,12 @@ def cupcake():
 def rocket():
     """Rocket: a white rocket, a red nose, a porthole, red fins, a flame"""
     body = painted(WHITE, (lambda x, y, z: x > 0.15, PALE))
+    pilot = painted(PEACH, (lambda x, y, z: z > 0.24 and abs(abs(x) - 0.03) < 0.014 and abs(y - 0.02) < 0.016, BLACK),
+                    (lambda x, y, z: z > 0.24 and abs(abs(x) - 0.05) < 0.016 and abs(y + 0.012) < 0.01, PINK),
+                    (smile(0, -0.035, 0.24, 0.03), INK))     # a little pilot in the porthole (as in Rainbow mode)
     parts = [rod((0, -0.46, 0), (0, 0.28, 0), 0.24, body), rod((0, 0.28, 0), (0, 0.62, 0), 0.24, RED, r2=0.01),
              ring((0, 0.0, 0.22), 0.11, 0.03, DBLUE, to=(0, 0, 1)), blob((0, 0.0, 0.22), (0.10, 0.10, 0.03), SKY),
+             blob((0, 0.0, 0.235), (0.075, 0.075, 0.03), pilot),
              rod((0, -0.46, 0), (0, -0.56, 0), 0.12, SLATE, r2=0.08),
              rod((0, -0.56, 0), (0, -0.78, 0), 0.10, painted(YELLOW, (lambda x, y, z: y > -0.64, ORANGE)), r2=0.01)]
     for a in range(4):
@@ -764,6 +769,7 @@ def elephant():
         parts.append(rod((s * 0.16, -0.24, 0.24), (s * 0.20, -0.52, 0.32), 0.05, CREAM, r2=0.022))   # (tusks: kept whole)
         parts += eye_white((s * 0.16, 0.18, 0.30), 0.09, (s * 0.15, 0, 1), 0.055)
     parts += cheeks((-0.24, 0.24), 0.0, 0.28)
+    sing_at((0, -0.70, 0.36), 0.07, n=(0, -0.5, 1))          # (it sings out of the end of its trunk)
     return parts
 
 
@@ -1131,6 +1137,7 @@ def flutebird():
         parts.append(blob((-0.30, 0.22, sz * 0.22), (0.05, 0.03, 0.02), PINK))
         parts.append(rod((0.0, -0.58, sz * 0.12), (0.0, -0.78, sz * 0.12), 0.02, ORANGE))
         parts.append(blob((0.20, -0.18, sz * 0.38), (0.24, 0.16, 0.05), DBLUE, axis=(0, 0, 1), ang=0.3))
+    sing_at((-0.60, 0.27, 0), 0.05, n=(-1, 0, 0), front=0.0)   # (the beak opens at its tip, as the ducks' bills do)
     return parts
 
 
@@ -1145,6 +1152,7 @@ def saxcat():
         parts.append(rod((s * 0.18, 0.40, 0), (s * 0.30, 0.66, 0), 0.12, LGREY, r2=0.01))
         parts.append(rod((s * 0.19, 0.42, 0.05), (s * 0.28, 0.60, 0.04), 0.06, LIGHTPINK, r2=0.01))
         parts += eye_white((s * 0.13, 0.24, 0.23), 0.08, (s * 0.15, 0, 1), 0.05)
+    sing_at((-0.02, 0.05, 0.24), 0.05)                       # (its mouth, under the nose, beside the sax)
     return parts
 
 
