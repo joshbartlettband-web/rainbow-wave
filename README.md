@@ -32,6 +32,7 @@ art, and their sounds are recipes in `app/dsp/crew.c`. Every sound is made in co
 | SAVE | Keeps the friend, the knobs and the octave. Lit when there's something to keep. |
 | HOME + PRESETS | A beat to play over: 24 four-bar beats, from BOOM BAP, TRAP and HOUSE to AMAPIANO, PHONK and BIG BEAT, or none. |
 | HOME (held) | For grown-ups: the version, the frame rate and whether both cores are running. |
+| HOME (held a second) + OCT- / OCT+ | For grown-ups: VOLUME, how loud MASTER can go, 1 to 8 (6 to start); kept at once. |
 
 The pedals, ALGORITHM's ways to play and games, and the colors are on the site's
 [every control](https://joshbartlettband-web.github.io/rainbow-wave/controls/) page.

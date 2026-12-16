@@ -33,7 +33,16 @@ typedef struct {
     uint8_t mode;                        /* how the keys play (ALGORITHM): KM_* */
     uint8_t buddy[CREW_N][7];            /* each friend's buddy, as BUDDY_PICK (buddies.h): whose table, octave + 2,
                                             level, moves, detune, pace, place; hand-picked to start */
+    uint8_t volume;                      /* the grown-ups' VOLUME, 1 .. 8: how loud MASTER can go (0 from a save made
+                                            before it: in the struct's old padding, so those load as they were) */
 } settings_t;
+_Static_assert(sizeof(settings_t) == 732u, "VOLUME sits in the old padding: old saved settings still load");
+/* the grown-ups' VOLUME, as in Rainbow mode: MASTER at most this at 1 .. 8 (Q12, 4096 full), about 3 dB a step; 6, half,
+ * to start. HOME held a second, then OCT- or OCT+ */
+#define VOL_DEF 6u
+#define VOL_HOLD_MS 1000u
+static const uint16_t VOL_CAP[8] = {362, 512, 724, 1024, 1448, 2048, 2896, 4096};
+static uint32_t vol_level(void);
 static const char *const BG_NAME[BG_N] = {"RAINBOW", "SUNSET", "OCEAN", "FOREST", "CANDY", "NIGHT", "FIRE", "MONO"};
 static const char *const FILL_NAME[FILL_N] = {"RAINBOW", "DARK", "GLOW", "STRIPES", "SOLID"};
 static const char *const TABLE_NAME[WT_TABLES] = {"OWN", "VOWELS", "PICTURE"};
@@ -119,7 +128,8 @@ static void loop_init(void);
 static uint32_t loop_buttons(uint32_t now);
 void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
 {
-    float gain = (float)master_q12 / 4096.0f;
+    uint32_t cap = VOL_CAP[vol_level() - 1u];
+    float gain = (float)(master_q12 < cap ? master_q12 : cap) / 4096.0f;   /* (MASTER, no louder than VOLUME lets it) */
     midi_in();
     loop_render(n);                      /* (LOOP: its notes due in this block, before the voices start it) */
     gain_now += (gain - gain_now) * 0.5f;    /* MASTER eases over a few blocks: no step */
@@ -154,6 +164,7 @@ static void settings_defaults(void)
         set.knob[i] = KNOB_STEPS / 2;
     set.one_core = 0;
     set.bg = set.fill = set.table = set.sub = set.mode = 0;
+    set.volume = VOL_DEF;
     for (i = 0; i < CREW_N * 7u; i++)
         set.buddy[i / 7u][i % 7u] = BUDDY_PICK[i / 7u][i % 7u];
 }
@@ -176,7 +187,10 @@ static void settings_load(void)
     if (bad || set.friend >= CREW_N || set.octave < -2 || set.octave > 2 || set.one_core > 1u || set.bg >= BG_N ||
         set.fill >= FILL_N || set.table >= WT_TABLES || set.sub > KNOB_STEPS || set.mode >= KM_N)
         settings_defaults();
+    if (set.volume < 1u || set.volume > 8u)   /* (a save from before VOLUME: the default) */
+        set.volume = VOL_DEF;
 }
+static uint32_t vol_level(void) { return set.volume >= 1u && set.volume <= 8u ? set.volume : VOL_DEF; }
 
 static void knobs_to_engine(void)
 {
@@ -244,6 +258,7 @@ static struct {
     uint32_t lit_keys;                   /* the keys lit last, bright or dim (the host's checks) */
     uint8_t kpic;                        /* a knob just turned (1..4): its picture in the band's corner with its word */
     uint8_t groove;                      /* the beat under the keys (HOME + PRESET): 0 none, else wt.c's GROOVE */
+    uint32_t home_at;                    /* when HOME went down (held VOL_HOLD_MS: the VOLUME, OCT- and OCT+) */
 } ui;
 
 static void text_cat(char *d, const char *s)
@@ -560,6 +575,11 @@ static void game_button(uint32_t b, uint32_t now);
 static void game_mode_set(uint32_t now);
 static int game_on(void);
 
+static int vol_open(uint32_t btn, uint32_t now)   /* HOME held a second: OCT- and OCT+ are the VOLUME */
+{
+    return (btn >> B_HOME & 1u) && ui.home_at && now - ui.home_at >= VOL_HOLD_MS;
+}
+
 static void input(void)
 {
     uint32_t keys, btn = plat_buttons(), k, held = 0, now = plat_ms();
@@ -593,7 +613,18 @@ static void input(void)
         uint32_t bit = 1u << k;
         if (!(btn & bit) || (ui.btn & bit))
             continue;
-        if (game_on() && (k == B_SEQ || k == B_PLAY || (set.mode == KM_HILO && (k == B_OCTDN || k == B_OCTUP)))) {
+        if ((k == B_OCTDN || k == B_OCTUP) && vol_open(btn, now)) {   /* the grown-ups' VOLUME, kept at once */
+            set.volume = (uint8_t)clamp((int32_t)vol_level() + (k == B_OCTUP ? 1 : -1), 1, 8);
+            plat_store_save(OBJ_SETTINGS, &set, sizeof set);
+            ui.redraw_band = 1;
+            if (ann_on()) {
+                char t[16];
+                t[0] = 0;
+                text_cat(t, "VOLUME ");
+                int_text((int32_t)set.volume, t + 7);
+                ann_say(t, 0, ANN_NOW);
+            }
+        } else if (game_on() && (k == B_SEQ || k == B_PLAY || (set.mode == KM_HILO && (k == B_OCTDN || k == B_OCTUP)))) {
                                          /* a game's: SEQ picks, PLAY plays (not their pedals); HIGH OR LOW's answers */
             game_button(k, now);
             pedal_used |= bit;
@@ -613,6 +644,7 @@ static void input(void)
             }
         } else if (k == B_HOME) {
             ui.redraw_band = 1;
+            ui.home_at = now | 1u;
         } else if (PEDAL[k]) {
             pedal_used &= ~bit;          /* pressed: a tap, unless the knobs are turned before it is let go */
         }
@@ -778,6 +810,8 @@ static void lights(void)
             if (PEDAL[b] && (pd_get(PEDAL[b] - 1u) == 1u || (pd_get(PEDAL[b] - 1u) == 2u && (now / 250u) % 2u == 0u)))
                 b_lit |= 1u << b;
     }
+    if (vol_open(ui.btn, now))          /* the VOLUME open: OCT- and OCT+ lit, to press */
+        b_lit |= 1u << B_OCTDN | 1u << B_OCTUP;
     if (set.octave < 0)
         b_lit |= 1u << B_OCTDN;
     if (set.octave > 0)
@@ -1149,7 +1183,13 @@ static void band_draw(void)
         }
     if (ui.kpic && now < ui.msg_until)   /* a knob turned: its picture there instead */
         knob_pic(ui.kpic - 1u);
-    if (ui.btn >> B_HOME & 1u) {         /* HOME held: the grown-ups' numbers */
+    if ((ui.btn >> B_HOME & 1u) && vol_open(ui.btn, now)) {   /* HOME held a second: the VOLUME, a bar of eight */
+        uint32_t v = vol_level(), b;
+        kf_text(BAND_X, 6, "VOLUME", 6, 2);
+        for (b = 0; b < 8u; b++)         /* (OCT- and OCT+ move it) */
+            cv_rect(BAND_X + (int32_t)b * 20, 30 + (7 - (int32_t)b) * 2, 16, 20 - (7 - (int32_t)b) * 2,
+                    b < v ? 0xFFFFu : c565(rgb_mix(c->rgb, 0x000000u, 0.35f)));
+    } else if (ui.btn >> B_HOME & 1u) {  /* HOME held: the grown-ups' numbers */
         char n[12];
         t[0] = 0;
         text_cat(t, "V" WAVE_VERSION "  ");
@@ -1231,7 +1271,12 @@ void app_frame(void)
     }
     {                                    /* the band: the name for a moment, a message, HOME held, or a game; else
                                             the lines */
+        static int vol_was;
         uint8_t on = (ui.btn >> B_HOME & 1u) || now < ui.band_until || game_on();
+        if (vol_open(ui.btn, now) != vol_was) {   /* (the VOLUME opening or closing: the band again) */
+            vol_was = vol_open(ui.btn, now);
+            ui.redraw_band = 1;
+        }
         if (on && (ui.redraw_band || !ui.band_shown || (ui.btn >> B_HOME & 1u && now - ui.fps_at < 20u))) {
             ui.redraw_band = 0;
             band_draw();
@@ -1438,6 +1483,8 @@ int app_expect(const char *what, int *got)
         *got = set.mode == KM_GUESS ? gm.g_target : set.mode == KM_FOLLOW ? (int)song_key(gm.f_song, gm.f_pos)
              : set.mode == KM_COPY  ? gm.m_seq[gm.m_pos % COPY_MAX]
              : set.mode == KM_HILO  ? gm.h_up : -1;   /* (HIGH OR LOW: 1 up, 0 down) */
+    else if (!strcmp(what, "volume"))   /* the grown-ups' VOLUME, 1 .. 8 */
+        *got = (int32_t)vol_level();
     else if (!strcmp(what, "groove"))   /* the beat to play over (HOME + PRESET): 0 none */
         *got = ui.groove;
     else if (!strcmp(what, "loop"))     /* LOOP: LP_* (0 empty, 1 the count-in, 2 recording, 3 looping, 4 a layer, 5 stopped) */

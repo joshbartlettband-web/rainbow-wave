@@ -532,3 +532,20 @@ expect beat 0
 turn ALGO 9
 wait 30
 expect groove 0
+# the grown-ups' VOLUME: HOME held a second, then OCT- or OCT+ (a quick HOME + OCT is still the octave)
+expect volume 6
+press HOME
+wait 1100
+tap OCT-
+tap OCT-
+release HOME
+wait 30
+expect volume 4
+expect octave 1
+press HOME
+wait 1100
+tap OCT+
+release HOME
+wait 30
+expect volume 5
+

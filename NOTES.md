@@ -103,6 +103,11 @@ pattern on a big flat face (Fire Truck's stripe, the bus's) can look wrong there
   sample at a time, with stmlib's state variable filter; the sustain modes left out. CHORDS' beat plays them
   (`beat_block`), and a short high snare is the count-in's click (`wt_click` from the main loop, `wt_drum` from the
   render). Each drum is worked only while it still sounds (`*_live`).
+- The grown-ups' VOLUME, as in Rainbow mode (its kid.c `KID_VOL_CAP`): MASTER at most `VOL_CAP[set.volume - 1]`,
+  1 to 8, about 3 dB a step, 6 (half) to start, applied in `app_render`. HOME held `VOL_HOLD_MS` (a second), then OCT-
+  / OCT+; the band shows a bar of eight and OCT- and OCT+ light. It's saved at once (not waiting for SAVE).
+  `set.volume` sits in settings_t's old padding, so settings saved before it load as they were (its 0 reads as the
+  default); the `_Static_assert` on the size keeps it so.
 - Beats to play over (HOME + PRESET, `groove_step` in app.c; not saved: none at power-on): 24, four bars each, written
   by `app/tools/grooves.py` into `app/dsp/grooves.h` (run it after changing one). Each lane is bars 1 to 3 then bar 4,
   the fill (the beat's own, or a snare turn on its last four steps); the bass is one bar's rhythm in A minor moved

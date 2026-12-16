@@ -112,7 +112,10 @@ across the keys now and then.
 
 ![Unicorn on the screen, with V0.1, 62 FPS and TWO CORES at the top](img/unicorn.png "Holding HOME")
 
-For grown-ups: hold HOME to see the version, the frame rate and whether both of the FM-1's cores are running. Rainbow
+For grown-ups: hold HOME to see the version, the frame rate and whether both of the FM-1's cores are running. Keep
+holding it for a second and the band shows VOLUME: press OCT- or OCT+ to set how loud MASTER can go, eight steps
+about 3 dB apart, half way to start, as in Rainbow mode. It's kept at once, even through a power-off, so small ears
+are safe whatever happens to the MASTER knob. Rainbow
 Wave plays four of its eight voices on the second core.
 
 ## Who made it
