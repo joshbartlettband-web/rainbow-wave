@@ -817,7 +817,8 @@ void wt_drop_b(void)
         buf_b[0][i] = buf_b[1][i] = 0.0f;
 }
 
-/* The beat: a bar of sixteen steps a groove (GROOVE: the drums' lanes and a bass line), round and round. LOFI is
+/* The beat: four bars of sixteen steps a groove (GROOVE, from tools/grooves.py: the drums' lanes, bars 1 to 3 and a
+ * fill for bar 4, and a bass that walks four bars of chords on the white keys), round and round. LOFI is
  * CHORDS' (slow and swung, its bass on each bar's root: wt_beat_roots); the rest are for playing over (wt_beat_style,
  * HOME + PRESET in app.c), more today's than Rainbow mode's: boom bap, trap, house, breaks, slide, dembow, drum and
  * bass, afrobeats, jersey club, garage, amapiano, baile funk, dancehall, new jack swing. The drums are Plaits' 808 kick, snare and hi-hat (drums.c); a clap is the snare all noise, an open
@@ -828,41 +829,10 @@ void wt_drop_b(void)
 typedef struct {
     const char *name;
     uint8_t bpm, swing, by8, is808;      /* tempo; swing in hundredths of a step, on 16ths (or eighths: by8); the bass */
-    const char *kick, *snare, *clap, *hat, *rim;
-    uint8_t bass[16];
+    const char *kick, *snare, *clap, *hat, *rim;   /* bars 1 to 3, then bar 4: 32 characters */
+    uint8_t bass[64];                    /* all four bars */
 } groove_t;
-static const groove_t GROOVE[] = {
-    {"LOFI", 78, 36, 1, 0, "x.....x.........", "....x.......x...", 0, "x.x.x.x.x.x.x.x.", 0,
-     {2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1}},
-    {"BOOM BAP", 90, 14, 0, 0, "x.....x...x.x...", "....x.......x...", 0, "x.x.x.x.x.x.x.o.", 0,
-     {33, 0, 0, 0, 0, 0, 33, 0, 0, 0, 40, 0, 43, 0, 0, 0}},
-    {"TRAP", 140, 0, 0, 1, "x......x..x.....", "........x.......", "........x.......", "x.x.x.xrx.x.x.t.", 0,
-     {33, 1, 1, 1, 1, 1, 1, 36, 1, 1, 40, 1, 1, 1, 1, 1}},
-    {"HOUSE", 124, 0, 0, 0, "x...x...x...x...", 0, "....x.......x...", "x.o.x.o.x.o.x.o.", 0,
-     {0, 0, 36, 0, 0, 0, 36, 0, 0, 0, 41, 0, 0, 0, 43, 0}},
-    {"BREAKS", 132, 6, 0, 0, "x.x.......xx....", "....x..x.x..x..x", 0, "x.x.x.x.x.x.x.x.", 0,
-     {36, 0, 0, 0, 0, 0, 0, 36, 0, 0, 43, 0, 0, 0, 40, 0}},
-    {"SLIDE", 142, 0, 0, 1, "x......x..x...x.", "........x.....x.", 0, "x..x..x.x..x.t.x", 0,
-     {40, 1, 1, 1, 1, 1, 38, 1, 1, 1, 36, 1, 1, 1, 33, 1}},
-    {"DEMBOW", 96, 0, 0, 0, "x...x...x...x...", "...x..x....x..x.", 0, "x.x.x.x.x.x.x.x.", 0,
-     {45, 0, 0, 45, 0, 0, 45, 0, 40, 0, 0, 40, 0, 0, 40, 0}},
-    {"DRUM AND BASS", 172, 0, 0, 0, "x.........x.....", "....x.......x...", 0, "x.x.x.x.x.x.x.xx", "...x.......x....",
-     {33, 1, 1, 1, 1, 1, 1, 1, 36, 1, 1, 1, 40, 1, 38, 1}},
-    {"AFROBEATS", 104, 8, 0, 0, "x.....x.x.....x.", 0, "....x.......x...", "x.xxx.xxx.xxx.x.", "...x..x....x..x.",
-     {45, 0, 0, 45, 0, 0, 0, 0, 43, 0, 0, 43, 0, 0, 40, 0}},
-    {"JERSEY CLUB", 140, 0, 0, 0, "x..x..x.x..x..x.", 0, "....x.......x...", "x.x.x.x.x.x.x.x.", 0,
-     {33, 0, 0, 33, 0, 0, 33, 0, 40, 0, 0, 40, 0, 0, 43, 0}},
-    {"GARAGE", 132, 12, 0, 0, "x.........x.....", "....x.......x...", 0, "..o...o...o...o.", "...x..x..x....x.",
-     {45, 0, 0, 0, 0, 0, 45, 0, 0, 0, 43, 0, 0, 0, 40, 0}},
-    {"AMAPIANO", 112, 4, 0, 1, "x...x...x...x...", 0, "....x.......x...", "x.xxx.xxx.xxx.xx", "...x..x....x.x..",
-     {33, 0, 0, 36, 0, 0, 40, 0, 0, 0, 38, 0, 36, 0, 0, 0}},
-    {"BAILE FUNK", 130, 0, 0, 1, "x..x...x..x.x...", 0, "...x..x....x..x.", 0, 0,
-     {36, 0, 0, 36, 0, 0, 0, 36, 0, 0, 36, 0, 36, 0, 0, 0}},
-    {"DANCEHALL", 100, 6, 0, 0, "x..x....x..x....", "......x.......x.", 0, "x.x.x.x.x.x.x.x.", "..x...x...x...x.",
-     {40, 0, 0, 40, 0, 0, 0, 0, 38, 0, 0, 38, 0, 0, 0, 0}},
-    {"NEW JACK", 104, 25, 0, 0, "x..x..x...x..x..", "....x.......x...", "....x.......x...", "x.x.x.x.x.x.x.x.", 0,
-     {36, 0, 0, 36, 0, 0, 41, 0, 43, 0, 0, 40, 0, 0, 38, 0}},
-};
+#include "grooves.h"                     /* (tools/grooves.py) */
 #define NGROOVES (sizeof GROOVE / sizeof GROOVE[0])
 static volatile int beat_on;
 static volatile float beat_bpm = 78.0f;
@@ -944,10 +914,11 @@ void wt_drum(uint32_t which, float accent)   /* the render: a drum now; 0 kick, 
 
 static int lane_hit(const char *lane, uint32_t i) { return lane && lane[i] && lane[i] != '.'; }
 
-static void beat_step(const groove_t *g, uint32_t i, float step)   /* a sixteenth begins: its hits, its bass */
+static void beat_step(const groove_t *g, uint32_t s4, float step)   /* a sixteenth of the four bars begins */
 {
-    uint32_t b = g->bass[i], root = b == 2u;
-    int strong = (i & 3u) == 0u;
+    uint32_t i = (s4 >= 48u ? 16u : 0u) + s4 % 16u;   /* (the lanes: bars 1 to 3, then bar 4's fill) */
+    uint32_t b = g->bass[s4], root = b == 2u;
+    int strong = (s4 & 3u) == 0u;
     if (lane_hit(g->kick, i))
         wt_drum(0u, strong ? 0.75f : 0.5f);
     if (lane_hit(g->snare, i))
@@ -958,7 +929,7 @@ static void beat_step(const groove_t *g, uint32_t i, float step)   /* a sixteent
         wt_drum(3u, 0.35f);
     if (lane_hit(g->hat, i)) {
         char h = g->hat[i];
-        wt_drum(h == 'o' ? 5u : 2u, strong ? 0.55f : (i & 1u) ? 0.25f : 0.4f);
+        wt_drum(h == 'o' ? 5u : 2u, strong ? 0.55f : (s4 & 1u) ? 0.25f : 0.4f);
         hat_more = h == 'r' ? 1u : h == 't' ? 2u : 0u;   /* a roll: the rest of it inside the step */
         hat_gap = (uint32_t)(step / (float)(hat_more + 1u));
         hat_wait = hat_gap;
@@ -985,9 +956,9 @@ static void beat_block(float *l, float *r, uint32_t n)
         click_done = click_req;
         wt_drum(3u, click_acc);
     }
-    if (beat_restart) {
+    if (beat_restart) {                  /* the loop's top (two bars): bar 1 or bar 3, whichever is nearer */
         beat_restart = 0;
-        beat_steps = 0;
+        beat_steps = (beat_steps + 16u) / 32u * 32u;
         beat_left = 0.0f;
     }
     if (!beat_on && !kick_live && !snare_live && !hat_live && !click_live && !clap_live && bass_e < 1e-4f)
@@ -995,7 +966,7 @@ static void beat_block(float *l, float *r, uint32_t n)
     for (i = 0; i < n; i++) {
         float v = 0.0f;
         if (beat_on && (beat_left -= 1.0f) <= 0.0f) {   /* a sixteenth begins */
-            uint32_t k = beat_steps++ % 16u;
+            uint32_t k = beat_steps++ % 64u;
             int late = g->by8 ? (k & 2u) != 0u : (k & 1u) != 0u;   /* (swung: the first of each pair long) */
             beat_left += step + (late ? -1.0f : 1.0f) * (g->by8 ? sw * 0.5f : sw);
             beat_step(g, k, step);

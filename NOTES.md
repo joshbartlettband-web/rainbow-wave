@@ -103,13 +103,16 @@ pattern on a big flat face (Fire Truck's stripe, the bus's) can look wrong there
   sample at a time, with stmlib's state variable filter; the sustain modes left out. CHORDS' beat plays them
   (`beat_block`), and a short high snare is the count-in's click (`wt_click` from the main loop, `wt_drum` from the
   render). Each drum is worked only while it still sounds (`*_live`).
-- Beats to play over (HOME + PRESET, `groove_step` in app.c; not saved: none at power-on): wt.c's `GROOVE`, a bar of
-  sixteen steps each, drum lanes (kick, snare, clap, hat with open hats and rolls, rim) and a bass line in C / A minor.
-  LOFI first is CHORDS' own; then BOOM BAP, TRAP, HOUSE, BREAKS, SLIDE (Josh's name for it, not DRILL), DEMBOW, DRUM
-  AND BASS, AFROBEATS, JERSEY CLUB, GARAGE, AMAPIANO, BAILE FUNK, DANCEHALL, NEW JACK (Josh asked for them more
-  today's than Rainbow mode's, with dance, rap, hip hop and breaks). TRAP, SLIDE, AMAPIANO and BAILE FUNK's bass is an 808
-  (`is808`: a sine dropping into its note, ringing, driven). Under LOOP the beat runs at LOOP_BPM and `wt_beat_top`
-  starts its bar at the loop's top. A game turns it off; CHORDS sets LOFI back (`beat_set`).
+- Beats to play over (HOME + PRESET, `groove_step` in app.c; not saved: none at power-on): 24, four bars each, written
+  by `app/tools/grooves.py` into `app/dsp/grooves.h` (run it after changing one). Each lane is bars 1 to 3 then bar 4,
+  the fill (the beat's own, or a snare turn on its last four steps); the bass is one bar's rhythm in A minor moved
+  along the white keys by a four-chord progression (Am F C G and the like), so every note is a white key. LOFI first
+  is CHORDS' own. Then BOOM BAP, TRAP, HOUSE, BREAKS, SLIDE (Josh's name for it, not DRILL), DEMBOW, DRUM AND BASS,
+  AFROBEATS, JERSEY CLUB, GARAGE, AMAPIANO, BAILE FUNK, DANCEHALL, NEW JACK, and a second set: PHONK, CHILLHOP,
+  FOOTWORK, TECHNO, MOOMBAHTON, GO GO, BOUNCE, ELECTRO, BIG BEAT, LATIN TRAP (Josh asked for them more today's than
+  Rainbow mode's, with dance, rap, hip hop and breaks). `is808`: a sine dropping into its note, ringing, driven. Under
+  LOOP the beat runs at LOOP_BPM and `wt_beat_top` puts it at bar 1 or 3, whichever is nearer, at the loop's top (the
+  loop is two bars). A game turns it off; CHORDS sets LOFI back (`beat_set`).
 - Engines beside the wavetable (`WE_*` in wt.h; `SNDX` in crew.c gives a sound its engine and two numbers): FM, a sine
   phase-modulated by another at a ratio (e1), its index (e2; negative: hardest at the table's start) following the
   place in the table, so the envelope, SHAPE and WIGGLE move it as they move a wave; CHIP, the table read at the

@@ -30,7 +30,7 @@ art, and their sounds are recipes in `app/dsp/crew.c`. Every sound is made in co
 | KNOB 4 · RING | How long a note rings after it's let go. |
 | OCT- and OCT+ | Two octaves down or up. The button stays lit while you're away from the middle. |
 | SAVE | Keeps the friend, the knobs and the octave. Lit when there's something to keep. |
-| HOME + PRESETS | A beat to play over: fourteen, from BOOM BAP, TRAP and HOUSE to AMAPIANO and JERSEY CLUB, or none. |
+| HOME + PRESETS | A beat to play over: 24 four-bar beats, from BOOM BAP, TRAP and HOUSE to AMAPIANO, PHONK and BIG BEAT, or none. |
 | HOME (held) | For grown-ups: the version, the frame rate and whether both cores are running. |
 
 The pedals, ALGORITHM's ways to play and games, and the colors are on the site's

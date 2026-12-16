@@ -68,10 +68,12 @@ whistle at one end of the knob and a gust at the other. The knobs move them the 
 the screen still draws their waves. CHORDS' beat is now an 808-style kick, snare and hi-hat, ported from Mutable
 Instruments' Plaits.
 
-Hold HOME and turn PRESETS for a beat to play over: BOOM BAP, TRAP, HOUSE, BREAKS, SLIDE, DEMBOW, DRUM AND BASS,
-AFROBEATS, JERSEY CLUB, GARAGE, AMAPIANO, BAILE FUNK, DANCEHALL or NEW JACK, each at its own tempo with its own bass line (an 808 that slides for trap, SLIDE, amapiano and baile funk), and NO BEAT at
-the start. The bass lines stay on the white keys, so anything you play fits. Under LOOP the beat locks to the loop:
-the same tempo, its bar starting at the loop's top. A game turns it off.
+Hold HOME and turn PRESETS for a beat to play over, 24 of them and NO BEAT at the start. The first set is BOOM BAP,
+TRAP, HOUSE, BREAKS, SLIDE, DEMBOW, DRUM AND BASS, AFROBEATS, JERSEY CLUB, GARAGE, AMAPIANO, BAILE FUNK, DANCEHALL and
+NEW JACK; the second PHONK, CHILLHOP, FOOTWORK, TECHNO, MOOMBAHTON, GO GO, BOUNCE, ELECTRO, BIG BEAT and LATIN TRAP.
+Each is four bars at its own tempo, with a drum fill in the fourth, and a bass line that walks through four chords and
+stays on the white keys, so anything you play fits (an 808 that slides in the trap-style ones). Under LOOP the beat
+locks to the loop: the same tempo, its bars starting at the loop's top. A game turns it off.
 
 Every friend has a buddy too: a second wavetable under its own, another friend's, picked by hand for what the friend's
 sound needs. Ducky's is Pink Ducky's breathy flute, Boombox has T-Rex's growl an octave down, Unicorn Star's bell an
