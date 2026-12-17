@@ -1270,3 +1270,13 @@ B	b
 FIVE	five
 -IVE	ive
 -VE	ve
+# each friend's waves, by name (tools/wave_names.py)
+ROOT	root
+POWER	power
+SUS2	sus2
+MAJOR	major
+OPEN	open
+SEVENTH	seventh
+MAJ SEVEN	maj seven
+ADD NINE	add nine
+BIG CHORD	big chord

@@ -65,7 +65,14 @@ and Firefly are FM: one sine wave pushing another, at ratios like 3.5 to 1, so t
 the note the way a real bell's do. Robot and Rocket are CHIP: their chords run up and round 28 or 40 times a second,
 like an old game machine. Owl, Morning Glory and Helicopter are AIR: breath through a filter tuned to the note, a
 whistle at one end of the knob and a gust at the other. The knobs move them the same way they move a wavetable, and
-the screen still draws their waves. CHORDS' beat is now an 808-style kick, snare and hi-hat, ported from Mutable
+the screen still draws their waves.
+
+Ten friends talk, each saying a word as it plays: Ladybug "red", Fox "orange", Chick "yellow", Frog "green", Whale
+"blue", Rainbow "indigo", Princess Ducky "violet", Bee "b", Octopus "eight" and Starfish "five". The words are the
+ones Texas Instruments' talking toys used, as Mutable Instruments' Plaits keeps them, laid along each friend's
+wavetable, so every key says the word on its own note. KNOB 1 picks where in the word a note starts, KNOB 2 how fast
+it's said. Green Granny and Lion Cub play a whole chord from one key, in perfect tune; KNOB 1 goes from a single note
+through power chords and sevenths to a big full chord. CHORDS' beat is now an 808-style kick, snare and hi-hat, ported from Mutable
 Instruments' Plaits.
 
 Hold HOME and turn PRESETS for a beat to play over, 24 of them and NO BEAT at the start. The first set is BOOM BAP,

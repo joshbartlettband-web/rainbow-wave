@@ -198,6 +198,37 @@ static float g_say(uint32_t h, float t, const float *p)
     return a * a;
 }
 float wt_say_seconds(const wt_sound_t *s) { return s->p ? SAY_SECONDS[(uint32_t)s->p[0] % SAY_N] : 0.5f; }
+/* the chord friends, after Plaits' chord engine but on a table: a wave that is a whole chord. The table's note is three
+ * octaves under the key (octave -3), so its 8th harmonic is the key's note and the chord's notes are harmonics of it, in
+ * tune exactly (just intonation): 8 the root, 9 the second, 10 the third, 12 the fifth, 14 the blue seventh, 15 the
+ * major seventh, 16 the octave, 18 the ninth, 20 the tenth. Each note brings its own overtones, softer up the series
+ * (p[0]: how soft). Along the table, from one note to the biggest chord (minor ones can't be made this way: their
+ * third isn't a harmonic of the root's) */
+static const uint8_t CHORD[10][6] = {{8}, {8, 16}, {8, 12, 16}, {8, 9, 12}, {8, 10, 12}, {8, 12, 20},
+                                     {8, 10, 12, 14}, {8, 10, 12, 15}, {8, 10, 12, 18}, {8, 10, 12, 16, 20, 24}};
+static float chord_amp(uint32_t c, uint32_t h, float soft)
+{
+    uint32_t i;
+    float a = 0.0f;
+    for (i = 0; i < 6u && CHORD[c][i]; i++)
+        if (h % CHORD[c][i] == 0u) {     /* this note's overtone h / m */
+            float k = (float)(h / CHORD[c][i]);
+            a += fm_expf(-soft * fm_logf(k));
+        }
+    return a;
+}
+static float g_chord(uint32_t h, float t, const float *p)
+{
+    float c = t * 9.0f, f;
+    uint32_t i = (uint32_t)c;
+    if (i >= 9u)
+        return chord_amp(9u, h, p[0]);
+    f = c - (float)i;
+    return chord_amp(i, h, p[0]) * (1.0f - f) + chord_amp(i + 1u, h, p[0]) * f;
+}
+static const float P_CHORD_GOSPEL[] = {1.1f}, P_CHORD_ORGAN[] = {1.5f};
+#define S_CHORD_GOSPEL SND(0, g_chord, P_CHORD_GOSPEL, .005f, .2f, 1.0f, .25f, .45f, .15f, 6.5f, .03f, -3)   /* Green Granny: gospel chords */
+#define S_CHORD_ORGAN SND(0, g_chord, P_CHORD_ORGAN, .003f, .1f, 1.0f, .12f, .45f, .2f, 6.0f, .03f, -3)     /* Lion Cub: organ chords */
 #define SAY(i) static const float P_SAY_##i[] = {i}
 SAY(0); SAY(1); SAY(2); SAY(3); SAY(4); SAY(5); SAY(6); SAY(7); SAY(8); SAY(9);
 /* each: a quick start, held while the key is, a short release; the word at its own pace (SWOOSH: faster or slower) */

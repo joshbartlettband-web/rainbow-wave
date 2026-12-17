@@ -127,6 +127,14 @@ pattern on a big flat face (Fire Truck's stripe, the bus's) can look wrong there
   table (`wt_engine`); on VOWELS or PICTURE the table plays. FM: Butterfly, Star (its own S_CHIME), Ladybug, Fish,
   Seahorse, Firefly. CHIP: Robot, Rocket. AIR: Owl, Morning Glory, Helicopter. A voice's FM phases, CHIP count and
   AIR filter are in `voice_t` (`mph`, `arp`, `as1`, `as2`, `arng`).
+- Speaking friends (WE_SAY): `app/tools/speech_words.py` decodes ten of Plaits' LPC10 words (MIT; TI's) and writes
+  `app/dsp/speech_words.h`: each word as 16 moments, each the LPC filter's response at the harmonics of a G3. crew.c's
+  `g_say` builds the table from it; a note runs through it once at the word's pace (`wt_say_seconds`, SWOOSH scales
+  it; `v->arp` counts the samples). The formants move with the pitch played (a table can't hold them still), so the
+  words are clearest round the middle of the keys. Their buddies start at 0.
+- Chord friends (`g_chord` in crew.c, after Plaits' chord engine): a table three octaves under the key, the chord's
+  notes its harmonics 8 to 24, in just intonation; KNOB 1 from ROOT to BIG CHORD. No minor chords: a minor third isn't
+  a harmonic of the root. Green Granny and Lion Cub.
 - A knob turned draws what it does in the band's corner (`knob_pic` in app.c), for as long as its word is up: KNOB 1
   the wave a note starts on (`wt_frame`), KNOB 2 that wave faint and the one it swooshes to, KNOB 3 the wobble, KNOB 4
   the note's loudness with RING's tail.
