@@ -17,7 +17,9 @@ one would install beside the old one instead of updating it.
 ## The tie to Rainbow mode
 
 The crew is all of Rainbow mode's friends, 102 of them: Rainbow Wave's first fourteen in their places, then Rainbow
-mode's own order. The ones Rainbow mode draws after TV and film characters are left out on purpose and replaced by
+mode's own order. Then Rainbow Wave's own, 107 in all: Office Dad, Bagpipe, Skateboard, Silly Goose and Cool Sun
+(`app/tools/own_friends.py` draws them; new ones go at the end so saved friends keep their places). Josh's note: Rainbow
+mode's friends are a starting point, not a rule. Rainbow Wave should look and sound like itself. The ones Rainbow mode draws after TV and film characters are left out on purpose and replaced by
 Rainbow mode's own original stand-ins (its STAND_INS: Fox for Red Pup, Spider for Web Hero and so on); keep it that way.
 
 `app/tools/crew_art.py` makes the pictures (`app/crew_art.h`, sixteen colours each, two pixels a byte), the crew list

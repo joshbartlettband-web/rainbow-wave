@@ -395,6 +395,18 @@ static const float P_KAZOO[] = {500, 1500, 2500, 600, 1700, 2600, 120, .1f};
 static const float P_ROCKORGAN[] = {1, 1, 1, .8f, .5f, .8f, .3f, .4f, .5f};
 #define S_ROCKORGAN SND(0, g_organ, P_ROCKORGAN, .003f, .1f, 1.0f, .1f, .4f, .3f, 7.0f, .05f, 0)   /* a rock star's organ */
 
+/* Rainbow Wave's own friends (tools/own_friends.py) */
+static const float P_EPIANO[] = {2, .5f, 3, .2f, .35f};
+#define S_ELEVATOR SNDX(0, g_bell, P_EPIANO, .002f, 1.2f, .3f, .5f, .6f, -.6f, 4.5f, .02f, 0, WE_FM, 1.0f, -3.0f)   /* Office Dad: the electric piano of the music in the lift (FM) */
+static const float P_BAGPIPE[] = {650, 1500, 3200, 760, 1750, 3400, 80, .25f};
+#define S_BAGPIPE SND(0, g_vowel, P_BAGPIPE, .03f, .2f, 1.0f, .1f, .3f, .3f, 0.0f, 0.0f, 0)   /* Bagpipe: the chanter, nasal and buzzing, steady (its buddy hums the drone) */
+static const float P_GRIND[] = {1.5f, 5.0f, 1};
+#define S_GRIND SND(g_fold, 0, P_GRIND, .002f, .5f, .6f, .2f, .7f, -.5f, 0.0f, 0.0f, -1)   /* Skateboard: a gritty punk guitar */
+static const float P_HONK[] = {700, 1100, 2500, 450, 900, 2300, 100, .15f};
+#define S_HONK SND(0, g_vowel, P_HONK, .005f, .25f, .5f, .1f, 0.0f, .8f, 9.0f, .08f, 0)   /* Silly Goose: a honk, wobbling */
+static const float P_SUNNY[] = {.25f, .08f, .9f, .3f, 3, 8};
+#define S_SUNNY SND(0, g_saw, P_SUNNY, .12f, .8f, .8f, .8f, .1f, .6f, 4.0f, .02f, 0)   /* Cool Sun: a warm, wide synth, slow to rise */
+
 /* the first fourteen, as they were */
 #define S_DUCKY {ducky, 0, 0.005f, 0.25f, 0.6f, 0.25f, 0.1f, 0.6f, 5.0f, 0.04f, 0, 0}
 #define S_KITTY {0, kitty, 0.04f, 0.4f, 0.7f, 0.35f, 0.0f, 0.9f, 4.5f, 0.05f, 0, 0}

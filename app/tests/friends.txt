@@ -1529,3 +1529,78 @@ key 14 up
 expect peak_db_min -40
 expect peak_db_max -12
 wait 300
+# OFFICE DAD
+turn PRESET 1
+wait 400
+expect friend 102
+peakreset
+key 7 down 127
+key 11 down 127
+key 14 down 127
+wait 900
+key 7 up
+key 11 up
+key 14 up
+expect peak_db_min -40
+expect peak_db_max -12
+wait 300
+# BAGPIPE
+turn PRESET 1
+wait 400
+expect friend 103
+peakreset
+key 7 down 127
+key 11 down 127
+key 14 down 127
+wait 900
+key 7 up
+key 11 up
+key 14 up
+expect peak_db_min -40
+expect peak_db_max -12
+wait 300
+# SKATEBOARD
+turn PRESET 1
+wait 400
+expect friend 104
+peakreset
+key 7 down 127
+key 11 down 127
+key 14 down 127
+wait 900
+key 7 up
+key 11 up
+key 14 up
+expect peak_db_min -40
+expect peak_db_max -12
+wait 300
+# SILLY GOOSE
+turn PRESET 1
+wait 400
+expect friend 105
+peakreset
+key 7 down 127
+key 11 down 127
+key 14 down 127
+wait 900
+key 7 up
+key 11 up
+key 14 up
+expect peak_db_min -40
+expect peak_db_max -12
+wait 300
+# COOL SUN
+turn PRESET 1
+wait 400
+expect friend 106
+peakreset
+key 7 down 127
+key 11 down 127
+key 14 down 127
+wait 900
+key 7 up
+key 11 up
+key 14 up
+expect peak_db_min -40
+expect peak_db_max -12
+wait 300

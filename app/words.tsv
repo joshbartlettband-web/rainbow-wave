@@ -103,6 +103,11 @@ SCHOOL BUS	school bus
 HELICOPTER	helicopter
 HOT DOG	hot dog
 GOLD DUCKY	gold ducky
+OFFICE DAD	office dad
+BAGPIPE	bagpipe
+SKATEBOARD	skateboard
+SILLY GOOSE	silly goose
+COOL SUN	cool sun
 SHAPE	shape
 SWOOSH	swoosh
 WAVE	wave
@@ -1280,3 +1285,54 @@ SEVENTH	seventh
 MAJ SEVEN	maj seven
 ADD NINE	add nine
 BIG CHORD	big chord
+# each friend's waves, by name (tools/wave_names.py)
+MONDAY	monday
+COFFEE	coffee
+MEMO	memo
+STAPLER	stapler
+CUBICLE	cubicle
+ELEVATOR	elevator
+DAD JOKE	dad joke
+TIE	tie
+INBOX	inbox
+MEETING	meeting
+COPY ROOM	copy room
+WATER COOL	water cool
+DESK CHAIR	desk chair
+FRIDAY	friday
+WEEKEND	weekend
+TARTAN	tartan
+HIGHLAND	highland
+PUFF	puff
+SQUEEZE	squeeze
+DRONE	drone
+REED	reed
+CHANTER	chanter
+MIST	mist
+HILLTOP	hilltop
+GLEN	glen
+PIPER	piper
+SKIRL	skirl
+BIG BREATH	big breath
+AMAZING	amazing
+DECK	deck
+PUSH	push
+OLLIE	ollie
+KICKFLIP	kickflip
+GRIND	grind
+RAIL	rail
+HALF PIPE	half pipe
+DROP IN	drop in
+SLAM	slam
+RAD	rad
+GNARLY	gnarly
+SHRED	shred
+AIR	air
+SKATE PARK	skate park
+GOOFY	goofy
+HONK HONK	honk honk
+LOUD HONK	loud honk
+BIG FLAP	big flap
+SUPER HONK	super honk
+SHADES	shades
+SO COOL	so cool

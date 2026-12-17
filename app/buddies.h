@@ -1,7 +1,7 @@
 /* Made by tools/buddies.py from buddies.txt: do not edit. Each friend's hand-picked buddy, in PRESET's order:
  * {whose table (the crew's index), octave + 2, level 0..32, moves (WB_*), detune in cents, pace 0..32, place 0..32} */
 #pragma once
-static const uint8_t BUDDY_PICK[102][7] = {
+static const uint8_t BUDDY_PICK[107][7] = {
     {14, 2, 10, 1, 6, 8, 8},   /* DUCKY */
     {79, 3, 8, 0, 0, 10, 16},   /* KITTY */
     {16, 1, 10, 0, 0, 10, 16},   /* POM-POM */
@@ -104,4 +104,9 @@ static const uint8_t BUDDY_PICK[102][7] = {
     {52, 2, 9, 2, 0, 10, 16},   /* HELICOPTER */
     {65, 2, 9, 0, 8, 10, 16},   /* HOT DOG */
     {20, 1, 10, 0, 0, 10, 16},   /* GOLD DUCKY */
+    {79, 2, 8, 0, 6, 10, 16},   /* OFFICE DAD */
+    {82, 1, 16, 3, 0, 10, 16},   /* BAGPIPE */
+    {23, 1, 10, 1, 10, 10, 16},   /* SKATEBOARD */
+    {100, 2, 8, 0, 12, 10, 16},   /* SILLY GOOSE */
+    {94, 2, 12, 1, 14, 10, 16},   /* COOL SUN */
 };

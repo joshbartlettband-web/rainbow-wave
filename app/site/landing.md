@@ -1,7 +1,7 @@
 # Rainbow Wave
 
-Rainbow Wave turns the M-VAVE FM-1 into a wavetable synth for kids, with 102 friends from
-[Rainbow mode](https://joshbartlettband-web.github.io/felucca-rainbow/). Each friend is a wave that changes shape as
+Rainbow Wave turns the M-VAVE FM-1 into a wavetable synth for kids, with 107 friends: 102 from
+[Rainbow mode](https://joshbartlettband-web.github.io/felucca-rainbow/) and five of its own. Each friend is a wave that changes shape as
 the note plays: Ducky's quack narrows, Kitty goes "mee-ow", Boombox opens from a round bass into a buzz. The screen
 shows the friend's whole wave as a rainbow landscape, and the part that's playing lights up white.
 
@@ -10,7 +10,8 @@ shows the friend's whole wave as a rainbow landscape, and the part that's playin
 This is version {{VERSION}}, an early one: it hasn't been tried on many FM-1s yet. You install it at your own risk, and
 the installer can put M-VAVE's own firmware back.
 
-This build is a try. All of Rainbow mode's friends are here, 102 of them, each modelled in 3D and spinning all the
+This build is a try. All of Rainbow mode's friends are here, 102 of them, plus five new ones (Office Dad, Bagpipe, Skateboard,
+Silly Goose and Cool Sun), each modelled in 3D and spinning all the
 way round in the rainbow lines: their own colors where the light falls, the rainbow in their shadows. The lines fill
 the screen and answer the notes: they swell with the sound and run faster for higher ones.
 The friends blink now and then, and sing along: their mouths open with the sound, wide at every new

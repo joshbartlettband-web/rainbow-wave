@@ -4,7 +4,8 @@
 #pragma once
 #include "wt.h"
 
-#define CREW_N 102u                      /* (crew_list.h: CREW_LIST_N) */
+#define CREW_N 107u                      /* (crew_list.h: CREW_LIST_N) */
+#define CREW_OLD 102u                    /* how many there were when settings were first saved (app.c settings_t) */
 typedef struct {
     const char *name;
     uint32_t rgb;                        /* the friend's colour, 0xRRGGBB */

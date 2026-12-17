@@ -1,7 +1,7 @@
 /* Made by tools/wave_names.py from wave_names.txt: do not edit. Each friend's 16 waves, by name, in PRESET's
  * order: wave 1 (KNOB 1 all the way down) to wave 16. */
 #pragma once
-static const char *const WAVE_NAMES[102][16] = {
+static const char *const WAVE_NAMES[107][16] = {
     {"BATH TIME", "RUBBER", "SPLISH", "SPLASH", "BUBBLES", "PADDLE", "PUDDLE", "SHINY BEAK", "WADDLE", "FLAP FLAP", "HONK", "BIG HONK", "LOUD DUCK", "QUACK", "QUACK QUACK", "MEGA QUACK"},   /* DUCKY */
     {"MEW", "LITTLE MEW", "PURR", "BELL COLLAR", "MEOW", "YARN BALL", "POUNCE", "WHISKERS", "TAIL SWISH", "MEE-OW", "HISS", "BIG MEOW", "ZOOMIES", "SCRATCH", "CATNIP", "NAP TIME"},   /* KITTY */
     {"POM", "POM POM", "BOUNCE", "HOP", "FLUFF", "TUFT", "SPOTS", "ROLL", "TUMBLE", "FUZZBALL", "BOING", "CHEER", "HOORAY", "JINGLE", "JANGLE", "FLOOF"},   /* POM-POM */
@@ -104,4 +104,9 @@ static const char *const WAVE_NAMES[102][16] = {
     {"CHOP", "WHIRL", "BLADES", "LIFT", "HOVER", "SPIN", "UP UP", "CLOUDS", "SWOOP", "ZOOM", "RESCUE", "WIND", "TOP SPEED", "SKY HIGH", "LAND", "ROTOR"},   /* HELICOPTER */
     {"BUN", "MUSTARD", "KETCHUP", "RELISH", "GRILL", "SIZZLE", "BALLPARK", "PICNIC", "KAZOO", "HONK", "HOOT", "SILLY", "BUZZ BUZZ", "PARADE", "FOOT LONG", "YUM"},   /* HOT DOG */
     {"SHINE", "GOLD", "TREASURE", "CROWN", "JEWEL", "GLIMMER", "GLOW", "ROCK ON", "ARENA", "AMP UP", "STAGE", "SOLO", "ENCORE", "LEGEND", "GOLDEN QUACK", "SUPERSTAR"},   /* GOLD DUCKY */
+    {"MONDAY", "COFFEE", "MEMO", "STAPLER", "CUBICLE", "ELEVATOR", "DAD JOKE", "TIE", "INBOX", "MEETING", "LUNCH", "COPY ROOM", "WATER COOL", "DESK CHAIR", "FRIDAY", "WEEKEND"},   /* OFFICE DAD */
+    {"TARTAN", "HIGHLAND", "PUFF", "SQUEEZE", "DRONE", "REED", "CHANTER", "MIST", "HILLTOP", "GLEN", "PARADE", "PIPER", "MARCH", "SKIRL", "BIG BREATH", "AMAZING"},   /* BAGPIPE */
+    {"DECK", "ROLL", "PUSH", "OLLIE", "KICKFLIP", "GRIND", "RAIL", "HALF PIPE", "DROP IN", "CARVE", "SLAM", "RAD", "GNARLY", "SHRED", "AIR", "SKATE PARK"},   /* SKATEBOARD */
+    {"HONK", "WADDLE", "FLAP", "GOOFY", "HISS", "PUDDLE", "SPLASH", "TUMBLE", "HONK HONK", "SILLY", "WIBBLE", "WOBBLE", "CHASE", "LOUD HONK", "BIG FLAP", "SUPER HONK"},   /* SILLY GOOSE */
+    {"DAWN", "WARM", "GLOW", "SUNNY", "SHADES", "CHILL", "BEACH", "WAVES", "SUNBEAM", "GOLDEN", "SMILE", "SUMMER", "HOT", "BLAZE", "SUNSET", "SO COOL"},   /* COOL SUN */
 };

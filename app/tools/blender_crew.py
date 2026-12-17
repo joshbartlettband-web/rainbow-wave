@@ -1548,6 +1548,111 @@ def goldducky():
     return parts
 
 
+# ------------------------------------------------- Rainbow Wave's own ---
+def officedad():
+    """Office Dad: glasses, a moustache, a blue shirt and red tie, a mug of coffee"""
+    parts = [blob((0, 0.26, 0), (0.32, 0.34, 0.30), painted(SKIN, (smile(0, 0.04, 0.24, 0.07), INK))),
+             blob((0, 0.46, -0.05), (0.33, 0.18, 0.29), HAIR),
+             rod((0, 0.0, 0), (0, -0.14, 0), 0.12, SKIN),
+             blob((0, -0.44, 0), (0.46, 0.34, 0.30), painted(LBLUE, (lambda x, y, z: x > 0.32, BLUE))),
+             blob((-0.10, -0.15, 0.20), (0.09, 0.07, 0.05), WHITE, axis=(0, 0, 1), ang=0.5),
+             blob((0.10, -0.15, 0.20), (0.09, 0.07, 0.05), WHITE, axis=(0, 0, 1), ang=-0.5),
+             rod((0, -0.16, 0.25), (0, -0.50, 0.29), 0.045, RED, r2=0.07),                   # the tie
+             blob((0, 0.12, 0.29), (0.13, 0.045, 0.04), HAIR),                               # the moustache
+             rod((0.40, -0.36, 0.0), (0.44, -0.52, 0.18), 0.09, LBLUE),                        # his arm, and the mug
+             rod((0.46, -0.66, 0.26), (0.46, -0.42, 0.26), 0.10, WHITE), blob((0.46, -0.42, 0.26), (0.08, 0.02, 0.08), BROWN),
+             ring((0.58, -0.54, 0.26), 0.06, 0.02, WHITE, to=(0, 0, 1)), blob((0.38, -0.54, 0.30), (0.06, 0.06, 0.06), SKIN)]
+    for s in (1, -1):
+        parts.append(blob((s * 0.32, 0.26, 0), (0.05, 0.08, 0.05), SKIN))                   # ears
+        parts.append(ring((s * 0.12, 0.30, 0.29), 0.09, 0.018, SLATE, to=(0, 0, 1)))       # glasses
+        parts += eye((s * 0.12, 0.30, 0.25), 0.055, (s * 0.15, 0, 1))
+    parts.append(rod((-0.03, 0.30, 0.30), (0.03, 0.30, 0.30), 0.015, SLATE))
+    parts += cheeks((-0.22, 0.22), 0.16, 0.25, r=0.05)
+    return parts
+
+
+def bagpipe():
+    """Bagpipe: a plaid bag with a face, three drones with gold tips, a cord and tassel, a chanter and a blowpipe"""
+    face = lambda x, y, z: z > 0.25 and abs(x) < 0.30 and -0.48 < y < -0.06
+    bag = painted(RED, (face, RED), (lambda x, y, z: abs(math.sin(y * 11)) < 0.12, YELLOW),
+                  (lambda x, y, z: abs(math.sin(x * 9)) < 0.15 or abs(math.sin(y * 9 + 1)) < 0.15, DGREEN))
+    parts = [blob((0, -0.28, 0), (0.55, 0.42, 0.40), bag)]
+    for x0, x1, top in ((-0.28, -0.46, 0.44), (0.0, -0.04, 0.60), (0.28, 0.48, 0.40)):
+        parts.append(rod((x0, 0.05, -0.08), (x1, top, -0.10), 0.045, BROWN))
+        parts.append(blob((x1, top + 0.03, -0.10), (0.07, 0.05, 0.07), GOLD))
+    parts += [rod((-0.38, 0.30, -0.09), (0.38, 0.28, -0.09), 0.015, RED), blob((0.20, 0.18, -0.09), (0.03, 0.08, 0.03), RED),
+              rod((0.34, -0.58, 0.18), (0.50, -0.78, 0.24), 0.05, BROWN),               # the chanter
+              rod((-0.48, -0.12, 0.10), (-0.74, 0.04, 0.16), 0.035, BROWN)]             # the blowpipe
+    parts += whites([(-0.13, -0.18, 0.36), (0.13, -0.18, 0.36)], 0.08, 0.05)
+    parts += grin(0, -0.36, 0.37, 0.09)
+    parts += cheeks((-0.26, 0.26), -0.30, 0.34)
+    return parts
+
+
+def skateboard():
+    """Skateboard: a purple deck kicked up, a lightning bolt and a face on it, silver trucks, teal wheels"""
+    a = 0.35
+    u, v = np.array([math.cos(a), math.sin(a), 0.0]), np.array([-math.sin(a), math.cos(a), 0.0])
+    def deck(x, y, z):
+        p = np.array([x, y + 0.1, 0.0])
+        s_, t_ = p @ u, p @ v
+        if z > 0 and abs(t_) > 0.18:
+            return LILAC
+        if z > 0 and abs(s_ - 0.05) < 0.30 and abs(t_ - 0.8 * (s_ - 0.05) * (1 if s_ < 0.05 else -1) * 0.3) < 0.05:
+            return YELLOW
+        return PURPLE
+    c = np.array([0, -0.10, 0.0])
+    parts = [blob(tuple(c), (0.80, 0.24, 0.07), deck, axis=(0, 0, 1), ang=a)]
+    for s in (1, -1):
+        parts += eye_white(tuple(c + u * s * 0.40 + v * 0.04 + (0, 0, 0.03)), 0.10, (s * 0.1, 0.05, 1), 0.06)
+        w = c + u * s * 0.50 - v * 0.22                      # a truck under the deck, two wheels on its axle
+        parts.append(rod(tuple(w + v * 0.12), tuple(w), 0.035, SILVER))
+        parts.append(rod(tuple(w + (0, 0, -0.16)), tuple(w + (0, 0, 0.16)), 0.02, SILVER))
+        for t in (1, -1):
+            parts.append(rod(tuple(w + (0, 0, t * 0.12)), tuple(w + (0, 0, t * 0.22)), 0.09, TEAL))   # the wheels
+    parts += grin(0.0, -0.16, 0.06, 0.08)
+    return parts
+
+
+def sillygoose():
+    """Silly Goose: a white goose honking, wings up, one big eye and one small, a tongue out"""
+    parts = [blob((0.10, -0.38, 0), (0.42, 0.28, 0.30), painted(WHITE, (lambda x, y, z: y < -0.56, PALE))),
+             blob((0.50, -0.20, 0), (0.16, 0.12, 0.10), WHITE, axis=(0, 0, 1), ang=0.7),        # the tail, up
+             rod((-0.18, -0.28, 0), (-0.26, 0.28, 0), 0.10, WHITE),                                # the neck
+             blob((-0.26, 0.38, 0), (0.17, 0.15, 0.15), WHITE),
+             rod((-0.38, 0.38, 0), (-0.66, 0.38, 0), 0.06, ORANGE, r2=0.035),                     # the beak, open
+             rod((-0.38, 0.32, 0), (-0.60, 0.29, 0), 0.04, ORANGE, r2=0.025),
+             blob((-0.56, 0.32, 0), (0.06, 0.025, 0.035), ROSE)]                                 # its tongue
+    sing_at((-0.62, 0.34, 0), 0.05, n=(-1, 0, 0), front=0.0)
+    for s in (1, -1):
+        parts.append(blob((0.12, -0.12, s * 0.30), (0.30, 0.10, 0.06), PALE, axis=(0, 0, 1), ang=0.7))   # wings up
+        parts.append(rod((0.02 + 0.16 * (s > 0), -0.62, 0.10 * s), (0.02 + 0.16 * (s > 0), -0.74, 0.10 * s), 0.03, ORANGE))
+        parts.append(blob((-0.04 + 0.16 * (s > 0), -0.76, 0.10 * s), (0.10, 0.025, 0.07), ORANGE))
+    parts += eye_white((-0.30, 0.44, 0.12), 0.075, (-0.4, 0.1, 1), 0.045)             # (one big eye,
+    parts += eye_white((-0.30, 0.44, -0.12), 0.05, (-0.4, 0.1, -1), 0.03)             #  one small)
+    parts += cheeks((-0.34,), 0.32, 0.13, r=0.04)
+    return parts
+
+
+def coolsun():
+    """Cool Sun: a yellow sun in black shades, a big grin, gold and orange rays all round that flare while it sings"""
+    parts = [blob((0, -0.06, 0), (0.44, 0.44, 0.34), YELLOW),
+             blob((0, 0.04, 0.30), (0.36, 0.09, 0.06), BLACK, rough=0.08),                      # the shades
+             blob((-0.14, 0.0, 0.31), (0.13, 0.08, 0.05), BLACK, rough=0.08),
+             blob((0.14, 0.0, 0.31), (0.13, 0.08, 0.05), BLACK, rough=0.08),
+             rod((-0.20, 0.07, 0.36), (-0.12, 0.10, 0.36), 0.012, SKY), rod((0.08, 0.07, 0.36), (0.16, 0.10, 0.36), 0.012, SKY)]
+    for k in range(12):
+        a = 2 * math.pi * k / 12
+        d = np.array([math.cos(a), math.sin(a), 0.0])
+        base = np.array([0, -0.06, 0]) + d * 0.40
+        parts.append(glows(rod(tuple(base), tuple(base + d * 0.30), 0.09, GOLD if k % 2 else ORANGE, r2=0.01),
+                           lambda x, y, z: (255, 246, 160) if math.hypot(x, y + 0.06) > 0.62 else None))   # (their
+                                                                                             # tips flare while it sings)
+    parts += grin(0, -0.24, 0.31, 0.14, colour=RUST, r=0.022, n=9)
+    parts += cheeks((-0.28, 0.28), -0.18, 0.28)
+    return parts
+
+
 HAND = {"PINK DUCKY": pinkducky, "GIRAFFE": giraffe, "GOO": goo, "GOOBERT": goobert, "SPOTTY PUP": spottypup,
         "FUZZY": fuzzy, "BIG BLUE": bigblue, "SCISSORS": scissors, "GHOST": ghost, "SPIDER": spider,
         "BUTTERFLY": butterfly, "FROG": frog, "ROBOT": robot, "RAINBOW": rainbow, "PRINCESS DUCKY": princessducky,
@@ -1564,4 +1669,6 @@ HAND = {"PINK DUCKY": pinkducky, "GIRAFFE": giraffe, "GOO": goo, "GOOBERT": goob
         "SHEEP": sheep, "SHARK": shark, "SEAHORSE": seahorse, "STARFISH": starfish, "SNAIL": snail,
         "CATERPILLAR": caterpillar, "FIREFLY": firefly, "TRICERATOPS": triceratops, "STEGOSAURUS": stegosaurus,
         "PIZZA": pizza, "DONUT": donut, "BANANA": banana, "TRAIN": train, "FIRE TRUCK": firetruck,
-        "SCHOOL BUS": schoolbus, "HELICOPTER": helicopter, "HOT DOG": hotdog, "GOLD DUCKY": goldducky}
+        "SCHOOL BUS": schoolbus, "HELICOPTER": helicopter, "HOT DOG": hotdog, "GOLD DUCKY": goldducky,
+        "OFFICE DAD": officedad, "BAGPIPE": bagpipe, "SKATEBOARD": skateboard, "SILLY GOOSE": sillygoose,
+        "COOL SUN": coolsun}

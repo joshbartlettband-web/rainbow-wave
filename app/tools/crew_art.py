@@ -12,7 +12,8 @@ Writes, all committed (the release builder needs neither Rainbow mode nor PIL):
                    sound (dsp/crew.c's S_* recipes, chosen here after its sound in Rainbow mode)
   words.tsv        the names for the screen reader, added below the ones already there
 
-Rainbow Wave's first fourteen keep their places (a saved friend stays the same), then Rainbow mode's own order:
+Rainbow Wave's first fourteen keep their places (a saved friend stays the same), then Rainbow mode's own order, then
+Rainbow Wave's own (own_friends.py):
 
   RAINBOW_DIR=../felucca-rainbow python3 app/tools/crew_art.py      (from the top)
 """
@@ -26,6 +27,8 @@ if not os.environ.get("RAINBOW_DIR"):
 ROOT = Path(os.environ["RAINBOW_DIR"]).resolve()
 sys.path.insert(0, str(ROOT / "tools"))
 import gen_kid_art as g  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import own_friends  # noqa: E402
 
 FIRST = ["DUCKY", "KITTY", "POM-POM", "WOBBLE", "STRETCH", "QUEEN BUTTERFLY", "PEACOCK", "AXOLOTL", "COOL DUCKY",
          "UNICORN", "APRIL", "FLYTRAP", "NIGHT LIGHT", "BOOMBOX"]
@@ -56,12 +59,15 @@ SOUND = {
     "TRICERATOPS": "S_TUBA", "STEGOSAURUS": "S_RASPY", "PIZZA": "S_MARIMBA", "DONUT": "S_WIDEPAD",
     "BANANA": "S_BOING", "TRAIN": "S_CHUG", "FIRE TRUCK": "S_SIREN", "SCHOOL BUS": "S_TOMS",
     "HELICOPTER": "S_WHOOSH", "HOT DOG": "S_KAZOO", "GOLD DUCKY": "S_ROCKORGAN",
+    "OFFICE DAD": "S_ELEVATOR", "BAGPIPE": "S_BAGPIPE", "SKATEBOARD": "S_GRIND", "SILLY GOOSE": "S_HONK",
+    "COOL SUN": "S_SUNNY",                                                # (Rainbow Wave's own: own_friends.py)
 }
 SPOKEN = {"POM-POM": "pom pom", "T-REX": "t rex"}
 BAND = {"DUCKY": 0xFFD82E, "KITTY": 0xFF9CC8, "POM-POM": 0xFF6EB4, "WOBBLE": 0x50C85A, "STRETCH": 0xFF8C1E,
         "QUEEN BUTTERFLY": 0x3CB4DC, "PEACOCK": 0x2EB8A6, "AXOLOTL": 0xFF9CB8, "COOL DUCKY": 0x3880F4,
         "UNICORN": 0xC88CFF, "APRIL": 0xC88C50, "FLYTRAP": 0x8CDC3C, "NIGHT LIGHT": 0x9658E2,
-        "BOOMBOX": 0xEC3440}                                               # (the first fourteen's own, chosen by hand)
+        "BOOMBOX": 0xEC3440,                                               # (the first fourteen's own, chosen by hand)
+        "SKATEBOARD": 0x9658E2, "SILLY GOOSE": 0xFF8424}                   # (and where the commonest is the outline)
 KEY = 0xF81F                                                               # see-through
 
 
@@ -79,7 +85,7 @@ def crew():
         out.append((name, f))
     art = dict(out)
     rest = [(n, f) for n, f in out if n not in FIRST]
-    return [(n, art[n]) for n in FIRST] + rest
+    return [(n, art[n]) for n in FIRST] + rest + own_friends.own_icons(g)   # (then Rainbow Wave's own)
 
 
 def pack(im):

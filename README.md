@@ -1,7 +1,7 @@
 # Rainbow Wave
 
-A firmware for the M-VAVE FM-1 that turns it into a wavetable synth for kids, with 102 friends from
-[Rainbow mode](https://github.com/joshbartlettband-web/felucca-rainbow). Each friend is a wave that changes shape as
+A firmware for the M-VAVE FM-1 that turns it into a wavetable synth for kids, with 107 friends: 102 from
+[Rainbow mode](https://github.com/joshbartlettband-web/felucca-rainbow) and five of its own. Each friend is a wave that changes shape as
 the note plays. The screen shows the friend's whole wave as a rainbow landscape, back to front, and the wave that's
 playing lights up white.
 
@@ -15,8 +15,9 @@ memory and doesn't read other firmwares' projects or samples.
 ## The crew
 
 All 102 of Rainbow mode's friends, starting with Ducky, Kitty, Pom-Pom, Wobble, Stretch, the Queen Butterfly,
-Peacock, Axolotl, Cool Ducky, Unicorn, April, Flytrap, Night Light and Boombox. Their pictures come from Rainbow mode's
-art, and their sounds are recipes in `app/dsp/crew.c`. Every sound is made in code; there are no recordings.
+Peacock, Axolotl, Cool Ducky, Unicorn, April, Flytrap, Night Light and Boombox, then Rainbow Wave's own: Office Dad,
+Bagpipe, Skateboard, Silly Goose and Cool Sun. Their pictures come from Rainbow mode's art (the last five drawn here,
+in `app/tools/own_friends.py`), and their sounds are recipes in `app/dsp/crew.c`. Every sound is made in code; there are no recordings.
 
 ## Playing it
 

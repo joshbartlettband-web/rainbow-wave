@@ -1,5 +1,5 @@
 /* Made by tools/crew_art.py: do not edit. The crew in PRESET's order: F(name, the band's colour, sound) */
-#define CREW_LIST_N 102u
+#define CREW_LIST_N 107u
 #define CREW_LIST \
     F("DUCKY", 0xFFD82Eu, S_DUCKY), \
     F("KITTY", 0xFF9CC8u, S_KITTY), \
@@ -102,4 +102,9 @@
     F("SCHOOL BUS", 0xFFDA29u, S_TOMS), \
     F("HELICOPTER", 0xEE3441u, S_WHOOSH), \
     F("HOT DOG", 0xE6B273u, S_KAZOO), \
-    F("GOLD DUCKY", 0xFFB218u, S_ROCKORGAN),
+    F("GOLD DUCKY", 0xFFB218u, S_ROCKORGAN), \
+    F("OFFICE DAD", 0x62A1EEu, S_ELEVATOR), \
+    F("BAGPIPE", 0xEE3441u, S_BAGPIPE), \
+    F("SKATEBOARD", 0x9658E2u, S_GRIND), \
+    F("SILLY GOOSE", 0xFF8424u, S_HONK), \
+    F("COOL SUN", 0xFFDA29u, S_SUNNY),

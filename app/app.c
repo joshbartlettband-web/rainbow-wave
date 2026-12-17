@@ -7,6 +7,8 @@
  * OCT+ move an octave; SAVE keeps it all; HOME held shows the grown-ups' numbers. The screen is the friend's band
  * and its wavetable as a rainbow landscape, the line that plays lit white. The second core plays four of the eight
  * voices (Album's way: fm1-base's plat_cpu2_*). */
+#include <stddef.h>
+#include <string.h>
 #include "fastmath.h"
 #include "wt.h"
 #include "fx.h"
@@ -31,12 +33,16 @@ typedef struct {
     uint8_t table;                       /* the friend's table: its own, vowels, its picture (HOME held, KNOB 3; WT_*) */
     uint8_t sub;                         /* the sub oscillator (HOME + ALGORITHM): 0 .. KNOB_STEPS */
     uint8_t mode;                        /* how the keys play (ALGORITHM): KM_* */
-    uint8_t buddy[CREW_N][7];            /* each friend's buddy, as BUDDY_PICK (buddies.h): whose table, octave + 2,
-                                            level, moves, detune, pace, place; hand-picked to start */
+    uint8_t buddy[CREW_OLD][7];          /* each friend's buddy, as BUDDY_PICK (buddies.h): whose table, octave + 2,
+                                            level, moves, detune, pace, place; hand-picked to start (buddy_of) */
     uint8_t volume;                      /* the grown-ups' VOLUME, 1 .. 8: how loud MASTER can go (0 from a save made
                                             before it: in the struct's old padding, so those load as they were) */
+    uint8_t buddy_new[CREW_N - CREW_OLD][7];   /* the buddies of the friends added since (after the old end: a save
+                                                  made before them loads, and these start as picked) */
 } settings_t;
-_Static_assert(sizeof(settings_t) == 732u, "VOLUME sits in the old padding: old saved settings still load");
+#define SET_OLD_SIZE 732u                /* a save from before the new friends */
+_Static_assert(offsetof(settings_t, buddy_new) == SET_OLD_SIZE - 1u, "the old saved settings are the start of these");
+static uint8_t *buddy_of(uint32_t f);
 /* the grown-ups' VOLUME, as in Rainbow mode: MASTER at most this at 1 .. 8 (Q12, 4096 full), about 3 dB a step; 6, half,
  * to start. HOME held a second, then OCT- or OCT+ */
 #define VOL_DEF 6u
@@ -166,8 +172,10 @@ static void settings_defaults(void)
     set.bg = set.fill = set.table = set.sub = set.mode = 0;
     set.volume = VOL_DEF;
     for (i = 0; i < CREW_N * 7u; i++)
-        set.buddy[i / 7u][i % 7u] = BUDDY_PICK[i / 7u][i % 7u];
+        buddy_of(i / 7u)[i % 7u] = BUDDY_PICK[i / 7u][i % 7u];
 }
+
+static uint8_t *buddy_of(uint32_t f) { return f < CREW_OLD ? set.buddy[f] : set.buddy_new[f - CREW_OLD]; }
 
 static int buddy_ok(const uint8_t *b)
 {
@@ -178,12 +186,18 @@ static int buddy_ok(const uint8_t *b)
 static void settings_load(void)
 {
     uint32_t i, bad = 0;
-    if (plat_store_load(OBJ_SETTINGS, &set, sizeof set) != (int)sizeof set || set.magic != SET_MAGIC)
+    int got = plat_store_load(OBJ_SETTINGS, &set, sizeof set);
+    if (got == (int)SET_OLD_SIZE)        /* (a save from before the new friends: theirs as picked) */
+        for (i = CREW_OLD; i < CREW_N; i++)
+            memcpy(buddy_of(i), BUDDY_PICK[i], 7u);
+    else if (got != (int)sizeof set)
+        bad = 1;
+    if (set.magic != SET_MAGIC)
         bad = 1;
     for (i = 0; i < 4u; i++)
         bad |= set.knob[i] > KNOB_STEPS;
     for (i = 0; !bad && i < CREW_N; i++)
-        bad |= !buddy_ok(set.buddy[i]);
+        bad |= !buddy_ok(buddy_of(i));
     if (bad || set.friend >= CREW_N || set.octave < -2 || set.octave > 2 || set.one_core > 1u || set.bg >= BG_N ||
         set.fill >= FILL_N || set.table >= WT_TABLES || set.sub > KNOB_STEPS || set.mode >= KM_N)
         settings_defaults();
@@ -200,7 +214,7 @@ static void knobs_to_engine(void)
 
 static void buddy_apply(void)            /* the friend's buddy's settings to the engine (its table: sound_build) */
 {
-    const uint8_t *b = set.buddy[set.friend];
+    const uint8_t *b = buddy_of(set.friend);
     wt_buddy((float)b[2] / KNOB_STEPS, (int32_t)b[1] - 2, (float)b[4], b[3], (float)b[5] / KNOB_STEPS,
              (float)b[6] / KNOB_STEPS);
 }
@@ -221,7 +235,7 @@ static void sound_build(void)
                                             picture, the table plays) */
     wt_sub((float)set.sub / KNOB_STEPS);
     wt_build(&CREW[set.friend].sound);
-    wt_buddy_build(&CREW[set.buddy[set.friend][0]].sound);
+    wt_buddy_build(&CREW[buddy_of(set.friend)[0]].sound);
     buddy_apply();
 }
 
@@ -690,7 +704,7 @@ static void input(void)
             app_say(MODE_NAME[set.mode], "");
             ui.mode_pic_until = ui.msg_until;
         } else if (k == EN_K4 && (btn >> B_HOME & 1u)) {   /* HOME held, KNOB 4: how much of the buddy */
-            uint8_t *b = set.buddy[set.friend];
+            uint8_t *b = buddy_of(set.friend);
             char t[8];
             b[2] = (uint8_t)clamp((int32_t)b[2] + e, 0, KNOB_STEPS);
             set_dirty = 1;
@@ -1386,7 +1400,7 @@ const char *app_param_group(uint32_t g)
 
 int32_t app_param_get(uint32_t i)
 {
-    const uint8_t *b = set.buddy[set.friend];
+    const uint8_t *b = buddy_of(set.friend);
     uint32_t k, same = 1;
     switch (i) {
     case P_FRIEND: return set.friend;
@@ -1411,7 +1425,7 @@ int32_t app_param_get(uint32_t i)
 
 int32_t app_param_set(uint32_t i, int32_t v)
 {
-    uint8_t *b = set.buddy[set.friend];
+    uint8_t *b = buddy_of(set.friend);
     uint32_t k;
     switch (i) {
     case P_FRIEND:
@@ -1508,7 +1522,7 @@ int app_expect(const char *what, int *got)
     else if (!strcmp(what, "beat"))     /* CHORDS' beat on */
         *got = gm.c_beat;
     else if (!strcmp(what, "buddy"))    /* the friend's buddy's level */
-        *got = set.buddy[set.friend][2];
+        *got = buddy_of(set.friend)[2];
     else if (!strcmp(what, "mouth"))    /* the face's mouth: 0 shut, 1 a little open, 2 wide */
         *got = (int)screen_mouth();
     else if (!strncmp(what, "fx", 2))   /* fxN: pedal N's flavour */
