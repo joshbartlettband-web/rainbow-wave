@@ -65,6 +65,12 @@ pattern on a big flat face (Fire Truck's stripe, the bus's) can look wrong there
   (`face_fx`). Eyes are parts made by `eye()` and its kin; a mouth is wherever `smile()`, `mouth()`, `grin()` or
   `sing_at()` put one. `app.c` lays a patch over the unpacked friend and keeps what it covered (`sc_keep`, 2,048
   bytes in the pool) to put back. A new friend's mouth needs a `sing_at()` if nothing else records one.
+- Some friends glow while they sing: a fourth patch (`SCULPT_FX` 3) with the lit colors of any part made with
+  `glows()`, put on while a note sounds and dropped for a moment now and then, like a candle. Pumpkin's face, Firefly's
+  tail, Rocket's flame, Night Light's egg and Scientist's flask. Firefly's is the biggest (1,439 points); a friend's
+  blink, mouth and glow together must fit in `sc_keep`.
+- On the screen a friend is drawn on the wave lines, and the dark between its lines is its own color half sunk into
+  the line's dark (`screen_strip`), so it reads as itself with the waves running over it.
 - A friend with no mouth sings with notes instead (issue #1, as Rainbow mode does): `sing_notes_tick`/`_draw` in
   app.c, from the head that `screen_head` finds each frame, when `screen_has_mouth` says its mouth patches are empty.
   Eleven are left like that: Flytrap, Scissors, Butterfly, Pumpkin (its grin is carved), Ladybug (a black face: an

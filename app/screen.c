@@ -55,12 +55,13 @@ static int32_t sc_n = -1, sc_foot;      /* the friend unpacked (SCULPT_FOR's ind
 static uint8_t sc_buf[SCULPT_UNPACKED] PLAT_POOL;   /* its sculpt, unpacked: per slice its pieces, per piece x, z and
                                                        SCULPT_ANG of [distance, direction, colour << 4 | tilt] */
 static uint32_t sc_row[SCULPT_ROWS];     /* where each slice starts in sc_buf */
-/* the face: a blink and a singing mouth are patches of colour over the friend (SCULPT_FX: 0 the eyes shut, 1 the
-   mouth a little open, 2 wide). Each byte a patch changes is kept here first, to put back when it is taken off */
+/* the face: a blink, a singing mouth and a glow are patches of colour over the friend (SCULPT_FX: 0 the eyes shut,
+   1 the mouth a little open, 2 wide, 3 what glows lit: Pumpkin's face, Firefly's tail, Rocket's flame). Each byte a patch changes is kept here first, to put back when it is taken off */
 #define SC_KEEP 2048u
 static uint16_t sc_keep_at[SC_KEEP] PLAT_POOL;
 static uint8_t sc_keep[SC_KEEP] PLAT_POOL;
-static uint32_t sc_kept, sc_face;        /* how many kept; what is on now (bit 0 the blink, bits 1-2 the mouth) */
+static uint32_t sc_kept, sc_face;        /* how many kept; what is on now (bit 0 the blink, bits 1-2 the mouth, bit 3
+                                            the glow) */
 static struct {
     uint32_t sounding, kick_at;          /* the voices sounding; when the newest note began */
     uint32_t blink_at, seed;             /* the next blink; a little random for when */
@@ -100,6 +101,15 @@ static uint16_t shade565(uint16_t c, float f)
     uint32_t r = (uint32_t)((float)(c >> 11) * f), g = (uint32_t)((float)(c >> 5 & 63u) * f),
              b = (uint32_t)((float)(c & 31u) * f);
     return (uint16_t)(r << 11 | g << 5 | b);
+}
+
+static uint16_t mix565(uint16_t a, uint16_t b, float t)   /* a toward b by t */
+{
+    float u = 1.0f - t;
+    uint32_t r = (uint32_t)((float)(a >> 11) * u + (float)(b >> 11) * t),
+             g = (uint32_t)((float)(a >> 5 & 63u) * u + (float)(b >> 5 & 63u) * t),
+             bl = (uint32_t)((float)(a & 31u) * u + (float)(b & 31u) * t);
+    return (uint16_t)(r << 11 | g << 5 | bl);
 }
 
 static float atan2_turns(float y, float x)   /* the angle of (x, y), 0 .. 1 of a turn */
@@ -231,7 +241,7 @@ static void sculpt_unpack(int32_t n)
 
 static void sculpt_patch(uint32_t j)     /* one of the face's patches on (see SCULPT_FX) */
 {
-    const uint8_t *s = &SCULPT_FX[SCULPT_FX_AT[(uint32_t)sc_n * 3u + j]], *e = &SCULPT_FX[SCULPT_FX_AT[(uint32_t)sc_n * 3u + j + 1u]];
+    const uint8_t *s = &SCULPT_FX[SCULPT_FX_AT[(uint32_t)sc_n * 4u + j]], *e = &SCULPT_FX[SCULPT_FX_AT[(uint32_t)sc_n * 4u + j + 1u]];
     while (s + 4 <= e) {                 /* runs: slice, piece, first angle, count, then the colours two to a byte */
         uint32_t row = s[0], pc = s[1], a = s[2], cnt = s[3], i;
         s += 4;
@@ -248,7 +258,8 @@ static void sculpt_patch(uint32_t j)     /* one of the face's patches on (see SC
     }
 }
 
-static void sculpt_face(uint32_t want)   /* bit 0: eyes shut; bits 1-2: the mouth, 0 shut, 1 a little open, 2 wide */
+static void sculpt_face(uint32_t want)   /* bit 0: eyes shut; bits 1-2: the mouth, 0 shut, 1 a little open, 2 wide;
+                                            bit 3: lit */
 {
     if (sc_n < 0 || want == sc_face)
         return;
@@ -260,6 +271,8 @@ static void sculpt_face(uint32_t want)   /* bit 0: eyes shut; bits 1-2: the mout
         sculpt_patch(0);
     if (want >> 1 & 3u)
         sculpt_patch(want >> 1 & 3u);
+    if (want & 8u)
+        sculpt_patch(3);
     sc_face = want;
 }
 
@@ -278,7 +291,8 @@ static void sculpt_init(void)
 }
 
 /* the line's slice of the friend: each piece's edge turned round the figure's upright axis, the nearest wins, into
- * prof (screen pixels up) and tpix, lit by how each point faces the light; rb is the line's rainbow */
+ * prof (screen pixels up) and tpix, lit by how each point faces the light (in shade, its colour with the line's
+ * rainbow, rb, over it) */
 static void sculpt_row(int32_t d, float g, float ca, float sa, float *prof, uint16_t rb)
 {
     float v = (float)(SCULPT_ROWS - 1) + 8.0f - g * ((float)(SCULPT_ROWS - 1) + 42.0f);   /* (its own height) */
@@ -305,9 +319,12 @@ static void sculpt_row(int32_t d, float g, float ca, float sa, float *prof, uint
             float up = ((float)(q[2] & 15u) - 7.5f) * (1.0f / 7.5f);
             float flat = fm_sqrtf(fm_clampf(1.0f - up * up, 0.0f, 1.0f));
             float ox = sc_cos[q[1]] * flat, oz = sc_sin[q[1]] * flat;
-            float nx = ox * ca + oz * sa, nz = oz * ca - ox * sa, lam = -0.45f * nx + 0.89f * nz;
+            float nx = ox * ca + oz * sa, nz = oz * ca - ox * sa, lam = (-0.45f * nx + 0.89f * nz) * 0.85f + 0.4f * up;   /* (and a little from above) */
             uint16_t col = SCULPT_PAL[sc_n][q[2] >> 4];
-            lit[k] = lam > 0.15f ? shade565(col, 0.8f + 0.2f * lam) : shade565(rb, lam > -0.25f ? 0.85f : 0.6f);
+            lit[k] = lam > 0.15f ? shade565(col, 0.8f + 0.2f * lam)    /* in its shade, its own colour
+                                                                            dimmed with the line's rainbow over it:
+                                                                            the waves run across it, and it stays itself */
+                   : lam > -0.25f ? mix565(shade565(col, 0.75f), rb, 0.45f) : mix565(shade565(col, 0.55f), shade565(rb, 0.8f), 0.45f);
         }
         for (k = 0; k <= (int32_t)SCULPT_ANG; k++) {
             int32_t kk = k % (int32_t)SCULPT_ANG;
@@ -391,7 +408,8 @@ void screen_geom(const screen_in_t *i, float pos)
     if (sc_n < 0)
         return;
     {                                    /* the face: a blink every few seconds; singing, the mouth open with the sound,
-                                            wide for a moment at each new note */
+                                            wide for a moment at each new note; what glows lit while it sounds,
+                                            flickering a little like a candle */
         uint32_t want = 0;
         if (lv.blink_at == 0u || now > lv.blink_at + 150u) {   /* (the last one over: when the next is) */
             lv.seed = lv.seed * 1664525u + 1013904223u;
@@ -401,6 +419,8 @@ void screen_geom(const screen_in_t *i, float pos)
             want |= 1u;
         if (sounding)
             want |= (kick < 0.25f || level > 0.5f ? 2u : 1u) << 1;
+        if (sounding && ((now >> 6) * 2654435761u >> 28) > 2u)   /* (off for a moment now and then) */
+            want |= 8u;
         sculpt_face(want);
     }
     for (d = 0; d < nl; d++) {
@@ -521,7 +541,7 @@ void screen_geom(const screen_in_t *i, float pos)
 int screen_head(int32_t *x, int32_t *y) { *x = lv.head_x; *y = lv.head_y; return sc_n >= 0; }
 int screen_has_mouth(void)               /* the friend has a mouth that sings (SCULPT_FX), else notes rise */
 {
-    return sc_n >= 0 && SCULPT_FX_AT[(uint32_t)sc_n * 3u + 3u] != SCULPT_FX_AT[(uint32_t)sc_n * 3u + 1u];
+    return sc_n >= 0 && SCULPT_FX_AT[(uint32_t)sc_n * 4u + 3u] != SCULPT_FX_AT[(uint32_t)sc_n * 4u + 1u];
 }
 
 void screen_strip(uint16_t *px, int32_t y0, int32_t h)   /* rows y0 .. y0 + h - 1, into px (turned for the canvas) */
@@ -541,7 +561,11 @@ void screen_strip(uint16_t *px, int32_t y0, int32_t h)   /* rows y0 .. y0 + h - 
             if (y < end) {
                 int32_t a = y < y0 ? y0 : y, b = top > end ? end : top;
                 uint16_t p = tpix[d][x], *q = &px[(a - y0) * 240 + x];
-                uint16_t fc = solid && p != NONE ? swap16(p) : fsw[d];
+                uint16_t fc = p == NONE ? fsw[d] : solid ? swap16(p)    /* on the friend, the dark between
+                                                                               the lines is its own colour half
+                                                                               sunk into the line's: the waves run
+                                                                               over it and it stays itself */
+                    : swap16((uint16_t)(((p >> 1) & 0x7BEFu) + ((swap16(fsw[d]) >> 1) & 0x7BEFu)));
                 if (a == y) {
                     *q = p != NONE && tcol[d] != 0xFFFFu ? swap16(p) : lsw[d];
                     q += 240;

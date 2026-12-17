@@ -51,7 +51,7 @@ class Part:
     """a coloured part: a Blender object and its colour (an RGB, or a function of the screen's x, y, z)"""
 
     def __init__(self, obj, colour):
-        self.obj, self.colour, self.eye = obj, colour, False
+        self.obj, self.colour, self.eye, self.glow = obj, colour, False, None
 
     def rgb(self, p):
         if callable(self.colour) and FIT[3]:   # (fitted: the colour is the model's own, where it was built)
@@ -145,6 +145,13 @@ def sing_at(c, w, n=(0, 0, 1), front=-0.15):
     """a mouth at c (on or just inside the face), w wide each side of it, facing n; points further back along n than
     front are never part of it"""
     MOUTHS.append((np.array(c, float), float(w), unit(n), float(front)))
+
+
+def glows(part, lit):
+    """a part that lights up while a note sounds: lit is its colour lit (an RGB, or a function of x, y, z giving one,
+    or None where it stays as it is). The screen puts the lit colours on as a patch (face_fx's 3), like a mouth"""
+    part.glow = lit if callable(lit) else (lambda x, y, z: lit)
+    return part
 
 
 def as_eye(parts, g=(0, 0, 1)):
@@ -255,7 +262,8 @@ def coolducky():
 def kitty():
     """Kitty: an orange tabby's head, cream muzzle, pink nose, whiskers"""
     fur = painted(ORANGE, (lambda x, y, z: y > 0.12 and math.sin(x * 22) > 0.72, RUST),
-                  (lambda x, y, z: abs(x) > 0.44 and math.sin(y * 24) > 0.72, RUST))
+                  (lambda x, y, z: abs(x) > 0.44 and math.sin(y * 24) > 0.72, RUST),
+                  (lambda x, y, z: z < -0.15 and math.sin(math.atan2(x, -z) * 9) > 0.6, RUST))   # (and round the back)
     parts = [blob((0, -0.08, 0), (0.62, 0.50, 0.48), fur)]
     for s in (1, -1):
         parts.append(rod((s * 0.36, 0.26, 0), (s * 0.52, 0.64, 0), 0.20, ORANGE, r2=0.01))      # the ears
@@ -275,6 +283,15 @@ def pompom():
                   (lambda x, y, z: math.sin(x * 13 + 1) * math.sin(y * 11) * math.sin(z * 12 + 2) > 0.45, MINT),
                   (lambda x, y, z: y < -0.4, TEAL2))
     parts = [blob((0, 0.0, 0), (0.60, 0.58, 0.55), fur)]
+    for k in range(34):                                    # the fuzz all over it, as the icon's bumpy edge (not on the face)
+        y = 1 - 2 * (k + 0.5) / 34
+        a = k * 2.39996
+        d = np.array([math.sqrt(1 - y * y) * math.cos(a), y, math.sqrt(1 - y * y) * math.sin(a)])
+        if d[2] > 0.55 and abs(d[0]) < 0.6 and d[1] > -0.55:
+            continue
+        parts.append(blob(tuple(d * np.array([0.58, 0.56, 0.53])), (0.12, 0.12, 0.12), fur))
+    for x, tip in ((-0.07, (-0.15, 0.76, 0)), (0.0, (0.02, 0.79, 0)), (0.07, (0.16, 0.75, 0))):   # the tuft
+        parts.append(rod((x, 0.5, 0), tip, 0.05, TEAL, r2=0.01))
     for s in (1, -1):
         parts.append(blob((s * 0.25, -0.62, 0.12), (0.22, 0.12, 0.26), ORANGE))
         parts.append(blob((s * 0.36, -0.06, 0.43), (0.08, 0.05, 0.04), PINK))
@@ -301,7 +318,9 @@ def stretch():
     """Stretch: a jester out of a blue jack-in-the-box, on a spring"""
     boxc = painted(BLUE, (lambda x, y, z: z > 0.38 and abs(x) + abs(y + 0.52) * 1.2 < 0.14, YELLOW),
                    (lambda x, y, z: y > -0.32, DBLUE))
-    parts = [box((0, -0.53, 0), (0.42, 0.23, 0.42), 0.04, boxc)]
+    parts = [box((0, -0.53, 0), (0.42, 0.23, 0.42), 0.04, boxc),
+             rod((0.42, -0.50, 0), (0.54, -0.50, 0), 0.03, SILVER), rod((0.54, -0.50, 0), (0.54, -0.32, 0), 0.025, SILVER),
+             blob((0.58, -0.30, 0), (0.06, 0.05, 0.05), RED)]          # the crank
     for k in range(4):
         parts.append(ring((0, -0.25 + 0.08 * k, 0), 0.14, 0.03, SILVER))
     parts += [ring((0, 0.07, 0), 0.22, 0.07, YELLOW),                                         # the ruff
@@ -353,8 +372,8 @@ def peacock():
              blob((0, 0.12, 0.1), (0.12, 0.16, 0.12), painted(BLUE, (lambda x, y, z: z > 0.17 and abs(y - 0.16) < 0.05, WHITE))),
              rod((0, 0.10, 0.2), (0, 0.07, 0.31), 0.03, TAN, r2=0.004)]
     for x in (-0.08, 0.0, 0.08):
-        parts.append(rod((0, 0.27, 0.1), (x, 0.44, 0.1), 0.012, BLUE))
-        parts.append(blob((x, 0.45, 0.1), (0.035, 0.035, 0.035), GOLD))
+        parts.append(rod((0, 0.25, 0.1), (x * 1.6, 0.56, 0.08), 0.022, BLUE))
+        parts.append(blob((x * 1.6, 0.58, 0.08), (0.055, 0.055, 0.045), GOLD))
     for s in (1, -1):
         parts.append(rod((s * 0.08, -0.6, 0.05), (s * 0.08, -0.74, 0.05), 0.025, TAN))
         parts.append(blob((s * 0.08, -0.75, 0.1), (0.05, 0.02, 0.07), TAN))
@@ -447,7 +466,8 @@ def flytrap():
 def nightlight():
     """Night Light: a white spirit crowned with teal crystals, a teal egg on its belly"""
     parts = [blob((0, -0.42, 0), (0.36, 0.34, 0.30), painted(WHITE, (lambda x, y, z: y < -0.62, GREY))),
-             blob((0, -0.45, 0.2), (0.20, 0.24, 0.12), painted(MINT, (lambda x, y, z: math.sin(x * 30) * math.sin(y * 30) > 0.8, TEAL2))),
+             glows(blob((0, -0.45, 0.2), (0.20, 0.24, 0.12), painted(MINT, (lambda x, y, z: math.sin(x * 30) * math.sin(y * 30) > 0.8, TEAL2))),
+                   (210, 255, 245)),                                       # (its egg glows while it sings)
              blob((0, 0.08, 0), (0.42, 0.36, 0.36), painted(WHITE, (smile(0, -0.08, 0.3, 0.1), INK), (lambda x, y, z: y < -0.1, GREY)))]
     for ax, ay, az in ((-0.95, 0.30, 0), (0.95, 0.30, 0), (-0.6, 0.8, 0), (0.6, 0.8, 0), (0, 1, 0), (0, 0.7, -0.7), (-0.5, 0.5, -0.7), (0.5, 0.5, -0.7)):
         d = unit([ax, ay, az])
@@ -899,6 +919,7 @@ def slice_model(parts):
     cen = np.zeros((ROWS, LOOPS, 2))
     eye = np.zeros((ROWS, LOOPS, ANG), bool)
     lids = np.zeros((ROWS, LOOPS, ANG, 3))
+    lit = {}                                        # (slice, piece, angle): its colour lit (glows)
     phis = angles()
     for i, y in enumerate(ys):
         inside = np.zeros((n, n), bool)            # [z, x]
@@ -938,11 +959,18 @@ def slice_model(parts):
                         break
                 owner = 0 if owner is None else owner
                 cols[i, l, k] = parts[owner].rgb((pt.x, pt.y, pt.z))
+                if parts[owner].glow is not None:
+                    q = np.array((pt.x, pt.y, pt.z), float)
+                    if FIT[3]:
+                        q = FIT[0] + (q - FIT[0] - FIT[2]) / FIT[1]
+                    g = parts[owner].glow(*q)
+                    if g is not None:
+                        lit[i, l, k] = tuple(int(v) for v in g)
                 if parts[owner].eye:                 # an eye: its lid, the nearest part that is not one
                     lid = min(((dd, q) for dd, q in near if not parts[q].eye), default=(0, owner))[1]
                     eye[i, l, k] = True
                     lids[i, l, k] = parts[lid].rgb((pt.x, pt.y, pt.z))
-    return ys, cen, r, cols, nrm, eye, lids
+    return ys, cen, r, cols, nrm, eye, lids, lit
 
 
 def palette(cols, more=()):
@@ -960,9 +988,10 @@ def nearest(pal, rgb):
     return int(((np.array(pal, int) - np.array(rgb, int)) ** 2).sum(-1).argmin())
 
 
-def face_fx(name, mouths, ys, cen, r, nrm, eye, lids):
-    """the face's patches, as {(slice, piece, angle): RGB}: 0 the eyes shut, 1 the mouth a little open, 2 wide"""
-    out = [{}, {}, {}]
+def face_fx(name, mouths, ys, cen, r, nrm, eye, lids, lit):
+    """the face's patches, as {(slice, piece, angle): RGB}: 0 the eyes shut, 1 the mouth a little open, 2 wide, 3 what
+    glows, lit"""
+    out = [{}, {}, {}, dict(lit)]
     phis = angles()
     if name not in NO_BLINK:
         for i, l, k in zip(*np.nonzero(eye)):
@@ -1062,10 +1091,10 @@ def write(made):
     half byte 0 if odd; then its colours round the whole edge as runs, a byte each (palette index, high four bits;
     the run less one, low four). The FM-1 works the surface's direction out again from the edge itself"""
     streams, pals, units, unpacked, fxs = [], [], [], [], []
-    for f, name, ys, cen, r, cols, nrm, eye, lids, mouths in made:
+    for f, name, ys, cen, r, cols, nrm, eye, lids, lit, mouths in made:
         rmax = max(float(np.abs(cen).max() + r.max()), 1e-3)
         units.append(rmax / 127)
-        fx = face_fx(name, mouths, ys, cen, r, nrm, eye, lids)
+        fx = face_fx(name, mouths, ys, cen, r, nrm, eye, lids, lit)
         pal, idx = palette(cols, [list(p.values()) for p in fx])
         pals.append(pal)
         rr = np.round(r / rmax * 255).clip(0, 255).astype(int)
@@ -1134,8 +1163,9 @@ def write(made):
         for b in three:
             fall += b
             fat.append(len(fall))
-    h.append("/* the face (fx_bytes): per friend three patches, 0 the eyes shut, 1 the mouth a little open, 2 wide */")
-    h.append("static const uint32_t SCULPT_FX_AT[SCULPT_N * 3 + 1] = {" + ", ".join(map(str, fat)) + "};")
+    h.append("/* the face (fx_bytes): per friend four patches, 0 the eyes shut, 1 the mouth a little open, 2 wide, 3 lit "
+             "(what glows while a note sounds) */")
+    h.append("static const uint32_t SCULPT_FX_AT[SCULPT_N * 4 + 1] = {" + ", ".join(map(str, fat)) + "};")
     h.append(f"static const uint8_t SCULPT_FX[{max(len(fall), 1)}] = {{")
     for i in range(0, len(fall), 40):
         h.append("    " + ",".join(map(str, fall[i:i + 40])) + ",")
