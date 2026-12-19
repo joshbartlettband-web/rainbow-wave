@@ -201,6 +201,13 @@ static void settings_load(void)
         settings_defaults();
     if (set.volume < 1u || set.volume > 8u)   /* (a save from before VOLUME: the default) */
         set.volume = VOL_DEF;
+    for (i = 0; i < CREW_N * 7u; i++) {  /* a buddy that is a speaking friend, saved from before the buddies were
+                                            changed (a word held still under another sound sounds like a voice):
+                                            the new pick, unless it is the pick */
+        uint32_t f = i / 7u, w = buddy_of(f)[0];
+        if (CREW[w].sound.engine == WE_SAY && w != BUDDY_PICK[f][0])
+            buddy_of(f)[i % 7u] = BUDDY_PICK[f][i % 7u];
+    }
 }
 static uint32_t vol_level(void) { return set.volume >= 1u && set.volume <= 8u ? set.volume : VOL_DEF; }
 
