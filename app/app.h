@@ -18,6 +18,14 @@ enum { OBJ_SETTINGS, OBJ_PANEL, OBJ_BLE, OBJ_NOBJ };
 #define APP_FILE_OBJS {{OBJ_SETTINGS, PLAT_FK_SETTINGS, PLAT_FF_READ | PLAT_FF_WRITE, "settings"}}
 int app_file_busy(void);
 void app_file_changed(uint32_t obj);
+/* the app's own file: "pack", an expansion pack (pack.c) */
+#define APP_FILES
+int app_file(uint32_t i, plat_file_info_t *f);
+int app_file_read(uint32_t i, uint32_t off, uint8_t *dst, uint32_t n);
+int app_file_begin(uint32_t i, uint32_t size);
+int app_file_write(uint32_t i, uint32_t off, const uint8_t *src, uint32_t n);
+int app_file_commit(uint32_t i, uint32_t size, uint32_t crc);
+int app_file_delete(uint32_t i);
 
 /* the companion page's settings (docs/COMPANION.md in fm1-base): the friend's buddy, and the sound's and the screen's
    settings that hide behind HOME on the FM-1 */

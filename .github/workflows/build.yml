@@ -52,6 +52,7 @@ jobs:
           python3 base/tools/build.py app --host
           app/build/host/wave_host app/tests/basic.txt app/build/host
           app/build/host/wave_host app/tests/friends.txt app/build/host   # every friend heard, none too loud
+          app/build/host/wave_host app/tests/pack.txt app/build/host      # an expansion pack: its friends after the rest
 
       - name: Restore the JieLi toolchain and SDK
         id: cache

@@ -100,6 +100,9 @@ from fresh settings once.
 - [Download {{PKG}}](firmware/{{PKG}}) to use the command-line installer instead.
 - The [source](https://github.com/joshbartlettband-web/rainbow-wave) is under GPL-3.0.
 
+More friends come in expansion packs, free, from the [installer page](install/#packsh): add one to an FM-1 over USB,
+take it off again, or try it in the browser first. The first pack is Christmas, with seven friends.
+
 ## Playing it
 
 The keys play the friend, up to eight notes at once. PRESETS or SELECT picks the next friend. KNOB 1 picks which of

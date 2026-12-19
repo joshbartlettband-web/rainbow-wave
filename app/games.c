@@ -861,7 +861,7 @@ static void staff_draw(void)
     uint8_t dur[ECHO_TAPS];
     uint32_t n = 0, total = 0, i, sounding = gm.e_state == MS_SHOW && gm.e_on ? gm.e_i : 99u;
     int32_t x, w;
-    uint16_t ink = c565(KID_INK), box = c565(CREW[set.friend].rgb);
+    uint16_t ink = c565(KID_INK), box = c565(crew_at(set.friend)->rgb);
     while (r[n] && n + 1u < ECHO_TAPS) {
         dur[n] = (uint8_t)(r[n] - '0');
         total += dur[n++];
@@ -932,7 +932,7 @@ static void game_overlay(int32_t y0, int32_t h, uint32_t now)
         ht = (int32_t)lines * 24 + 18;
         top = 142 - ht / 2;
         cv_rect(6, top, 228, ht, 0xFFFFu);
-        cv_rect(10, top + 4, 220, ht - 8, c565(CREW[set.friend].rgb));
+        cv_rect(10, top + 4, 220, ht - 8, c565(crew_at(set.friend)->rgb));
         for (i = 0; i < lines; i++) {
             for (n = 0; s[n] && s[n] != '\n'; n++)
                 ;

@@ -11,6 +11,9 @@ in words, restyled to match) and puts site/index.html at the front instead, fill
   {{NFRIENDS}}  how many
   {{TITLE}}     RAINBOW WAVE in the band's own letters (kidfont.h), a picture a letter, so each can bob on the wave
 
+and puts the expansion packs (app/packs/*.rwpk and their pictures, tools/make_pack.py) at packs/, with their card
+(site/packs.html: Add, Remove, Try, "What's on my FM-1?") in the installer, before "Back to the stock firmware".
+
   python3 app/tools/site_page.py app/build/site VERSION      (from the top; the Build workflow runs it)
 """
 import html
@@ -74,8 +77,35 @@ def friends():
     return "\n".join(out), len(rows)
 
 
+def packs(site):
+    """the packs at packs/ and their card in the installer page"""
+    import json
+    import shutil
+    out = site / "packs"
+    out.mkdir(exist_ok=True)
+    listed = []
+    for conf in sorted((APP / "packs").glob("*.json")):
+        key = conf.stem
+        c = json.loads(conf.read_text(encoding="utf-8"))
+        for ext in (".rwpk", ".png"):
+            src = APP / "packs" / (key + ext)
+            if not src.exists():
+                raise SystemExit(f"site_page.py: no {src} (tools/make_pack.py {key})")
+            shutil.copy(src, out / (key + ext))
+        listed.append({"id": key, "title": c["title"], "blurb": c["blurb"], "friends": len(c["friends"])})
+    card = (APP / "site" / "packs.html").read_text(encoding="utf-8").replace("/*PACKS*/", json.dumps(listed))
+    inst = site / "install" / "index.html"
+    page = inst.read_text(encoding="utf-8")
+    mark = '<h2 data-t="stockh">'
+    if page.count(mark) != 1:
+        raise SystemExit(f"site_page.py: the installer has no {mark!r} once: where the packs' card goes")
+    inst.write_text(page.replace(mark, card + "\n  " + mark), encoding="utf-8")
+    return len(listed)
+
+
 def main(site, version):
     site = Path(site)
+    npk = packs(site)
     pkg = next((site / "firmware").glob("wave-*.fwsc")).name
     ctl = (site / "index.html").read_text(encoding="utf-8")
     for d in ("img/", "emu/", "install/", "companion/", "firmware/", "manual/"):
@@ -97,7 +127,7 @@ def main(site, version):
     if "{{" in page:
         raise SystemExit(f"site/index.html: left unfilled: {sorted(set(re.findall(r'{{[A-Z]+}}', page)))}")
     (site / "index.html").write_text(page, encoding="utf-8")
-    print(f"{site}: index.html (the front page, {n} friends), controls/index.html")
+    print(f"{site}: index.html (the front page, {n} friends), controls/index.html, packs/ ({npk} packs, and their card in install/)")
 
 
 if __name__ == "__main__":

@@ -1,0 +1,173 @@
+<!-- Rainbow Wave: the expansion packs' card, put into the installer page by tools/site_page.py (before "Back to the
+     stock firmware"). The packs are app/packs/*.rwpk (tools/make_pack.py), published at ../packs/, listed here as
+     PACKS. A pack goes to the FM-1 as the companion's file "pack" (fm1-base docs/COMPANION.md, app/pack.c): Add
+     writes it, Remove deletes it, "What's on my FM-1?" asks the file's size and CRC-32 and matches them to a pack.
+     Try opens the browser version in another tab and adds the pack there (its port part: the emulator answers as an
+     FM-1 does; its data part keeps the pack in this browser). One pack at a time: adding one takes the other off. -->
+<style>
+  .packs { display: grid; gap: 14px; margin: 10px 0 14px; }
+  .pack { display: grid; gap: 6px; padding: 14px; border: 2px solid currentColor; border-radius: 14px; }
+  .pack img { width: 100%; max-width: 504px; height: auto; image-rendering: pixelated; image-rendering: crisp-edges; }
+  .pack h3 { margin: 4px 0 0; font-size: 1.15em; }
+  .pack p { margin: 0; }
+  .pack .row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+  .pack .on { font-weight: 700; }
+  #packbar { width: 100%; }
+</style>
+<h2 id="packsh">Expansion packs</h2>
+<p>More friends for an FM-1 that has Rainbow Wave. They're free, and you can take them off again. An FM-1 holds one
+  pack at a time; adding another takes the first one off. Its friends come after the others: turn PRESET back from
+  Ducky to find them.</p>
+<div class="packs" id="packlist"></div>
+<p><button type="button" id="packwhat">What's on my FM-1?</button></p>
+<progress id="packbar" max="100" value="0" hidden></progress>
+<p id="packstatus" role="status"></p>
+<script type="module">
+import { Companion, findCompanions, crc32 } from "../companion/companion.js";
+const PACKS = /*PACKS*/;
+const $ = (id) => document.getElementById(id);
+const say = (t) => { $("packstatus").textContent = t; };
+const bar = (at, of) => { $("packbar").hidden = !of; $("packbar").value = of ? Math.round(100 * at / of) : 0; };
+const bytes = {};
+async function packBytes(p) {
+  if (!bytes[p.id]) {
+    const r = await fetch(`../packs/${p.id}.rwpk`);
+    if (!r.ok) throw new Error(`the pack's file could not be fetched (${r.status})`);
+    bytes[p.id] = new Uint8Array(await r.arrayBuffer());
+  }
+  return bytes[p.id];
+}
+let busy = false;
+function lock(on) {
+  busy = on;
+  for (const b of document.querySelectorAll("#packlist button, #packwhat")) b.disabled = on;
+}
+async function rainbowWave(emu) {             // -> { c, i }: a Companion and the "pack" file's index, or throws
+  let access;
+  if (emu) access = (await import("../emu/parts/port_client.js")).emuAccess();
+  else {
+    if (!navigator.requestMIDIAccess) throw new Error("this browser has no Web MIDI: use Chrome or Edge on a computer");
+    access = await navigator.requestMIDIAccess({ sysex: true });
+  }
+  const found = (await findCompanions(access)).filter((f) => f.hello.name === "RAINBOW WAVE");
+  if (!found.length)
+    throw new Error(emu ? "the browser version isn't open yet" :
+      "no FM-1 with Rainbow Wave found. Plug it in with a USB cable, turn it on, and close any other page using it");
+  const f = found[0], c = new Companion(f.input, f.output, { timeout: 3000, tries: 3 });
+  const file = (await c.files()).find((x) => x.name === "pack");
+  if (!file) { c.close(); throw new Error("this Rainbow Wave is too old for packs: install the newest first (above)"); }
+  return { c, i: file.index };
+}
+function why(e) {
+  return e && e.code === "busy" ? "the FM-1 is playing: stop the notes and try again" : (e && e.message) || String(e);
+}
+async function add(p, emu = false) {
+  if (busy) return;
+  lock(true);
+  let link;
+  try {
+    const data = await packBytes(p);
+    say(emu ? "Finding the browser version…" : "Finding the FM-1…");
+    link = await rainbowWave(emu);
+    say(`Adding ${p.title}…`);
+    await link.c.write(link.i, data, (at, of) => bar(at, of));
+    say(emu ? `${p.title} is in the browser version: turn PRESET back from Ducky to meet ${p.friends} new friends.`
+            : `Added ${p.title}: ${p.friends} new friends. Turn PRESET back from Ducky to find them.`);
+    mark(p.id);
+  } catch (e) {
+    say(`${p.title} was not added: ${why(e)}.`);
+  } finally {
+    if (link) link.c.close();
+    bar(0, 0);
+    lock(false);
+  }
+}
+async function remove(p) {
+  if (busy) return;
+  lock(true);
+  let link;
+  try {
+    say("Finding the FM-1…");
+    link = await rainbowWave(false);
+    await link.c.remove(link.i);
+    say("The pack is off the FM-1, and its friends with it. If one of them was picked, Ducky is back.");
+    mark(null);
+  } catch (e) {
+    say(`Nothing was removed: ${why(e)}.`);
+  } finally {
+    if (link) link.c.close();
+    lock(false);
+  }
+}
+async function what() {
+  if (busy) return;
+  lock(true);
+  let link;
+  try {
+    say("Asking the FM-1…");
+    link = await rainbowWave(false);
+    const s = await link.c.sum(link.i);
+    if (!s.size) { say("No pack on this FM-1 yet."); mark(null); return; }
+    for (const p of PACKS) {
+      const d = await packBytes(p);
+      if (d.length === s.size && crc32(d) === s.crc) { say(`This FM-1 has ${p.title}: ${p.friends} friends.`); mark(p.id); return; }
+    }
+    say("This FM-1 has a pack that isn't in this list (an older one, or one of your own).");
+    mark(null);
+  } catch (e) {
+    say(`Couldn't ask: ${why(e)}.`);
+  } finally {
+    if (link) link.c.close();
+    lock(false);
+  }
+}
+async function tryIt(p) {
+  if (busy) return;
+  const w = window.open("../emu/", "rainbow-wave-emu");
+  say("Opening the browser version… press its power button to start it if it asks.");
+  for (let k = 0; k < 40; k++) {              // (up to 40 s for it to start)
+    await new Promise((r) => setTimeout(r, 1000));
+    try {
+      const { emuAccess } = await import("../emu/parts/port_client.js");
+      if ([...emuAccess().inputs.values()].length) break;
+    } catch (_) { break; }
+  }
+  await add(p, true);
+  if (w) w.focus();
+}
+function mark(id) {
+  for (const el of document.querySelectorAll(".pack")) el.querySelector(".on").hidden = el.dataset.id !== id;
+}
+const list = $("packlist");
+for (const p of PACKS) {
+  const d = document.createElement("div");
+  d.className = "pack";
+  d.dataset.id = p.id;
+  const img = document.createElement("img");
+  img.src = `../packs/${p.id}.png`;
+  img.alt = "";
+  const h = document.createElement("h3");
+  h.textContent = p.title;
+  const n = document.createElement("p");
+  n.textContent = `${p.friends} friends`;
+  const on = document.createElement("span");
+  on.className = "on";
+  on.textContent = " · on your FM-1";
+  on.hidden = true;
+  n.append(on);
+  const blurb = document.createElement("p");
+  blurb.textContent = p.blurb;
+  const row = document.createElement("div");
+  row.className = "row";
+  for (const [label, fn] of [["Add", () => add(p)], ["Remove", () => remove(p)], ["Try in the browser", () => tryIt(p)]]) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.textContent = label;
+    b.addEventListener("click", fn);
+    row.append(b);
+  }
+  d.append(img, h, n, blurb, row);
+  list.append(d);
+}
+$("packwhat").addEventListener("click", what);
+</script>

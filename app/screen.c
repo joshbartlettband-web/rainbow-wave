@@ -13,6 +13,7 @@
 #include "fx.h"
 #include "screen.h"
 #include "sculpt_art.h"
+#include "pack.h"
 #ifndef SCULPT_WARP
 #define SCULPT_WARP 0.0f                 /* (a sculpt_art.h from before: the angles evenly round) */
 #endif
@@ -51,7 +52,8 @@ static uint16_t lsw[TLMAX], fsw[TLMAX];  /* each line's colour and fill, turned 
 static const int32_t nl = TLMAX;
 static float sc_cos[256], sc_sin[256];   /* a turn in 256 steps */
 static float sc_kc[SCULPT_ANG], sc_ks[SCULPT_ANG];   /* the angles round a slice, closer together in front (SCULPT_WARP) */
-static int32_t sc_n = -1, sc_foot;      /* the friend unpacked (SCULPT_FOR's index); its lowest slice */
+static int32_t sc_n = -1, sc_foot;      /* the friend unpacked (the crew's index); its lowest slice */
+static sculpt_src_t sc_src;              /* its sculpt: sculpt_art.h's, or a pack friend's (pack.c) */
 static uint8_t sc_buf[SCULPT_UNPACKED] PLAT_POOL;   /* its sculpt, unpacked: per slice its pieces, per piece x, z and
                                                        SCULPT_ANG of [distance, direction, colour << 4 | tilt] */
 static uint32_t sc_row[SCULPT_ROWS];     /* where each slice starts in sc_buf */
@@ -133,11 +135,26 @@ static float atan2_turns(float y, float x)   /* the angle of (x, y), 0 .. 1 of a
 /* a friend's sculpt, unpacked into sc_buf (blender_friends.py, write: what the packed bytes are), and each point's
  * surface direction worked out again from the edge: round the upright axis from the points either side of it, up or
  * down from how the edge narrows or widens from the slice below to the one above */
-static void sculpt_unpack(int32_t n)
+static int sculpt_find(uint32_t f, sculpt_src_t *src)   /* friend f's sculpt: 0 = it has one */
+{
+    uint32_t x, j;
+    for (x = 0; x < SCULPT_N; x++)
+        if (SCULPT_FOR[x] == f) {
+            src->data = &SCULPT_DATA[SCULPT_AT[x]];
+            src->pal = SCULPT_PAL[x];
+            src->unit = SCULPT_UNIT[x];
+            for (j = 0; j < 5u; j++)
+                src->fx[j] = &SCULPT_FX[SCULPT_FX_AT[x * 4u + j]];
+            return 0;
+        }
+    return pack_sculpt(f, src);
+}
+
+static void sculpt_unpack(int32_t n, const sculpt_src_t *src)
 {
     static uint8_t fill[SCULPT_ANG];
-    const uint8_t *s = &SCULPT_DATA[SCULPT_AT[n]];
-    const float unit = SCULPT_UNIT[n], ur = unit * 127.0f / 255.0f, dy = 1.44f / (float)(SCULPT_ROWS - 1u);
+    const uint8_t *s = src->data;
+    const float unit = src->unit, ur = unit * 127.0f / 255.0f, dy = 1.44f / (float)(SCULPT_ROWS - 1u);
     uint32_t o = 0, row, i, k;
     int32_t pc;
     sc_foot = 0;
@@ -236,12 +253,13 @@ static void sculpt_unpack(int32_t n)
         }
     }
     sc_n = n;
+    sc_src = *src;
     sc_kept = sc_face = 0;
 }
 
 static void sculpt_patch(uint32_t j)     /* one of the face's patches on (see SCULPT_FX) */
 {
-    const uint8_t *s = &SCULPT_FX[SCULPT_FX_AT[(uint32_t)sc_n * 4u + j]], *e = &SCULPT_FX[SCULPT_FX_AT[(uint32_t)sc_n * 4u + j + 1u]];
+    const uint8_t *s = sc_src.fx[j], *e = sc_src.fx[j + 1u];
     while (s + 4 <= e) {                 /* runs: slice, piece, first angle, count, then the colours two to a byte */
         uint32_t row = s[0], pc = s[1], a = s[2], cnt = s[3], i;
         s += 4;
@@ -296,7 +314,7 @@ static void sculpt_init(void)
 static void sculpt_row(int32_t d, float g, float ca, float sa, float *prof, uint16_t rb)
 {
     float v = (float)(SCULPT_ROWS - 1) + 8.0f - g * ((float)(SCULPT_ROWS - 1) + 42.0f);   /* (its own height) */
-    const float unit = SCULPT_UNIT[sc_n], ur = unit * 127.0f / 255.0f;
+    const float unit = sc_src.unit, ur = unit * 127.0f / 255.0f;
     int32_t row = (int32_t)(v + 0.5f), n, k;
     const uint8_t *p;
     float sink = 1.0f;
@@ -320,7 +338,7 @@ static void sculpt_row(int32_t d, float g, float ca, float sa, float *prof, uint
             float flat = fm_sqrtf(fm_clampf(1.0f - up * up, 0.0f, 1.0f));
             float ox = sc_cos[q[1]] * flat, oz = sc_sin[q[1]] * flat;
             float nx = ox * ca + oz * sa, nz = oz * ca - ox * sa, lam = (-0.45f * nx + 0.89f * nz) * 0.85f + 0.4f * up;   /* (and a little from above) */
-            uint16_t col = SCULPT_PAL[sc_n][q[2] >> 4];
+            uint16_t col = sc_src.pal[q[2] >> 4];
             lit[k] = lam > 0.15f ? shade565(col, 0.8f + 0.2f * lam)    /* in its shade, its own colour
                                                                             dimmed with the line's rainbow over it:
                                                                             the waves run across it, and it stays itself */
@@ -402,9 +420,13 @@ void screen_geom(const screen_in_t *i, float pos)
     } else {
         lv.hi_f = (float)hi;
     }
-    for (x = 0; x < (int32_t)SCULPT_N; x++)   /* a new friend: its sculpt unpacked */
-        if (SCULPT_FOR[x] == in.friend && x != sc_n)
-            sculpt_unpack(x);
+    if ((int32_t)in.friend != sc_n) {    /* a new friend: its sculpt unpacked */
+        sculpt_src_t src;
+        if (!sculpt_find(in.friend, &src))
+            sculpt_unpack((int32_t)in.friend, &src);
+        else
+            sc_n = -1;
+    }
     if (sc_n < 0)
         return;
     {                                    /* the face: a blink every few seconds; singing, the mouth open with the sound,
@@ -538,10 +560,11 @@ void screen_geom(const screen_in_t *i, float pos)
     }
 }
 
+void screen_forget(void) { sc_n = -1; }   /* (a pack friend's sculpt may be gone from the flash) */
 int screen_head(int32_t *x, int32_t *y) { *x = lv.head_x; *y = lv.head_y; return sc_n >= 0; }
 int screen_has_mouth(void)               /* the friend has a mouth that sings (SCULPT_FX), else notes rise */
 {
-    return sc_n >= 0 && SCULPT_FX_AT[(uint32_t)sc_n * 4u + 3u] != SCULPT_FX_AT[(uint32_t)sc_n * 4u + 1u];
+    return sc_n >= 0 && sc_src.fx[3] != sc_src.fx[1];
 }
 
 void screen_strip(uint16_t *px, int32_t y0, int32_t h)   /* rows y0 .. y0 + h - 1, into px (turned for the canvas) */

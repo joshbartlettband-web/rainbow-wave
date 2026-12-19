@@ -19,6 +19,9 @@ Peacock, Axolotl, Cool Ducky, Unicorn, April, Flytrap, Night Light and Boombox, 
 Bagpipe, Skateboard, Silly Goose and Cool Sun. Their pictures come from Rainbow mode's art (the last five drawn here,
 in `app/tools/own_friends.py`), and their sounds are recipes in `app/dsp/crew.c`. Every sound is made in code; there are no recordings.
 
+More friends come in expansion packs, added from the installer page and taken off again (`app/pack.c`). The first is
+Christmas: a reindeer, a gingerbread friend, a snowy owl, a candy cane, a stocking, a sleigh and a Christmas tree.
+
 ## Playing it
 
 | Control | What it does |
@@ -48,6 +51,7 @@ After `git clone --recursive` (or `git submodule update --init --recursive`), fr
     python3 base/tools/build.py app --host                 # the host simulator, then:
     app/build/host/wave_host app/tests/basic.txt app/build/host
     app/build/host/wave_host app/tests/friends.txt app/build/host   # every friend (tools/friends_test.py writes it)
+    app/build/host/wave_host app/tests/pack.txt app/build/host      # an expansion pack
     python3 base/tools/build.py app --web                  # the browser version: app/build/emu/
     python3 base/tools/build.py app --release 0.1          # app/build/wave-0.1.fwsc (JieLi toolchain, AC79 SDK)
 

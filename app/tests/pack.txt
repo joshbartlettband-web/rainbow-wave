@@ -1,0 +1,33 @@
+# An expansion pack (app/pack.c): the Christmas pack in its place in the flash, its friends after the built-in ones,
+# each heard, and Ducky again past the last; then the pack gone, and its friend saved with it falls back to Ducky
+data app/packs/christmas.rwpk 0xEC000
+reboot
+wait 3000
+expect friend 0
+turn PRESET -1
+wait 600
+expect friend 113
+peakreset
+key 12 down 120
+wait 600
+key 12 up
+expect peak_db_min -40
+expect peak_db_max -6
+turn PRESET -6
+wait 600
+expect friend 107
+peakreset
+key 12 down 120
+wait 600
+key 12 up
+expect peak_db_min -40
+expect peak_db_max -6
+turn PRESET 7
+wait 600
+expect friend 0
+turn PRESET -1
+wait 3000
+data_erase 0xEC000
+reboot
+wait 3000
+expect friend 0

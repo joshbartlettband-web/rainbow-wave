@@ -426,3 +426,8 @@ static const float P_SUNNY[] = {.25f, .08f, .9f, .3f, 3, 8};
 
 #define F(n, rgb, snd) {n, rgb, snd}
 const crew_t CREW[CREW_N] = {CREW_LIST};
+
+/* the recipes' shapes and spectra by number, for a pack's friends (pack.c; tools/make_pack.py's GENS, in this order:
+ * a number is a pack's forever, so new ones only ever go at the end) */
+float (*const CREW_SHAPES[CREW_NSHAPES])(float x, float t, const float *p) = {g_sine, g_pulse, g_fold, g_sync, g_steps, g_hoover};
+float (*const CREW_SPECS[CREW_NSPECS])(uint32_t h, float t, const float *p) = {g_saw, g_bell, g_organ, g_vowel, g_comb, g_metal, g_chord};

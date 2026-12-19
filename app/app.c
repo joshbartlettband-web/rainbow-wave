@@ -16,6 +16,8 @@
 #include "wave_names.h"
 #include "buddies.h"
 #include "kidfont.h"
+#include "pack.h"
+#include "pack.c"                       /* (expansion packs: their friends after the built-in ones) */
 
 #define WAVE_VERSION "0.1"
 #define SET_MAGIC 0x52575634u            /* "RWV4": with how the keys play */
@@ -177,7 +179,11 @@ static void settings_defaults(void)
         buddy_of(i / 7u)[i % 7u] = BUDDY_PICK[i / 7u][i % 7u];
 }
 
-static uint8_t *buddy_of(uint32_t f) { return f < CREW_OLD ? set.buddy[f] : set.buddy_new[f - CREW_OLD]; }
+static uint8_t pack_buddy[PACK_MAX][7];   /* a pack friend's buddy, as the pack picked it (not saved) */
+static uint8_t *buddy_of(uint32_t f)
+{
+    return f < CREW_OLD ? set.buddy[f] : f < CREW_N ? set.buddy_new[f - CREW_OLD] : pack_buddy[(f - CREW_N) % PACK_MAX];
+}
 
 static int buddy_ok(const uint8_t *b)
 {
@@ -200,7 +206,7 @@ static void settings_load(void)
         bad |= set.knob[i] > KNOB_STEPS;
     for (i = 0; !bad && i < CREW_N; i++)
         bad |= !buddy_ok(buddy_of(i));
-    if (bad || set.friend >= CREW_N || set.octave < -2 || set.octave > 2 || set.one_core > 1u || set.bg >= BG_N ||
+    if (bad || set.friend >= crew_count() || set.octave < -2 || set.octave > 2 || set.one_core > 1u || set.bg >= BG_N ||
         set.fill >= FILL_N || set.table >= WT_TABLES || set.sub > KNOB_STEPS || set.mode >= KM_N)
         settings_defaults();
     if (set.volume < 1u || set.volume > 8u)   /* (a save from before VOLUME: the default) */
@@ -242,7 +248,7 @@ static void sound_build(void)
     if (set.table == WT_PICTURE) {
         uint32_t i;
         for (i = 0; i < 48u * 48u; i++) {
-            uint32_t c = (CREW_PIX[set.friend][i >> 1] >> ((i & 1u) ? 0 : 4)) & 15u, v = CREW_PAL[set.friend][c];
+            uint32_t c = (crew_pix(set.friend)[i >> 1] >> ((i & 1u) ? 0 : 4)) & 15u, v = crew_pal(set.friend)[c];
             lum[i] = c ? (uint8_t)(1u + ((v >> 11) * 3u * 8u + (v >> 5 & 63u) * 6u * 4u + (v & 31u) * 8u) / 10u) : 0u;
         }
     }
@@ -250,14 +256,23 @@ static void sound_build(void)
     wt_engine(set.table == WT_OWN);      /* (FM, CHIP and AIR play their friends' own sounds; on VOWELS or the
                                             picture, the table plays) */
     wt_sub((float)set.sub / KNOB_STEPS);
-    wt_build(&CREW[set.friend].sound);
+    wt_build(&crew_at(set.friend)->sound);
     wt_buddy_build(&CREW[buddy_of(set.friend)[0]].sound);
     buddy_apply();
 }
 
 static uint8_t c2_runs;
+static void pack_buddies(void)          /* the pack friends' buddies, as their pack picked them */
+{
+    uint32_t i;
+    for (i = 0; i < pack_friends() * 7u; i++)
+        pack_buddy[i / 7u][i % 7u] = crew_buddy_pick(CREW_N + i / 7u)[i % 7u];
+}
+
 void app_init(void)
 {
+    pack_scan();                         /* (before the settings: the friend saved may be a pack's) */
+    pack_buddies();
     settings_load();
     wt_init();
     knobs_to_engine();
@@ -343,7 +358,7 @@ void app_say(const char *a, const char *b)
 static void speak(void)
 {
     if (ann_on() && ann_where())
-        ann_say(CREW[set.friend].name, 0, ANN_NOW);
+        ann_say(crew_at(set.friend)->name, 0, ANN_NOW);
     ann_tick(plat_ms());
 }
 
@@ -380,9 +395,9 @@ static void keys_off(void);
 
 static void friend_set(int32_t d)
 {
-    int32_t f = ((int32_t)set.friend + d) % (int32_t)CREW_N;
+    int32_t f = ((int32_t)set.friend + d) % (int32_t)crew_count();
     if (f < 0)
-        f += CREW_N;
+        f += (int32_t)crew_count();
     keys_off();
     set.friend = (uint8_t)f;
     set_dirty = 1;
@@ -391,10 +406,22 @@ static void friend_set(int32_t d)
     ui.msg_until = 0;
     ui.band_until = plat_ms() + BAND_MS;
     if (ann_on())
-        ann_say(CREW[f].name, 0, ANN_NOW);
+        ann_say(crew_at((uint32_t)f)->name, 0, ANN_NOW);
 }
 
 static void keys_off(void);
+
+static void pack_changed(void)           /* a pack written or taken away (pack.c, by the companion): its friends */
+{
+    pack_buddies();
+    screen_forget();
+    if (set.friend >= crew_count()) {    /* (the friend went with the pack: Ducky) */
+        keys_off();
+        set.friend = 0;
+    }
+    sound_build();
+    ui.redraw_band = 1;
+}
 
 static void octave_step(int32_t d)
 {
@@ -564,7 +591,7 @@ static void midi_apply(void)            /* main loop: what MIDI asked of the kno
     }
     if (f >= 0) {
         midi_friend = -1;
-        if ((uint32_t)f < CREW_N && (uint32_t)f != set.friend)
+        if ((uint32_t)f < crew_count() && (uint32_t)f != set.friend)
             friend_set(f - (int32_t)set.friend);
     }
     if (midi_alloff) {
@@ -763,10 +790,10 @@ static void input(void)
             knobs_to_engine();
             if (i == 0u) {               /* SHAPE: the name of the wave a note starts on: the friend's own (wave_names.txt),
                                             or, on the VOWELS and PICTURE tables, a word for how it sounds */
-                float at = fm_clampf(CREW[set.friend].sound.shape0 + ((float)set.knob[0] / KNOB_STEPS - 0.5f) * 1.2f,
+                float at = fm_clampf(crew_at(set.friend)->sound.shape0 + ((float)set.knob[0] / KNOB_STEPS - 0.5f) * 1.2f,
                                      0.0f, 1.0f);
                 uint32_t f = (uint32_t)(at * (float)(WT_FRAMES - 1u) + 0.5f);
-                app_say(set.table == WT_OWN ? WAVE_NAMES[set.friend][f] : wt_wave_name(f), "");
+                app_say(set.table == WT_OWN ? crew_wave_name(set.friend, f) : wt_wave_name(f), "");
             } else {
                 int_text((int32_t)set.knob[i], t);
                 app_say(KNOB_NAME[i], t);
@@ -1014,8 +1041,8 @@ static float intro_spin(uint32_t ms)           /* the 3D friend's turns on top o
 }
 static void intro_pic(int32_t y0, int32_t h, float t)   /* the friend's picture, spinning, into the strip at y0 */
 {
-    const uint8_t *pic = CREW_PIX[set.friend];
-    const uint16_t *pal = CREW_PAL[set.friend];
+    const uint8_t *pic = crew_pix(set.friend);
+    const uint16_t *pal = crew_pal(set.friend);
     float p = t < INTRO_POP ? t / INTRO_POP : 1.0f, q = p - 1.0f;
     float g = fm_clampf((t - INTRO_GROW) / (INTRO_MS * 0.001f - INTRO_GROW), 0.0f, 1.0f);
     float sc = 2.0f * (1.0f + 2.7f * q * q * q + 1.7f * q * q) + 1.4f * g * g;   /* (popping in, a little past its
@@ -1121,7 +1148,7 @@ static void band_words(const char *s)
 #define KP_W 48
 static float knob_start(void)            /* where in the table a note starts, 0..1 (as the screen works it out) */
 {
-    return fm_clampf(CREW[set.friend].sound.shape0 + ((float)set.knob[0] / KNOB_STEPS - 0.5f) * 1.2f, 0.0f, 1.0f);
+    return fm_clampf(crew_at(set.friend)->sound.shape0 + ((float)set.knob[0] / KNOB_STEPS - 0.5f) * 1.2f, 0.0f, 1.0f);
 }
 static void kp_line(int32_t x0, int32_t y0, int32_t x1, int32_t y1, uint16_t c)   /* a line two pixels wide */
 {
@@ -1149,7 +1176,7 @@ static void kp_wave(float at, uint16_t c)   /* the table's wave at a place, acro
 }
 static void knob_pic(uint32_t k)
 {
-    const wt_sound_t *s = &CREW[set.friend].sound;
+    const wt_sound_t *s = &crew_at(set.friend)->sound;
     float v = (float)set.knob[k] / KNOB_STEPS;
     uint16_t ink = 0xFFFFu, dim = c565(0x6A5A8Cu);
     int32_t x, px = 0, py = 0, cy = KP_Y + KP_W / 2;
@@ -1191,10 +1218,10 @@ static void knob_pic(uint32_t k)
 
 static void band_draw(void)
 {
-    const crew_t *c = &CREW[set.friend];
+    const crew_t *c = crew_at(set.friend);
     uint32_t x, y, now = plat_ms(), named = now < ui.mode_pic_until && now < ui.msg_until;
-    const uint8_t *pic = CREW_PIX[set.friend];
-    const uint16_t *pal = CREW_PAL[set.friend];
+    const uint8_t *pic = crew_pix(set.friend);
+    const uint16_t *pal = crew_pal(set.friend);
     char t[40];
     if (game_on() && ui.game_pic >= 0 && !named) {   /* FOLLOW: the song's friend */
         pic = CREW_PIX[ui.game_pic];
@@ -1333,7 +1360,7 @@ void app_frame(void)
         si.friend = set.friend;
         si.bg = set.bg;
         si.fill = set.fill;
-        si.base_pos = fm_clampf(CREW[set.friend].sound.shape0 + ((float)set.knob[0] / KNOB_STEPS - 0.5f) * 1.2f, 0.0f, 1.0f);
+        si.base_pos = fm_clampf(crew_at(set.friend)->sound.shape0 + ((float)set.knob[0] / KNOB_STEPS - 0.5f) * 1.2f, 0.0f, 1.0f);
         si.flow = ui.flow;
         si.spin = intro_spin(now - ui.boot_at - INTRO_MS);   /* (out of the title, whirling) */
         screen_geom(&si, pos);
@@ -1370,7 +1397,7 @@ enum { P_FRIEND, P_WITH, P_LEVEL, P_OCTAVE, P_DETUNE, P_MOVES, P_PACE, P_PLACE, 
        P_FILL, P_N };
 static const char *const MOVES_NAME[WB_N] = {"TOGETHER", "OWN PACE", "OPPOSITE", "STILL"};
 static const char *const PICKED_NAME[2] = {"CHANGED", "HAND-PICKED"};
-static const char *crew_names[CREW_N];
+static const char *crew_names[CREW_N + PACK_MAX];
 
 int app_param(uint32_t i, plat_param_t *p)
 {
@@ -1392,15 +1419,14 @@ int app_param(uint32_t i, plat_param_t *p)
     uint32_t k;
     if (i >= P_N)
         return -1;
-    if (!crew_names[0])
-        for (k = 0; k < CREW_N; k++)
-            crew_names[k] = CREW[k].name;
+    for (k = 0; k < crew_count(); k++)     /* (a pack's friends come and go) */
+        crew_names[k] = crew_at(k)->name;
     p->id = (uint16_t)(i + 1u);
     p->type = P[i].type;
     p->group = P[i].group;
     p->flags = 0;
     p->min = P[i].min;
-    p->max = P[i].max;
+    p->max = i == P_FRIEND ? (int32_t)crew_count() - 1 : P[i].max;
     p->def = i == P_LEVEL ? 10 : i == P_PACE ? 10 : i == P_PLACE ? 16 : i == P_PICKED ? 1 : 0;
     p->name = P[i].name;
     p->unit = P[i].unit;
@@ -1429,7 +1455,7 @@ int32_t app_param_get(uint32_t i)
     case P_PLACE: return b[6];
     case P_PICKED:
         for (k = 0; k < 7u; k++)
-            same &= b[k] == BUDDY_PICK[set.friend][k];
+            same &= b[k] == crew_buddy_pick(set.friend)[k];
         return (int32_t)same;
     case P_TABLE: return set.table;
     case P_SUB: return set.sub;
@@ -1461,7 +1487,7 @@ int32_t app_param_set(uint32_t i, int32_t v)
     case P_PICKED:                       /* HAND-PICKED: the buddy as it came */
         if (v) {
             for (k = 0; k < 7u; k++)
-                b[k] = BUDDY_PICK[set.friend][k];
+                b[k] = crew_buddy_pick(set.friend)[k];
             wt_buddy_build(&CREW[b[0]].sound);
         }
         break;

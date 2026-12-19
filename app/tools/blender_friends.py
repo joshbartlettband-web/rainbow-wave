@@ -508,8 +508,13 @@ def crew_names():
     return re.findall(r'F\("([^"]+)"', (APP / "dsp" / "crew_list.h").read_text())
 
 
+ICONS = {}                               # pictures not in crew_art.h (a pack's: tools/make_pack.py), by name
+
+
 def icon(name):
     """a friend's picture from crew_art.h: (palette indices 48 x 48, the palette as RGB; index 0 see-through)"""
+    if name in ICONS:
+        return ICONS[name]
     import re
     src = (APP / "crew_art.h").read_text()
     names = crew_names()
@@ -1092,11 +1097,23 @@ def write(made):
     the run less one, low four). The FM-1 works the surface's direction out again from the edge itself"""
     streams, pals, units, unpacked, fxs = [], [], [], [], []
     for f, name, ys, cen, r, cols, nrm, eye, lids, lit, mouths in made:
+        st, pal, unit, fx4, size = pack_one(name, ys, cen, r, cols, nrm, eye, lids, lit, mouths)
+        streams.append(st)
+        pals.append(pal)
+        units.append(unit)
+        fxs.append(fx4)
+        unpacked.append(size)
+    write_header(made, streams, pals, units, unpacked, fxs)
+
+
+def pack_one(name, ys, cen, r, cols, nrm, eye, lids, lit, mouths):
+    """one friend's slices packed (write: what each byte is): (the stream, its palette, its unit, its four face patches,
+    its size unpacked). tools/make_pack.py packs a pack's friends with it too"""
+    if True:
         rmax = max(float(np.abs(cen).max() + r.max()), 1e-3)
-        units.append(rmax / 127)
+        unit = rmax / 127
         fx = face_fx(name, mouths, ys, cen, r, nrm, eye, lids, lit)
         pal, idx = palette(cols, [list(p.values()) for p in fx])
-        pals.append(pal)
         rr = np.round(r / rmax * 255).clip(0, 255).astype(int)
         if trim(rr):
             print(f"  {name}: pieces left out to fit {BUDGET} B")
@@ -1104,7 +1121,7 @@ def write(made):
         for i in range(ROWS):
             for j, l in enumerate(l for l in range(LOOPS) if rr[i, l].max() > 0):
                 order[i, l] = j
-        fxs.append([fx_bytes(p, pal, idx, order) for p in fx])
+        fx4 = [fx_bytes(p, pal, idx, order) for p in fx]
         out, size = bytearray(), 0
         for i in range(ROWS):
             pieces = [l for l in range(LOOPS) if rr[i, l].max() > 0]
@@ -1132,8 +1149,10 @@ def write(made):
                         run += 1
                     out.append(c[k] << 4 | (run - 1))
                     k += run
-        streams.append(bytes(out))
-        unpacked.append(size)
+        return bytes(out), pal, unit, fx4, size
+
+
+def write_header(made, streams, pals, units, unpacked, fxs):
     n = len(made)
     at = [0]
     for st in streams:

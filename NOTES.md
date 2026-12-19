@@ -202,6 +202,20 @@ pattern on a big flat face (Fire Truck's stripe, the bus's) can look wrong there
 - `app/web/words/` holds the screen reader's words files. The build writes a new one whenever `app/words.tsv`
   changes. Commit every one and never delete one: an FM-1 out there points at its own.
 
+- Expansion packs (Josh's idea, copied from Rainbow mode's): `app/pack.c`. A pack is one file, "pack", that the
+  installer sends over USB with fm1-base's companion file service (`base/docs/COMPANION.md`). It sits in 64 KB of
+  XDATA1 at 0xEC000, read in place, so the FM-1 can hold one pack at a time. Its friends come after the built-in ones
+  in PRESET, with their picture, sound (a recipe of crew.c's shapes and spectra by number: `CREW_SHAPES`,
+  `CREW_SPECS`; add new ones only at the end), sculpt, waves' names and buddy. A write erases the old head first and
+  writes the new head last, so a pulled cable leaves no pack, never half of one. Everything else reads a friend
+  through `crew_at`, `crew_pix`, `crew_pal`, `crew_wave_name` and `crew_buddy_pick`, never `CREW[]` directly.
+- Making a pack: `app/packs/NAME.json` (names, sounds, buddies, waves) and `NAME.py` (pictures, models), then
+  `RAINBOW_DIR=../felucca-rainbow python3 app/tools/make_pack.py NAME` (Blender, a minute a friend). It writes
+  `app/packs/NAME.rwpk` and `NAME.png`, committed so the site's build needs no Blender. `tools/site_page.py` puts them
+  at the site's `packs/` and the shop's card (`app/site/packs.html`) in the installer. Try opens the browser version
+  and adds the pack there: the emulator's port part answers like an FM-1, and its data part (`emu = ["data"]`) keeps
+  the pack in the browser. `app/tests/pack.txt` checks one.
+
 ## Next
 
 Josh has played it on an FM-1 and it works well. The list, roughly in order:

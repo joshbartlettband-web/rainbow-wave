@@ -12,6 +12,7 @@ mmio_skip = ["dsp/"]
 app_end = 0xCE000                      # a bigger slot (823,228 B): the 102 friends modelled in 3D
 ble = false
 companion = true
+emu = ["data"]                         # the browser version keeps its flash (an expansion pack, from Try) in the browser
 # the site
 tagline = "Rainbow mode's friends, on wavetables"
 repo = "https://github.com/joshbartlettband-web/rainbow-wave"
