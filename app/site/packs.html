@@ -124,7 +124,7 @@ async function what() {
 async function tryIt(p) {
   if (busy) return;
   const w = window.open("../emu/", "rainbow-wave-emu");
-  say("Opening the browser version… press its power button to start it if it asks.");
+  say("Opening the browser version… press Switch on there to start it.");
   for (let k = 0; k < 40; k++) {              // (up to 40 s for it to start)
     await new Promise((r) => setTimeout(r, 1000));
     try {
