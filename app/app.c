@@ -37,7 +37,10 @@ typedef struct {
                                             before it: in the struct's old padding, so those load as they were) */
     uint8_t buddy_new[CREW_N - CREW_OLD][7];   /* the buddies of the friends added since (after the old end: a save
                                                   made before them loads, and these start as picked) */
+    uint8_t buddies_fixed;               /* 1 once the old speaking buddies are swapped (settings_load); in what was
+                                            the padding, so the size is the same */
 } settings_t;
+_Static_assert(sizeof(settings_t) == 768u, "buddies_fixed sits in the padding: saves from the new friends' build load");
 #define SET_OLD_SIZE 732u                /* a save from before the new friends */
 _Static_assert(__builtin_offsetof(settings_t, buddy_new) == SET_OLD_SIZE - 1u, "the old saved settings are the start of these");
 static uint8_t *buddy_of(uint32_t f);
@@ -169,6 +172,7 @@ static void settings_defaults(void)
     set.one_core = 0;
     set.bg = set.fill = set.table = set.sub = set.mode = 0;
     set.volume = VOL_DEF;
+    set.buddies_fixed = 1;
     for (i = 0; i < CREW_N * 7u; i++)
         buddy_of(i / 7u)[i % 7u] = BUDDY_PICK[i / 7u][i % 7u];
 }
@@ -201,12 +205,19 @@ static void settings_load(void)
         settings_defaults();
     if (set.volume < 1u || set.volume > 8u)   /* (a save from before VOLUME: the default) */
         set.volume = VOL_DEF;
-    for (i = 0; i < CREW_N * 7u; i++) {  /* a buddy that is a speaking friend, saved from before the buddies were
-                                            changed (a word held still under another sound sounds like a voice):
-                                            the new pick, unless it is the pick */
-        uint32_t f = i / 7u, w = buddy_of(f)[0];
-        if (CREW[w].sound.engine == WE_SAY && w != BUDDY_PICK[f][0])
-            buddy_of(f)[i % 7u] = BUDDY_PICK[f][i % 7u];
+    if (!set.buddies_fixed) {            /* once: the buddies that were speaking friends, still as first picked, get
+                                            the new pick (a word held still under another sound sounds like a voice);
+                                            friend, its old buddy (dsp/crew_list.h's order) */
+        static const uint8_t OLD[10][2] = {{7, 39}, {23, 36}, {34, 39}, {62, 39}, {63, 25},
+                                           {66, 36}, {68, 27}, {88, 39}, {89, 30}, {94, 27}};
+        for (i = 0; i < 10u * 7u; i++)
+            if (buddy_of(OLD[i / 7u][0])[0] == OLD[i / 7u][1] && i % 7u)
+                buddy_of(OLD[i / 7u][0])[i % 7u] = BUDDY_PICK[OLD[i / 7u][0]][i % 7u];
+        for (i = 0; i < 10u; i++)
+            if (buddy_of(OLD[i][0])[0] == OLD[i][1])
+                buddy_of(OLD[i][0])[0] = BUDDY_PICK[OLD[i][0]][0];
+        set.buddies_fixed = 1;
+        set_dirty = 1;
     }
 }
 static uint32_t vol_level(void) { return set.volume >= 1u && set.volume <= 8u ? set.volume : VOL_DEF; }
