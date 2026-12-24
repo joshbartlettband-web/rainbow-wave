@@ -39,7 +39,8 @@ typedef struct {
                                             before it: in the struct's old padding, so those load as they were) */
     uint8_t buddy_new[CREW_N - CREW_OLD][7];   /* the buddies of the friends added since (after the old end: a save
                                                   made before them loads, and these start as picked) */
-    uint8_t buddies_fixed;               /* 1 once the old speaking buddies are swapped (settings_load); in what was
+    uint8_t buddies_fixed;               /* 1 once the old speaking buddies are swapped, 2 the chord friends' brought up
+                                            to where they're heard (settings_load); in what was
                                             the padding, so the size is the same */
 } settings_t;
 _Static_assert(sizeof(settings_t) == 768u, "buddies_fixed sits in the padding: saves from the new friends' build load");
@@ -174,7 +175,7 @@ static void settings_defaults(void)
     set.one_core = 0;
     set.bg = set.fill = set.table = set.sub = set.mode = 0;
     set.volume = VOL_DEF;
-    set.buddies_fixed = 1;
+    set.buddies_fixed = 2;
     for (i = 0; i < CREW_N * 7u; i++)
         buddy_of(i / 7u)[i % 7u] = BUDDY_PICK[i / 7u][i % 7u];
 }
@@ -195,10 +196,11 @@ static void settings_load(void)
 {
     uint32_t i, bad = 0;
     int got = plat_store_load(OBJ_SETTINGS, &set, sizeof set);
-    if (got == (int)SET_OLD_SIZE)        /* (a save from before the new friends: theirs as picked) */
+    if (got == (int)SET_OLD_SIZE) {      /* (a save from before the new friends: theirs as picked, nothing fixed yet) */
         for (i = CREW_OLD * 7u; i < CREW_N * 7u; i++)
             buddy_of(i / 7u)[i % 7u] = BUDDY_PICK[i / 7u][i % 7u];
-    else if (got != (int)sizeof set)
+        set.buddies_fixed = 0;
+    } else if (got != (int)sizeof set)
         bad = 1;
     if (set.magic != SET_MAGIC)
         bad = 1;
@@ -223,6 +225,20 @@ static void settings_load(void)
             if (buddy_of(OLD[i][0])[0] == OLD[i][1])
                 buddy_of(OLD[i][0])[0] = BUDDY_PICK[OLD[i][0]][0];
         set.buddies_fixed = 1;
+        set_dirty = 1;
+    }
+    if (set.buddies_fixed < 2u) {        /* once: Green Granny's and Lion Cub's, too low to hear, if still as first
+                                            picked, get the new pick; one changed by hand stays */
+        static const uint8_t LOW[2][8] = {{70, 79, 2, 9, WB_TOGETHER, 4, 10, 16}, {76, 20, 1, 9, WB_TOGETHER, 0, 10, 16}};
+        uint32_t f, same;                /* (friend, then its old buddy) */
+        for (f = 0; f < 2u; f++) {
+            uint8_t *b = buddy_of(LOW[f][0]);
+            for (i = 0, same = 1; i < 7u; i++)
+                same &= b[i] == LOW[f][i + 1u];
+            for (i = 0; same && i < 7u; i++)
+                b[i] = BUDDY_PICK[LOW[f][0]][i];
+        }
+        set.buddies_fixed = 2;
         set_dirty = 1;
     }
 }

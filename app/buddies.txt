@@ -7,6 +7,8 @@
 # The speaking friends (Ladybug, Fox, Chick, Frog, Whale, Rainbow, Princess Ducky, Bee, Octopus, Starfish) have their
 # buddies at 0, so their words come through alone; HOME + KNOB 4 brings a buddy in. No friend has a speaking friend
 # as its buddy: a word's table held still under another sound makes it sound like a voice.
+# The chord friends (Green Granny, Lion Cub) sit three octaves under the key (crew.c), and a buddy's OCTAVE counts from
+# there: 1 is two octaves under the key, a bass you can hear; 0 and lower is under what an ear hears.
 DUCKY: PINK DUCKY, 0, 10, OWN PACE, 6, 8, 8
 KITTY: PIANO PAL, 1, 8, TOGETHER, 0
 POM-POM: GOO, -1, 10, TOGETHER, 0
@@ -77,13 +79,13 @@ SCIENTIST: VACUUM, 1, 8, OPPOSITE, 0
 SUNFLOWER: GOLDENROD, 0, 9, OWN PACE, 0
 RAINBOW MOM: DONUT, 0, 10, OWN PACE, 0
 DRAGON DUCK: T-REX, -1, 10, TOGETHER, 0
-GREEN GRANNY: PIANO PAL, 0, 9, TOGETHER, 4
+GREEN GRANNY: PIANO PAL, 1, 9, TOGETHER, 4
 GREEN QUEEN: KING AXOLOTL, 1, 8, TOGETHER, 0
 KING AXOLOTL: ELEPHANT, -1, 10, TOGETHER, 0
 PIXIE: STAR, 1, 8, OWN PACE, 0, 12
 MORNING GLORY: FLUTE BIRD, 1, 8, OWN PACE, 0
 ALLEY CAT: SAX CAT, 1, 8, TOGETHER, 0
-LION CUB: BIG BLUE, -1, 9, TOGETHER, 0
+LION CUB: BIG BLUE, 1, 20, TOGETHER, 0
 SQUIRREL: HORSE, 1, 8, TOGETHER, 0
 GOLDENROD: SUNFLOWER, 0, 9, OPPOSITE, 6
 PIANO PAL: GREEN QUEEN, 0, 8, STILL, 0
