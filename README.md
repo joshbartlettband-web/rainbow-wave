@@ -29,7 +29,8 @@ pin.
 | Control | What it does |
 | --- | --- |
 | Keys | Play the friend. Up to eight notes at once. |
-| PRESETS or SELECT | The next friend, or the one before. |
+| PRESETS | The next friend, or the one before. |
+| SELECT | The view, 1 to 9: the friend from below, level (5) or from above. High notes look down on it a little, low ones up. |
 | KNOB 1 · SHAPE | Where in the table a note starts. |
 | KNOB 2 · SWOOSH | How far a note travels through the table as it plays. |
 | KNOB 3 · WIGGLE | A slow wobble through the table. PLAY's green light blinks along with it. |

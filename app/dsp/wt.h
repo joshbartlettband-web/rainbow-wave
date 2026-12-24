@@ -109,5 +109,6 @@ void wt_end(int32_t *lr, uint32_t n, float gain);
 /* for the screen and the lights */
 uint32_t wt_sounding(void);              /* bit v: voice v sounds */
 float wt_pos(void);                      /* the newest voice's place in the table, 0..1 (-1: none) */
+int32_t wt_newest(void);                 /* the note begun last, while it is held (not let go); -1 none */
 int32_t wt_voice_note(uint32_t v);       /* -1: free */
 float wt_level(void);                    /* the output's level, 0..1, smoothed */

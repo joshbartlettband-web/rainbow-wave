@@ -126,6 +126,11 @@ pattern on a big flat face (Fire Truck's stripe, the bus's) can look wrong there
   Rainbow mode's, with dance, rap, hip hop and breaks). `is808`: a sine dropping into its note, ringing, driven. Under
   LOOP the beat runs at LOOP_BPM and `wt_beat_top` puts it at bar 1 or 3, whichever is nearer, at the loop's top (the
   loop is two bars). A game turns it off; CHORDS sets LOFI back (`beat_set`).
+- The view (SELECT, `VIEW` in screen.c's screen_geom; 9 steps, saved in the last of the settings' padding): until
+  December 24 the friends were always drawn from 38 degrees below. A point nearer you by z is drawn `vw * z` higher, so
+  under 0 is from above. The newest note held moves it (`VIEW_NOTE`), so a sequence makes a friend nod. The landscape is
+  drawn first, then the friend over it: from its foot up when seen from below, from its top down when from above, each
+  line filled to the last. Where a part ends, `CAP` keeps how far its far side is, for its underside or its top.
 - Sequences (`app/sequences.txt`, `tools/sequences.py` into `sequences.h`; the player is `seq_tick` in wt.c): a riff
   while a key is held, in 1 FRIEND and LOOP only. All in the render: LOOP's time if it runs (`wt_seq_sync`), else the
   beat's own sixteenths, swing too, else the riff's BPM. Measured in the simulator: within 3 ms of the drums' grid. The

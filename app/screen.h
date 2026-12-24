@@ -4,6 +4,8 @@
 #include <stdint.h>
 
 #define BG_N 8u                          /* the colours (HOME + KNOB 1) */
+#define SCREEN_VIEWS 9u                  /* the views (SELECT): from below, level (4), from above */
+#define VIEW_NOTE 0.24f                  /* how far the highest and the lowest keys move it */
 #define FILL_N 5u                        /* the fills (HOME + KNOB 2) */
 
 typedef struct {                         /* what the screen needs from the app, once a frame */
@@ -11,6 +13,7 @@ typedef struct {                         /* what the screen needs from the app, 
     uint32_t bg, fill;                   /* the colours, the fill (HOME + KNOB 1, 2) */
     float base_pos;                      /* where in the table a note starts (KNOB 1), 0..1 */
     float flow;                          /* the landscape's drift */
+    uint32_t view;                       /* where the friend is seen from: 0 far below .. SCREEN_VIEWS - 1 far above (SELECT) */
     float spin;                          /* turns on top of the friend's own (coming out of the title) */
 } screen_in_t;
 

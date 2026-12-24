@@ -113,7 +113,8 @@ eight.
 
 ## Playing it
 
-The keys play the friend, up to eight notes at once. PRESETS or SELECT picks the next friend. KNOB 1 picks which of
+The keys play the friend, up to eight notes at once. PRESETS picks the next friend. SELECT turns the view, from
+below (1) to level (5) to above (9), and the notes move it too: high ones look down on the friend, low ones look up. KNOB 1 picks which of
 the friend's 16 waves a note starts on, and the band names it by how it sounds: HOLLOW, BRASSY, GLASSY, BELL, EE
 and so on. KNOB 2 sets how far a note travels through the waves as it plays, KNOB 3 adds a slow wobble and KNOB 4
 sets how long a note rings after it's let go. Each knob draws what it does in the band's corner while you turn it:

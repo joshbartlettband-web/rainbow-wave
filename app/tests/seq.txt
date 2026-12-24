@@ -79,3 +79,15 @@ key 7 up
 wait 600
 expect groove 0
 expect voices 0
+# the view (SELECT): 5 level, 1 far below, 9 far above; the friend stays
+expect friend 89
+expect view 5
+turn SELECT 2
+expect view 7
+turn SELECT 9
+expect view 9
+turn SELECT -9
+expect view 1
+turn SELECT 4
+expect view 5
+expect friend 89

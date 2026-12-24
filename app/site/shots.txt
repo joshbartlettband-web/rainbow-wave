@@ -1,11 +1,11 @@
 # The site's screenshots (app/site/img/s-*.png): app/tools/site_art.py runs this with the host build, from fresh
 # settings, and copies them in. Each is a moment of the FM-1's screen.
-wait 3000
+wait 5100
 key 12 down
 wait 500
 shot s-ducky.png
 key 12 up
-wait 2500
+wait 400
 # Unicorn, the SUNSET colors, a chord ringing
 turn PRESET 9
 wait 400
@@ -61,11 +61,13 @@ turn K2 -2
 release HOME
 tap GLO
 wait 2000
+wait 5600
 key 14 down
 wait 600
 shot s-frog.png
 key 14 up
 wait 600
+wait 3400
 tap GLO
 tap GLO
 wait 2000

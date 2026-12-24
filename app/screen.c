@@ -41,12 +41,26 @@ uint32_t screen_mouth(void);
 
 #define TLMAX 80                         /* the lines */
 #define SC_PX 92.0f                      /* screen pixels to a unit of the sculpt */
-#define SC_UP 0.62f                      /* of SC_PX: up for a unit toward you */
-#define SC_LIFT 0.25f                    /* units: the figure lifted off the ground, so its sides show */
+#define SC_LIFT 0.155f                   /* of SC_PX: the figure lifted off the ground, so its sides show */
 #define SC_FOOT 6                        /* slices over which the figure's foot eases down into the ground */
-#define NONE 0xF81Fu                     /* tpix: no friend there */
-static int16_t ty[TLMAX][240] PLAT_POOL;
-static uint16_t tpix[TLMAX][240] PLAT_POOL;   /* under each line: the friend's colour there, or NONE */
+/* The view: the friend is seen from below, level or above (screen_in_t view, and the notes move it). A point toward you
+ * by z is drawn VIEW * z higher up the screen: from below what is nearer is higher, from above lower. Each cell of a
+ * line keeps where the landscape is there (ty, its high nine bits, + 128) and how far the friend stands off it (its low
+ * seven, + 64, up), and tpix the friend's colour, its lowest bit 0. With that bit 1 there is no friend there; and if the
+ * next is 1 too, the friend's line next to it ends here, and the rest (as in ty) is how far its far side stands off: from
+ * below its underside is seen up to there, from above its top. */
+#define NONE 1u
+#define IS_FRIEND(p) (!((p) & 1u))
+#define TY(y, off) ((uint16_t)((uint32_t)(clampi((y), -128, 383) + 128) << 7 | (uint32_t)(clampi((off), -63, 63) + 64)))
+#define TY_Y(t) ((int32_t)((t) >> 7) - 128)
+#define TY_OFF(t) ((int32_t)((t) & 127u) - 64)
+#define CAP(off) ((uint16_t)((uint32_t)(clampi((off), -63, 63) + 64) << 2 | 3u))
+#define CAP_OFF(p) ((int32_t)((p) >> 2 & 127u) - 64)
+static int32_t clampi(int32_t v, int32_t lo, int32_t hi) { return v < lo ? lo : v > hi ? hi : v; }
+static uint16_t ty[TLMAX][240] PLAT_POOL;
+static uint16_t tpix[TLMAX][240] PLAT_POOL;
+static uint8_t col_a[240], col_b[240];   /* each column's first and last line with the friend in it (a > b: none) */
+static float vw = 0.0f;                  /* the view now: above 0 from below, under 0 from above */
 static uint16_t tcol[TLMAX], tfill[TLMAX];
 static uint16_t lsw[TLMAX], fsw[TLMAX];  /* each line's colour and fill, turned for the canvas once a frame */
 static const int32_t nl = TLMAX;
@@ -309,9 +323,10 @@ static void sculpt_init(void)
 }
 
 /* the line's slice of the friend: each piece's edge turned round the figure's upright axis, the nearest wins, into
- * prof (screen pixels up) and tpix, lit by how each point faces the light (in shade, its colour with the line's
+ * prof (its z, units toward you; the farthest into back) and tpix, lit by how each point faces the light (in shade, its colour with the line's
  * rainbow, rb, over it) */
-static void sculpt_row(int32_t d, float g, float ca, float sa, float *prof, uint16_t rb)
+static float sculpt_row(int32_t d, float g, float ca, float sa, float *prof, float *back, uint16_t rb)   /* -> how much
+                                            of its depth it stands with: 1, less near its foot */
 {
     float v = (float)(SCULPT_ROWS - 1) + 8.0f - g * ((float)(SCULPT_ROWS - 1) + 42.0f);   /* (its own height) */
     const float unit = sc_src.unit, ur = unit * 127.0f / 255.0f;
@@ -319,7 +334,7 @@ static void sculpt_row(int32_t d, float g, float ca, float sa, float *prof, uint
     const uint8_t *p;
     float sink = 1.0f;
     if (v < -0.5f || row < 0 || row >= (int32_t)SCULPT_ROWS)
-        return;
+        return 0.0f;
     if (sc_foot - row < SC_FOOT) {       /* near its foot the figure eases down into the ground, so its front
                                             carries on into the landscape instead of standing on a wall */
         float u = fm_clampf((float)(sc_foot - row) / (float)SC_FOOT, 0.0f, 1.0f);
@@ -347,7 +362,7 @@ static void sculpt_row(int32_t d, float g, float ca, float sa, float *prof, uint
         for (k = 0; k <= (int32_t)SCULPT_ANG; k++) {
             int32_t kk = k % (int32_t)SCULPT_ANG;
             float r = (float)pt[kk * 3] * ur, x = cx + r * sc_kc[kk], z = cz + r * sc_ks[kk];
-            float sx = 120.0f + (x * ca + z * sa) * SC_PX, sz = (z * ca - x * sa + SC_LIFT) * SC_PX * SC_UP * sink;
+            float sx = 120.0f + (x * ca + z * sa) * SC_PX, sz = z * ca - x * sa;
             if (k) {
                 int32_t lo = (int32_t)(psx < sx ? psx : sx), hi = (int32_t)(psx < sx ? sx : psx), cx2;
                 float inv = sx != psx ? 1.0f / (sx - psx) : 0.0f;
@@ -358,16 +373,21 @@ static void sculpt_row(int32_t d, float g, float ca, float sa, float *prof, uint
                 for (cx2 = lo; cx2 <= hi; cx2++) {
                     float t = fm_clampf(((float)cx2 - psx) * inv, 0.0f, 1.0f);
                     float zc = pz + (sz - pz) * t;
-                    if (cx2 < 0 || cx2 >= 240 || zc < prof[cx2])
+                    if (cx2 < 0 || cx2 >= 240)
+                        continue;
+                    if (zc < back[cx2])
+                        back[cx2] = zc;
+                    if (zc < prof[cx2])
                         continue;
                     prof[cx2] = zc;
-                    tpix[d][cx2] = lit[t < 0.5f ? (k - 1) % (int32_t)SCULPT_ANG : kk];
+                    tpix[d][cx2] = lit[t < 0.5f ? (k - 1) % (int32_t)SCULPT_ANG : kk] & 0xFFFEu;
                 }
             }
             psx = sx;
             pz = sz;
         }
     }
+    return sink;
 }
 
 /* The landscape for this frame. The pedals change it too, each its own way: ECHO a fainter copy of the ripples
@@ -379,7 +399,8 @@ static void sculpt_row(int32_t d, float g, float ca, float sa, float *prof, uint
  * (LOW PASS) or spikier (HIGH PASS). */
 void screen_geom(const screen_in_t *i, float pos)
 {
-    static float prof[240], tapers[240] PLAT_POOL;   /* (the pool: RAM is short) */
+    static float prof[240], back_z[240], tapers[240] PLAT_POOL;   /* (the pool: RAM is short) */
+    static int8_t cap[240];              /* the line above: how far its far side stood off */
     uint32_t now = plat_ms(), sounding = wt_sounding();
     uint32_t e_echo = fx_get(FX_ECHO), e_mod = fx_get(FX_MOD), e_drive = fx_get(FX_DRIVE), e_wob = fx_get(FX_WOBBLE),
              e_verb = fx_get(FX_VERB), e_lofi = fx_get(FX_LOFI), v_warp = wt_vget(WV_WARP),
@@ -445,7 +466,24 @@ void screen_geom(const screen_in_t *i, float pos)
             want |= 8u;
         sculpt_face(want);
     }
+    {                                    /* the view: where it is set, higher notes seen from further above and lower
+                                            ones from below, eased there and back */
+        static const float VIEW[SCREEN_VIEWS] = {0.62f, 0.44f, 0.26f, 0.08f, -0.10f, -0.22f, -0.34f, -0.46f, -0.58f};
+        static uint32_t at;
+        float want = VIEW[in.view < SCREEN_VIEWS ? in.view : SCREEN_VIEWS / 2u], dt = (float)(now - at) * 0.001f;
+        int32_t note = wt_newest();
+        if (note >= 0)
+            want -= VIEW_NOTE * fm_clampf(((float)note - 66.0f) * (1.0f / 13.0f), -1.0f, 1.0f);
+        want = fm_clampf(want, -0.62f, 0.62f);
+        at = now;
+        vw += (want - vw) * (dt > 0.5f ? 1.0f : 1.0f - fm_expf(-dt * (note >= 0 ? 9.0f : 3.0f)));
+    }
+    for (x = 0; x < 240; x++) {
+        col_a[x] = TLMAX;
+        col_b[x] = 0;
+    }
     for (d = 0; d < nl; d++) {
+        float sink;
         float z = (float)d / (nl - 1), g = 1.0f - z, near = 0.0f, a, pu = 1.0f - z;
         float base = 240.0f - g * 260.0f + (2.5f + 4.0f * level) * fm_sin_turns(swell - g * 1.5f);   /* past the top */
         float fp = (1.0f - z) * (WT_FRAMES - 1u), ff, off = 0.0f;
@@ -473,10 +511,11 @@ void screen_geom(const screen_in_t *i, float pos)
             off += (d & 1 ? 0.03f : -0.03f) * (float)v_uni;
         a = amp * (1.0f + 1.6f * near * level);
         for (x = 0; x < 240; x++) {
-            prof[x] = 0.0f;
+            prof[x] = -9.0f;
+            back_z[x] = 9.0f;
             tpix[d][x] = NONE;
         }
-        sculpt_row(d, g, ca, sa, prof, c565(c));
+        sink = sculpt_row(d, g, ca, sa, prof, back_z, c565(c)) * SC_PX;
         if (f0 >= WT_FRAMES - 1u)
             f0 = WT_FRAMES - 2u;
         ff = fp - (float)f0;
@@ -517,10 +556,23 @@ void screen_geom(const screen_in_t *i, float pos)
                 if (e_drive == 2u)       /* FUZZ: and fizzing */
                     w += (float)((int32_t)(((uint32_t)x * 2654435761u ^ (uint32_t)d * 40503u ^ (now / 50u) * 97u) >> 28) - 8) * 0.03f;
             }
-            y = base - prof[x] - (w * 0.8f + 0.25f) * a * taper;
+            y = base - (w * 0.8f + 0.25f) * a * taper;
             if (e_lofi == 1u)
                 y = (float)(((int32_t)y + 512) / 4 * 4 - 512);
-            ty[d][x] = (int16_t)y;
+            if (IS_FRIEND(tpix[d][x])) {
+                int32_t bo = (int32_t)((back_z[x] * vw + SC_LIFT) * sink);
+                ty[d][x] = TY((int32_t)y, (int32_t)((prof[x] * vw + SC_LIFT) * sink));
+                cap[x] = (int8_t)clampi(bo, -63, 63);
+                if (col_a[x] > d)
+                    col_a[x] = (uint8_t)d;
+                col_b[x] = (uint8_t)d;
+                if (vw < 0.0f && d && !IS_FRIEND(tpix[d - 1][x]))   /* from above: its top, back to its far side */
+                    tpix[d - 1][x] = CAP(bo);
+            } else {
+                ty[d][x] = TY((int32_t)y, 0);
+                if (vw >= 0.0f && d && IS_FRIEND(tpix[d - 1][x]))   /* from below: the underside of the line above */
+                    tpix[d][x] = CAP(cap[x]);
+            }
         }
         switch (in.fill) {              /* the fill under each line (HOME + K2) */
         case 1u: back = rgb_mix(c, dark, 0.93f - glow); break;                       /* DARK */
@@ -545,16 +597,18 @@ void screen_geom(const screen_in_t *i, float pos)
     }
     {                                    /* the friend's head: its highest point, where the notes rise from */
         int32_t top = 999, sum = 0, cnt = 0;
-        for (d = 0; d < nl; d++)
-            for (x = 0; x < 240; x++)
-                if (tpix[d][x] != NONE && ty[d][x] < top + 3) {
-                    if (ty[d][x] < top - 3) {
-                        top = ty[d][x];
+        for (x = 0; x < 240; x++)
+            for (d = col_a[x]; d <= col_b[x]; d++) {
+                int32_t y = TY_Y(ty[d][x]) - TY_OFF(ty[d][x]);
+                if (IS_FRIEND(tpix[d][x]) && y < top + 3) {
+                    if (y < top - 3) {
+                        top = y;
                         sum = cnt = 0;
                     }
                     sum += x;
                     cnt++;
                 }
+            }
         lv.head_x = cnt ? sum / cnt : 120;
         lv.head_y = top < 999 ? top : 120;
     }
@@ -567,10 +621,27 @@ int screen_has_mouth(void)               /* the friend has a mouth that sings (S
     return sc_n >= 0 && sc_src.fx[3] != sc_src.fx[1];
 }
 
+/* one of the friend's lines in column x: the line at y, its fill over rows a .. b - 1 */
+static inline void friend_span(uint16_t *px, int32_t x, int32_t d, uint16_t p, int32_t y, int32_t a, int32_t b,
+                               int32_t y0, int32_t end)
+{
+    uint16_t fc = in.fill == 4u ? swap16(p)   /* (SOLID: the friend solid too) */
+        : swap16((uint16_t)(((p >> 1) & 0x7BEFu) + ((swap16(fsw[d]) >> 1) & 0x7BEFu)));   /* else the dark between its
+                                            lines is its own colour half sunk into the line's: the waves run over it and
+                                            it stays itself */
+    uint16_t *q;
+    int32_t r;
+    a = a < y0 ? y0 : a;
+    b = b > end ? end : b;
+    for (r = a, q = &px[(a - y0) * 240 + x]; r < b; r++, q += 240)
+        *q = fc;
+    if (y >= y0 && y < end)
+        px[(y - y0) * 240 + x] = tcol[d] != 0xFFFFu ? swap16(p) : lsw[d];
+}
+
 void screen_strip(uint16_t *px, int32_t y0, int32_t h)   /* rows y0 .. y0 + h - 1, into px (turned for the canvas) */
 {
     int32_t x, d, y, r, end = y0 + h;
-    const int solid = in.fill == 4u;     /* (SOLID: the friend solid too) */
     uint16_t under = fsw[0];             /* (no sky: the back line's dark, in case a ripple dips below the top) */
     for (r = 0; r < h * 240; r++)
         px[r] = under;
@@ -578,19 +649,14 @@ void screen_strip(uint16_t *px, int32_t y0, int32_t h)   /* rows y0 .. y0 + h - 
                                             what is in front reaches above the strip, nothing further back shows in it */
         int32_t top = 240;
         for (d = nl - 1; d >= 0 && top > y0; d--) {
-            y = ty[d][x];
+            y = TY_Y(ty[d][x]);
             if (y >= top)
                 continue;
             if (y < end) {
                 int32_t a = y < y0 ? y0 : y, b = top > end ? end : top;
-                uint16_t p = tpix[d][x], *q = &px[(a - y0) * 240 + x];
-                uint16_t fc = p == NONE ? fsw[d] : solid ? swap16(p)    /* on the friend, the dark between
-                                                                               the lines is its own colour half
-                                                                               sunk into the line's: the waves run
-                                                                               over it and it stays itself */
-                    : swap16((uint16_t)(((p >> 1) & 0x7BEFu) + ((swap16(fsw[d]) >> 1) & 0x7BEFu)));
+                uint16_t *q = &px[(a - y0) * 240 + x], fc = fsw[d];
                 if (a == y) {
-                    *q = p != NONE && tcol[d] != 0xFFFFu ? swap16(p) : lsw[d];
+                    *q = lsw[d];
                     q += 240;
                     a++;
                 }
@@ -598,6 +664,47 @@ void screen_strip(uint16_t *px, int32_t y0, int32_t h)   /* rows y0 .. y0 + h - 
                     *q = fc;
             }
             top = y;
+        }
+        if (col_a[x] > col_b[x])
+            continue;
+        if (vw >= 0.0f) {                /* then the friend over it. From below: from its foot up, a line showing where it
+                                            is higher than all under it, filled down to them (or to its underside's end) */
+            top = 240;
+            for (d = col_b[x]; d >= (int32_t)col_a[x] && top > y0; d--) {
+                uint16_t p = tpix[d][x], c;
+                int32_t to = top;
+                if (!IS_FRIEND(p))
+                    continue;
+                y = TY_Y(ty[d][x]) - TY_OFF(ty[d][x]);
+                if (y >= top)
+                    continue;
+                c = d + 1 < nl ? tpix[d + 1][x] : NONE;
+                if ((c & 3u) == 3u) {
+                    int32_t far = TY_Y(ty[d][x]) - CAP_OFF(c) + 1;
+                    to = far < to ? far : to;
+                }
+                friend_span(px, x, d, p, y, y + 1, to, y0, end);
+                top = y;
+            }
+        } else {                         /* from above: from its top down, a line showing where it is lower than all over
+                                            it, filled up to them (or back to its top's far edge) */
+            int32_t low = -1000;
+            for (d = col_a[x]; d <= (int32_t)col_b[x] && low < end; d++) {
+                uint16_t p = tpix[d][x], c;
+                int32_t from = low + 1;
+                if (!IS_FRIEND(p))
+                    continue;
+                y = TY_Y(ty[d][x]) - TY_OFF(ty[d][x]);
+                if (y <= low)
+                    continue;
+                c = d ? tpix[d - 1][x] : NONE;
+                if (d == 0 || !IS_FRIEND(c)) {
+                    int32_t far = (c & 3u) == 3u ? TY_Y(ty[d][x]) - CAP_OFF(c) : y;
+                    from = far > from ? far : from;
+                }
+                friend_span(px, x, d, p, y, from, y, y0, end);
+                low = y;
+            }
         }
     }
 }

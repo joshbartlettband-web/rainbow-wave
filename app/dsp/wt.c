@@ -1282,5 +1282,16 @@ float wt_pos(void)
         }
     return p;
 }
+int32_t wt_newest(void)
+{
+    uint32_t v, best_age = 0;
+    int32_t n = -1;
+    for (v = 0; v < WT_VOICES; v++)
+        if (vo[v].stage != ENV_OFF && vo[v].stage != ENV_REL && vo[v].age >= best_age) {
+            best_age = vo[v].age;
+            n = vo[v].note;
+        }
+    return n;
+}
 int32_t wt_voice_note(uint32_t v) { return v < WT_VOICES && vo[v].stage != ENV_OFF ? vo[v].note : -1; }
 float wt_level(void) { return lvl_smooth; }
