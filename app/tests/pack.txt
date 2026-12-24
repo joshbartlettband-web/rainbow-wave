@@ -31,3 +31,122 @@ data_erase 0xEC000
 reboot
 wait 3000
 expect friend 0
+# Another pack in its place: Punk, all eight of its friends heard, none too loud
+data app/packs/punk.rwpk 0xEC000
+reboot
+wait 3000
+turn PRESET -8
+wait 400
+expect friend 107
+peakreset
+key 7 down 127
+key 11 down 127
+key 14 down 127
+wait 700
+key 7 up
+key 11 up
+key 14 up
+expect peak_db_min -40
+expect peak_db_max -12
+wait 200
+turn PRESET 1
+wait 400
+expect friend 108
+peakreset
+key 7 down 127
+key 11 down 127
+key 14 down 127
+wait 700
+key 7 up
+key 11 up
+key 14 up
+expect peak_db_min -40
+expect peak_db_max -12
+wait 200
+turn PRESET 1
+wait 400
+expect friend 109
+peakreset
+key 7 down 127
+key 11 down 127
+key 14 down 127
+wait 700
+key 7 up
+key 11 up
+key 14 up
+expect peak_db_min -40
+expect peak_db_max -12
+wait 200
+turn PRESET 1
+wait 400
+expect friend 110
+peakreset
+key 7 down 127
+key 11 down 127
+key 14 down 127
+wait 700
+key 7 up
+key 11 up
+key 14 up
+expect peak_db_min -40
+expect peak_db_max -12
+wait 200
+turn PRESET 1
+wait 400
+expect friend 111
+peakreset
+key 7 down 127
+key 11 down 127
+key 14 down 127
+wait 700
+key 7 up
+key 11 up
+key 14 up
+expect peak_db_min -40
+expect peak_db_max -12
+wait 200
+turn PRESET 1
+wait 400
+expect friend 112
+peakreset
+key 7 down 127
+key 11 down 127
+key 14 down 127
+wait 700
+key 7 up
+key 11 up
+key 14 up
+expect peak_db_min -40
+expect peak_db_max -12
+wait 200
+turn PRESET 1
+wait 400
+expect friend 113
+peakreset
+key 7 down 127
+key 11 down 127
+key 14 down 127
+wait 700
+key 7 up
+key 11 up
+key 14 up
+expect peak_db_min -40
+expect peak_db_max -12
+wait 200
+turn PRESET 1
+wait 400
+expect friend 114
+peakreset
+key 7 down 127
+key 11 down 127
+key 14 down 127
+wait 700
+key 7 up
+key 11 up
+key 14 up
+expect peak_db_min -40
+expect peak_db_max -12
+wait 200
+turn PRESET 1
+wait 400
+expect friend 0

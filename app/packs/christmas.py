@@ -71,7 +71,7 @@ def _parts():
             parts.append(blob((s * 0.46, -0.26, 0.05), (0.12, 0.34, 0.20), DSNOW))            # wings
             parts.append(blob((s * 0.16, -0.76, 0.18), (0.09, 0.04, 0.09), ORANGE))           # feet
             parts += iris((s * 0.18, 0.20, 0.30), 0.12, (s * 0.1, 0, 1), 0.08, BLACK, white=YELLOW)
-        sing_at((0, 0.0, 0.44), 0.05, front=0.0)
+        sing_at((0, 0.06, 0.40), 0.08, front=-0.10)
         return parts
 
     def candy_cane():
@@ -128,9 +128,11 @@ def _parts():
             parts.append(rod((0, y0, 0), (0, y0 + h, 0), r, painted(PINE, (lambda x, y, z: y < -0.5, DPINE)), r2=0.03))
         for c, (x, y) in lights:
             z = 0.42 * (0.55 - y) / 1.0 if y < 0 else 0.30 * (0.6 - y)
-            parts.append(glows(blob((x, y, max(0.12, z)), (0.05, 0.05, 0.05), c, rough=0.15),
-                               tuple(min(255, v + 90) for v in c)))
-        parts.append(glows(blob((0, 0.44, 0), (0.10, 0.10, 0.05), GOLD), (255, 250, 170)))     # the star
+            ball = blob((x, y, max(0.12, z)), (0.05, 0.05, 0.05), c, rough=0.15)
+            parts.append(ball if c == BLUE else glows(ball, tuple(min(255, v + 90) for v in c)))   # (the blue ones
+                                                                 # stay as they are: all of them is too much to light)
+        parts.append(glows(blob((0, 0.44, 0), (0.10, 0.10, 0.05), GOLD),
+                           lambda x, y, z: (255, 250, 170) if y > 0.42 else None))               # the star
         parts += whites([(-0.10, -0.24, 0.30), (0.10, -0.24, 0.30)], 0.07, 0.045)
         parts += grin(0, -0.38, 0.30, 0.07)
         return parts

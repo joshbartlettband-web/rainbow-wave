@@ -101,7 +101,8 @@ from fresh settings once.
 - The [source](https://github.com/joshbartlettband-web/rainbow-wave) is under GPL-3.0.
 
 More friends come in expansion packs, free, from the [installer page](install/#packsh): add one to an FM-1 over USB,
-take it off again, or try it in the browser first. The first pack is Christmas, with seven friends.
+take it off again, or try it in the browser first. There are two so far: Christmas, with seven friends, and Punk, with
+eight.
 
 ## Playing it
 

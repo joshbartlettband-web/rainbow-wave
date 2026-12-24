@@ -21,6 +21,8 @@ in `app/tools/own_friends.py`), and their sounds are recipes in `app/dsp/crew.c`
 
 More friends come in expansion packs, added from the installer page and taken off again (`app/pack.c`). The first is
 Christmas: a reindeer, a gingerbread friend, a snowy owl, a candy cane, a stocking, a sleigh and a Christmas tree.
+The second is Punk: a rock with a mohawk, a skunk, a rooster, a hedgehog, a guitar, an amp, a stompy boot and a safety
+pin.
 
 ## Playing it
 

@@ -24,7 +24,7 @@
      "sound": {"shape": "pulse", "p": [0.5, 0.1, 0.2], "env": [0.001, 0.25, 0.5, 0.15, 0.6, -0.6, 6, 0.05], "octave": 0,
                "engine": "CHIP", "e": [30, 0]},
      "buddy": ["ROBOT", 0, 6, "TOGETHER", 0],
-     "waves": ["MINT", "STRIPE", "SUGAR", "HOOK", "SWIRL", "PEPPERMINT", "TWIST", "CRUNCH", "SHINE", "RED", "WHITE",
+     "waves": ["MINT", "STRIPE", "SUGAR", "HOOK", "SWIRL", "SPEARMINT", "TWIST", "CRUNCH", "SHINE", "RED", "WHITE",
                "STICKY", "LICK", "SWEETIE", "CANDY POP", "SUGAR RUSH"]},
     {"key": "stocking", "name": "STOCKING",
      "sound": {"spec": "bell", "p": [2, 0.5, 3, 0.2, 0.35], "env": [0.002, 1.0, 0.25, 0.5, 0.6, -0.6, 4.5, 0.02],

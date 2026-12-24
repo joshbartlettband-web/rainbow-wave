@@ -210,11 +210,13 @@ pattern on a big flat face (Fire Truck's stripe, the bus's) can look wrong there
   writes the new head last, so a pulled cable leaves no pack, never half of one. Everything else reads a friend
   through `crew_at`, `crew_pix`, `crew_pal`, `crew_wave_name` and `crew_buddy_pick`, never `CREW[]` directly.
 - Making a pack: `app/packs/NAME.json` (names, sounds, buddies, waves) and `NAME.py` (pictures, models), then
-  `RAINBOW_DIR=../felucca-rainbow python3 app/tools/make_pack.py NAME` (Blender, a minute a friend). It writes
+  `RAINBOW_DIR=../felucca-rainbow python3 app/tools/make_pack.py NAME` (Blender, about a minute a pack). It writes
   `app/packs/NAME.rwpk` and `NAME.png`, committed so the site's build needs no Blender. `tools/site_page.py` puts them
   at the site's `packs/` and the shop's card (`app/site/packs.html`) in the installer. Try opens the browser version
   and adds the pack there: the emulator's port part answers like an FM-1, and its data part (`emu = ["data"]`) keeps
-  the pack in the browser. `app/tests/pack.txt` checks one.
+  the pack in the browser. `app/tests/pack.txt` checks both packs. What a pack friend
+  blinks, sings and glows must fit 2,048 points (`SC_KEEP`); make_pack.py says when it doesn't. Its buddy plays from the
+  friend's own octave, so a chord friend (octave -3) wants its buddy at +2.
 
 ## Next
 

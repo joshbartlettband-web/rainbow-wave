@@ -11,7 +11,7 @@ NAME.json: the pack's "name" (ASCII, 15 letters at most), its "title" and "blurb
            and "e" [its two numbers]: dsp/crew.c's recipes, written out
   buddy    as a line of buddies.txt: [WITH, OCTAVE, LEVEL, MOVES, DETUNE] and if wanted PACE and PLACE (WITH: a
            built-in friend)
-  waves    its 16 waves' names, as wave_names.txt's (14 letters at most)
+  waves    its 16 waves' names, as wave_names.txt's (14 letters at most, no word over 9)
 NAME.py: PICTURES {key: a function drawing it with Rainbow mode's gen_kid_art.Pic, as the built-in friends are drawn},
 and if wanted MODELS {key: a function giving its Blender parts, as blender_crew.py's}; a friend without one is made
 from its picture as a plush (blender_friends.py plush).
@@ -22,11 +22,14 @@ and Blender as a Python module (pip install bpy==5.3.0). From the top:
 
   RAINBOW_DIR=../felucca-rainbow python3 app/tools/make_pack.py christmas
 """
+import importlib.util
 import json
+import multiprocessing
+import os
 import struct
 import sys
 import zlib
-import importlib.util
+from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -41,6 +44,7 @@ SPECS = ["saw", "bell", "organ", "vowel", "comb", "metal", "chord"]           # 
 ENGINES = ["TABLE", "FM", "CHIP", "AIR"]
 MOVES = ["TOGETHER", "OWN PACE", "OPPOSITE", "STILL"]
 PACK_MAX, ROOM, HEAD = 8, 16 * 4096, 64
+CHARS = set("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 #!-?.+")                     # what the band can draw (wave_names.py)
 FRIEND = "<16sIBBBb10f16f7sx16H1152s256sf16HIII4I"                          # pack.c's pack_friend_t
 assert struct.calcsize(FRIEND) == 1640
 
@@ -79,9 +83,29 @@ def buddy(b, names):
     return bytes(row)
 
 
-def model(name, build, idx_rgb):
+def pack_module(key):
+    spec = importlib.util.spec_from_file_location(f"pack_{key}", APP / "packs" / f"{key}.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+KEEP = 2048                              # screen.c's SC_KEEP: a friend's blink, mouth and glow, on at once
+
+
+def fx_points(b):
+    """how many points a face patch paints (blender_friends.fx_bytes: runs of slice, piece, angle, count, colours)"""
+    at = n = 0
+    while at + 4 <= len(b):
+        n += b[at + 3]
+        at += 4 + (b[at + 3] + 1) // 2
+    return n
+
+
+def model(key, friend, name, idx_rgb):
     """the friend in Blender, sliced and packed as the built-in ones are (blender_friends.py): its sculpt, and its
-    turntable's pictures"""
+    turntable's pictures. Run in a process of its own (main), a few friends at a time"""
+    build = getattr(pack_module(key), "MODELS", {}).get(friend)
     import bpy
     import numpy as np
     import blender_friends as bf
@@ -102,18 +126,16 @@ def main():
         raise SystemExit(__doc__)
     key = sys.argv[1]
     conf = json.loads((APP / "packs" / f"{key}.json").read_text(encoding="utf-8"))
-    spec = importlib.util.spec_from_file_location(f"pack_{key}", APP / "packs" / f"{key}.py")
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
+    mod = pack_module(key)
     friends = conf["friends"]
     if not 1 <= len(friends) <= PACK_MAX:
         raise SystemExit(f"make_pack.py: 1 to {PACK_MAX} friends a pack")
     names = crew_names()
     out_dir = APP / "build" / "packs"
     out_dir.mkdir(parents=True, exist_ok=True)
-    records, blobs, sheet = [], [], []
+    records, sheet, todo = [], [], []
     from PIL import Image
-    for fr in friends:
+    for fr in friends:                   # everything written by hand checked first, before the slow part
         name = fr["name"].upper()
         if name in names:
             raise SystemExit(f"make_pack.py: {name} is a built-in friend's name")
@@ -126,19 +148,37 @@ def main():
                      and pal[i] != OUTLINE), pal[best[0]])
         band_rgb = int(fr["band"], 16) if "band" in fr else (rgb[pal.index(band)][0] << 16 | rgb[pal.index(band)][1] << 8
                                                               | rgb[pal.index(band)][2])
-        print(name, flush=True)
-        st, spal, unit, fx4, size, tiles = model(name, getattr(mod, "MODELS", {}).get(fr["key"]), (idx, rgb))
+        waves = [w.upper() for w in fr["waves"]]
+        bad = [w for w in waves if not w or len(w) > 14 or any(len(x) > 9 for x in w.split()) or set(w) - CHARS]
+        if len(waves) != 16 or bad:
+            raise SystemExit(f"make_pack.py: {name}: {len(waves)} waves' names (16 wanted), these the band can't show: {bad}")
+        text(name, 16, "a name"), sound(fr["sound"], name), buddy(fr["buddy"], names)
+        todo.append((fr, name, im, pal, pix, idx, rgb, band_rgb, waves))
+    with ProcessPoolExecutor(min(4, os.cpu_count() or 1), mp_context=multiprocessing.get_context("spawn")) as pool:
+        jobs = [pool.submit(model, key, t[0]["key"], t[1], (t[5], t[6])) for t in todo]
+        made = [j.result() for j in jobs]
+    wrong = []                           # (all of them said at the end, the turntables there to look at)
+    for (fr, name, im, pal, pix, idx, rgb, band_rgb, waves), (st, spal, unit, fx4, size, tiles) in zip(todo, made):
+        pts = [fx_points(b) for b in fx4]
+        print(f"{name}: {len(st)} B, {size} B unpacked; blink {pts[0]}, mouth {pts[1]} {pts[2]}, glow {pts[3]} points")
+        if pts[0] + max(pts[1:3]) + pts[3] > KEEP:
+            wrong.append(f"{name}'s blink, mouth and glow are over {KEEP} points: a smaller glow")
         if size > 49000:
-            raise SystemExit(f"make_pack.py: {name}'s sculpt is {size} B unpacked: 49,000 at most (blender_friends BUDGET)")
+            wrong.append(f"{name}'s sculpt is {size} B unpacked: 49,000 at most (blender_friends BUDGET)")
         sheet.append((name, im, tiles))
-        waves = fr["waves"]
-        if len(waves) != 16 or any(len(w) > 14 for w in waves):
-            raise SystemExit(f"make_pack.py: {name}: 16 waves' names, 14 letters at most")
         records.append(dict(name=text(name, 16, "a name"), rgb=band_rgb, snd=sound(fr["sound"], name),
                             buddy=buddy(fr["buddy"], names), pal=pal, pix=pix,
-                            waves=b"".join(text(w.upper(), 16, "a wave's name").ljust(16, b"\0") for w in waves),
+                            waves=b"".join(text(w, 16, "a wave's name").ljust(16, b"\0") for w in waves),
                             unit=unit, spal=[(int(c[0]) >> 3) << 11 | (int(c[1]) >> 2) << 5 | (int(c[2]) >> 3) for c in spal]
                             + [0] * (16 - len(spal)), data=st, fx=fx4))
+    tt = Image.new("RGB", (260 * 7, 260 * len(sheet)), (0, 0, 0))
+    for j, (_, im, tiles) in enumerate(sheet):
+        tt.paste(im.resize((240, 240), Image.NEAREST), (10, j * 260 + 10), im.resize((240, 240), Image.NEAREST))
+        for k, t in enumerate(tiles):
+            tt.paste(t, ((k + 1) * 260 + 2, j * 260 + 2))
+    tt.save(out_dir / f"{key}_turntable.png")
+    if wrong:
+        raise SystemExit("make_pack.py: " + "\n  ".join(wrong))
     # the bytes: the head, the friends, then each one's sculpt and face patches
     at = HEAD
     offs = []
@@ -171,17 +211,11 @@ def main():
                        text(conf["name"].upper(), 17, "the pack's name").ljust(16, b"\0")[:16],
                        *(offs + [0] * (PACK_MAX - len(offs))))
     (APP / "packs" / f"{key}.rwpk").write_bytes(head + body)
-    # the shop's picture: the friends side by side, and the turntables to look at
+    # the shop's picture: the friends side by side
     row = Image.new("RGBA", (48 * len(sheet), 48), (0, 0, 0, 0))
     for k, (_, im, _) in enumerate(sheet):
         row.paste(im, (48 * k, 0))
     row.save(APP / "packs" / f"{key}.png")
-    tt = Image.new("RGB", (260 * 7, 260 * len(sheet)), (0, 0, 0))
-    for j, (_, im, tiles) in enumerate(sheet):
-        tt.paste(im.resize((240, 240), Image.NEAREST), (10, j * 260 + 10), im.resize((240, 240), Image.NEAREST))
-        for k, t in enumerate(tiles):
-            tt.paste(t, ((k + 1) * 260 + 2, j * 260 + 2))
-    tt.save(out_dir / f"{key}_turntable.png")
     print(f"app/packs/{key}.rwpk: {len(records)} friends, {size} B of {ROOM}")
 
 
