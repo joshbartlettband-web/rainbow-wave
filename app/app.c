@@ -42,6 +42,7 @@ typedef struct {
     uint8_t buddies_fixed;               /* 1 once the old speaking buddies are swapped, 2 the chord friends' brought up
                                             to where they're heard (settings_load); in what was
                                             the padding, so the size is the same */
+    uint8_t seq_off;                     /* 1: the friends' sequences off (HOME + SELECT); the last of the padding */
 } settings_t;
 _Static_assert(sizeof(settings_t) == 768u, "buddies_fixed sits in the padding: saves from the new friends' build load");
 #define SET_OLD_SIZE 732u                /* a save from before the new friends */
@@ -176,6 +177,7 @@ static void settings_defaults(void)
     set.bg = set.fill = set.table = set.sub = set.mode = 0;
     set.volume = VOL_DEF;
     set.buddies_fixed = 2;
+    set.seq_off = 0;
     for (i = 0; i < CREW_N * 7u; i++)
         buddy_of(i / 7u)[i % 7u] = BUDDY_PICK[i / 7u][i % 7u];
 }
@@ -199,7 +201,7 @@ static void settings_load(void)
     if (got == (int)SET_OLD_SIZE) {      /* (a save from before the new friends: theirs as picked, nothing fixed yet) */
         for (i = CREW_OLD * 7u; i < CREW_N * 7u; i++)
             buddy_of(i / 7u)[i % 7u] = BUDDY_PICK[i / 7u][i % 7u];
-        set.buddies_fixed = 0;
+        set.buddies_fixed = set.seq_off = 0;
     } else if (got != (int)sizeof set)
         bad = 1;
     if (set.magic != SET_MAGIC)
@@ -258,6 +260,11 @@ static void buddy_apply(void)            /* the friend's buddy's settings to the
 }
 
 /* the friend's table: its own, the vowels, or its picture (each row of the icon a wave, light up and dark down) */
+static void seq_apply(void)              /* the friend's sequence, unless they are off (HOME + SELECT) */
+{
+    wt_seq(set.seq_off ? 0 : crew_seq(set.friend));
+}
+
 static void sound_build(void)
 {
     static uint8_t lum[48 * 48];
@@ -275,6 +282,7 @@ static void sound_build(void)
     wt_build(&crew_at(set.friend)->sound);
     wt_buddy_build(&CREW[buddy_of(set.friend)[0]].sound);
     buddy_apply();
+    seq_apply();
 }
 
 static uint8_t c2_runs;
@@ -503,7 +511,11 @@ static void play_on(int32_t n, uint32_t v)
     if (n < 0 || n > 127)
         return;
     if (note_held[n]++ == 0u) {
-        wt_note_on(n, v);
+        if (set.mode == KM_ONE || set.mode == KM_LOOP)
+            wt_seq_on(n, v);             /* (a friend with a sequence plays it while the key is held: wt.c; not in the
+                                            chord modes, whose notes are chosen, nor the games, whose notes count) */
+        else
+            wt_note_on(n, v);
         plat_midi_send(0x09u | 0x90u << 8 | (uint32_t)n << 16 | v << 24, TO_USB);
     }
 }
@@ -741,6 +753,11 @@ static void input(void)
             continue;
         if (k == EN_PRESET && (btn >> B_HOME & 1u) && !game_on()) {   /* HOME + PRESET: a beat to play over */
             groove_step(e > 0 ? 1 : -1);
+        } else if (k == EN_SELECT && (btn >> B_HOME & 1u) && !game_on()) {   /* HOME + SELECT: the sequences on or off */
+            set.seq_off = e < 0;
+            set_dirty = 1;
+            seq_apply();
+            app_say("SEQUENCE", set.seq_off ? "OFF" : crew_seq(set.friend) ? crew_seq(set.friend)->name : "ON");
         } else if (k == EN_PRESET || k == EN_SELECT) {
             friend_set(e > 0 ? 1 : -1);
         } else if (k == EN_ALGO && (btn >> B_HOME & 1u)) {   /* HOME + ALGORITHM: the sub, an octave down */
@@ -1288,6 +1305,12 @@ static void band_draw(void)
         band_words(ui.game_word);
     } else {
         band_words(c->name);
+        if (crew_seq(set.friend) && !set.seq_off && (set.mode == KM_ONE || set.mode == KM_LOOP)) {
+            const char *st = crew_seq(set.friend)->step;   /* its sequence's bar along the bottom: a dash a step, white
+                                            where a note plays */
+            for (x = 0; x < 16u; x++)
+                cv_rect(BAND_X + (int32_t)x * 11, 52, 8, 2, st[x] != '.' ? 0xFFFFu : c565(rgb_mix(c->rgb, 0x000000u, 0.35f)));
+        }
     }
     cv_blit(0, 0);
 }
@@ -1410,8 +1433,9 @@ void app_file_changed(uint32_t obj)
  * its pace and place, and back to the hand-picked one), the table and the sub, the colours and the fill. The ids
  * stay the same from one version to the next. */
 enum { P_FRIEND, P_WITH, P_LEVEL, P_OCTAVE, P_DETUNE, P_MOVES, P_PACE, P_PLACE, P_PICKED, P_TABLE, P_SUB, P_COLORS,
-       P_FILL, P_N };
+       P_FILL, P_SEQ, P_N };
 static const char *const MOVES_NAME[WB_N] = {"TOGETHER", "OWN PACE", "OPPOSITE", "STILL"};
+static const char *const ONOFF_NAME[2] = {"OFF", "ON"};
 static const char *const PICKED_NAME[2] = {"CHANGED", "HAND-PICKED"};
 static const char *crew_names[CREW_N + PACK_MAX];
 
@@ -1429,9 +1453,9 @@ int app_param(uint32_t i, plat_param_t *p)
         {PLAT_PT_NUMBER, 0, 0, KNOB_STEPS, "PACE", 0},    {PLAT_PT_NUMBER, 0, 0, KNOB_STEPS, "PLACE", 0},
         {PLAT_PT_ENUM, 0, 0, 1, "HAND-PICKED", 0},        {PLAT_PT_ENUM, 1, 0, WT_TABLES - 1u, "TABLE", 0},
         {PLAT_PT_NUMBER, 1, 0, KNOB_STEPS, "SUB", 0},     {PLAT_PT_ENUM, 2, 0, BG_N - 1u, "COLORS", 0},
-        {PLAT_PT_ENUM, 2, 0, FILL_N - 1u, "FILL", 0}};
+        {PLAT_PT_ENUM, 2, 0, FILL_N - 1u, "FILL", 0},     {PLAT_PT_ENUM, 1, 0, 1, "SEQUENCES", 0}};
     static const char *const *const LABELS[P_N] = {crew_names, crew_names, 0, 0, 0, MOVES_NAME, 0, 0, PICKED_NAME,
-                                                   TABLE_NAME, 0, BG_NAME, FILL_NAME};
+                                                   TABLE_NAME, 0, BG_NAME, FILL_NAME, ONOFF_NAME};
     uint32_t k;
     if (i >= P_N)
         return -1;
@@ -1443,7 +1467,7 @@ int app_param(uint32_t i, plat_param_t *p)
     p->flags = 0;
     p->min = P[i].min;
     p->max = i == P_FRIEND ? (int32_t)crew_count() - 1 : P[i].max;
-    p->def = i == P_LEVEL ? 10 : i == P_PACE ? 10 : i == P_PLACE ? 16 : i == P_PICKED ? 1 : 0;
+    p->def = i == P_LEVEL ? 10 : i == P_PACE ? 10 : i == P_PLACE ? 16 : i == P_PICKED || i == P_SEQ ? 1 : 0;
     p->name = P[i].name;
     p->unit = P[i].unit;
     p->labels = LABELS[i];
@@ -1477,6 +1501,7 @@ int32_t app_param_get(uint32_t i)
     case P_SUB: return set.sub;
     case P_COLORS: return set.bg;
     case P_FILL: return set.fill;
+    case P_SEQ: return !set.seq_off;
     default: return 0;
     }
 }
@@ -1517,6 +1542,10 @@ int32_t app_param_set(uint32_t i, int32_t v)
         break;
     case P_COLORS: set.bg = (uint8_t)v; break;
     case P_FILL: set.fill = (uint8_t)v; break;
+    case P_SEQ:
+        set.seq_off = !v;
+        seq_apply();
+        break;
     default: return 0;
     }
     set_dirty = 1;
@@ -1527,6 +1556,7 @@ int32_t app_param_set(uint32_t i, int32_t v)
 #ifdef PLAT_HOST
 int app_expect(const char *what, int *got)
 {
+    uint32_t i_;
     if (!strcmp(what, "friend"))
         *got = set.friend;
     else if (!strcmp(what, "octave"))
@@ -1559,6 +1589,11 @@ int app_expect(const char *what, int *got)
         *got = (int32_t)vol_level();
     else if (!strcmp(what, "groove"))   /* the beat to play over (HOME + PRESET): 0 none */
         *got = ui.groove;
+    else if (!strcmp(what, "seq"))      /* the friend's sequence: its place in sequences.h and one, 0 none or off */
+        *got = set.seq_off || !crew_seq(set.friend) ? 0 : (int)(crew_seq(set.friend) - SEQS) + 1;
+    else if (!strncmp(what, "note", 4)) /* noteN: MIDI note N sounds (1), held or ringing */
+        for (*got = 0, i_ = 0; i_ < WT_VOICES; i_++)
+            *got |= wt_voice_note(i_) == atoi(what + 4);
     else if (!strcmp(what, "loop"))     /* LOOP: LP_* (0 empty, 1 the count-in, 2 recording, 3 looping, 4 a layer, 5 stopped) */
         *got = lp.state;
     else if (!strcmp(what, "loopn"))    /* LOOP: the notes kept, on and off */

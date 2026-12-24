@@ -83,6 +83,13 @@ Each is four bars at its own tempo, with a drum fill in the fourth, and a bass l
 stays on the white keys, so anything you play fits (an 808 that slides in the trap-style ones). Under LOOP the beat
 locks to the loop: the same tempo, its bars starting at the loop's top. A game turns it off.
 
+Sixteen friends have a riff of their own. Tap a key and it's one note; hold it and the friend plays its riff from there:
+Star twinkles, Spider climbs the wall and comes back down, Train chugs, Dino stomps through an acid line, Office Dad is
+on hold. The others are Boombox, Giraffe, Robot, Rocket, Beat Bot, Bongo, Piano Pal, Pixie, Alley Cat, Caterpillar and
+Skateboard. The riff keeps time with the beat, or with the loop in LOOP, and at the friend's own tempo when nothing else
+is playing. It moves along the white keys, so two or three keys held together harmonize. The dashes under a friend's
+name are its riff. HOME and SELECT turn the riffs off and on.
+
 Every friend has a buddy too: a second wavetable under its own, another friend's, picked by hand for what the friend's
 sound needs. Ducky's is Pink Ducky's breathy flute, Boombox has T-Rex's growl an octave down, Unicorn Star's bell an
 octave up. Hold HOME and turn KNOB 4 for how much of the buddy you hear; all the way down is the friend alone. For

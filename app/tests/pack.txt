@@ -38,6 +38,7 @@ wait 3000
 turn PRESET -8
 wait 400
 expect friend 107
+expect seq 18
 peakreset
 key 7 down 127
 key 11 down 127

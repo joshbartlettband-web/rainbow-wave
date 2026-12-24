@@ -11,6 +11,7 @@ NAME.json: the pack's "name" (ASCII, 15 letters at most), its "title" and "blurb
            and "e" [its two numbers]: dsp/crew.c's recipes, written out
   buddy    as a line of buddies.txt: [WITH, OCTAVE, LEVEL, MOVES, DETUNE] and if wanted PACE and PLACE (WITH: a
            built-in friend)
+  sequence if wanted, the riff it plays while a key is held: a NAME in app/sequences.txt
   waves    its 16 waves' names, as wave_names.txt's (14 letters at most, no word over 9)
 NAME.py: PICTURES {key: a function drawing it with Rainbow mode's gen_kid_art.Pic, as the built-in friends are drawn},
 and if wanted MODELS {key: a function giving its Blender parts, as blender_crew.py's}; a friend without one is made
@@ -36,6 +37,7 @@ HERE = Path(__file__).resolve().parent
 APP = HERE.parent
 sys.path.insert(0, str(HERE))
 import numpy as np                       # noqa: E402
+import sequences                         # noqa: E402
 import crew_art                          # noqa: E402  (RAINBOW_DIR; Rainbow mode's gen_kid_art as crew_art.g)
 OUTLINE = crew_art.rgb565(52, 26, 58)    # (gen_kid_art's OUT: never a band's colour)
 
@@ -45,7 +47,7 @@ ENGINES = ["TABLE", "FM", "CHIP", "AIR"]
 MOVES = ["TOGETHER", "OWN PACE", "OPPOSITE", "STILL"]
 PACK_MAX, ROOM, HEAD = 8, 16 * 4096, 64
 CHARS = set("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 #!-?.+")                     # what the band can draw (wave_names.py)
-FRIEND = "<16sIBBBb10f16f7sx16H1152s256sf16HIII4I"                          # pack.c's pack_friend_t
+FRIEND = "<16sIBBBb10f16f7sB16H1152s256sf16HIII4I"                          # pack.c's pack_friend_t
 assert struct.calcsize(FRIEND) == 1640
 
 
@@ -81,6 +83,14 @@ def buddy(b, names):
     row = [names.index(w), int(b[1]) + 2, int(b[2]), MOVES.index(b[3]), int(b[4]),
            int(b[5]) if len(b) > 5 else 10, int(b[6]) if len(b) > 6 else 16]
     return bytes(row)
+
+
+def sequence(fr):
+    if "sequence" not in fr:
+        return 0
+    if fr["sequence"] not in sequences.names():
+        raise SystemExit(f"make_pack.py: no sequence {fr['sequence']} in sequences.txt")
+    return sequences.names().index(fr["sequence"]) + 1
 
 
 def pack_module(key):
@@ -152,7 +162,7 @@ def main():
         bad = [w for w in waves if not w or len(w) > 14 or any(len(x) > 9 for x in w.split()) or set(w) - CHARS]
         if len(waves) != 16 or bad:
             raise SystemExit(f"make_pack.py: {name}: {len(waves)} waves' names (16 wanted), these the band can't show: {bad}")
-        text(name, 16, "a name"), sound(fr["sound"], name), buddy(fr["buddy"], names)
+        text(name, 16, "a name"), sound(fr["sound"], name), buddy(fr["buddy"], names), sequence(fr)
         todo.append((fr, name, im, pal, pix, idx, rgb, band_rgb, waves))
     with ProcessPoolExecutor(min(4, os.cpu_count() or 1), mp_context=multiprocessing.get_context("spawn")) as pool:
         jobs = [pool.submit(model, key, t[0]["key"], t[1], (t[5], t[6])) for t in todo]
@@ -167,7 +177,7 @@ def main():
             wrong.append(f"{name}'s sculpt is {size} B unpacked: 49,000 at most (blender_friends BUDGET)")
         sheet.append((name, im, tiles))
         records.append(dict(name=text(name, 16, "a name"), rgb=band_rgb, snd=sound(fr["sound"], name),
-                            buddy=buddy(fr["buddy"], names), pal=pal, pix=pix,
+                            buddy=buddy(fr["buddy"], names), seq=sequence(fr), pal=pal, pix=pix,
                             waves=b"".join(text(w, 16, "a wave's name").ljust(16, b"\0") for w in waves),
                             unit=unit, spal=[(int(c[0]) >> 3) << 11 | (int(c[1]) >> 2) << 5 | (int(c[2]) >> 3) for c in spal]
                             + [0] * (16 - len(spal)), data=st, fx=fx4))
@@ -200,7 +210,7 @@ def main():
     body = bytearray()
     for r in records:
         shape, spec, eng, octv, env, p = r["snd"]
-        body += struct.pack(FRIEND, r["name"], r["rgb"], shape, spec, eng, octv, *env, *p, r["buddy"], *r["pal"],
+        body += struct.pack(FRIEND, r["name"], r["rgb"], shape, spec, eng, octv, *env, *p, r["buddy"], r["seq"], *r["pal"],
                             r["pix"], r["waves"], r["unit"], *r["spal"], r["data_at"], r["data_len"], r["fx_at"],
                             *r["fx_len"])
     body += tail

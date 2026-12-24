@@ -74,7 +74,7 @@ static void lp_play_span(uint32_t a, uint32_t b, uint32_t skip_layer)   /* the n
         if (t < a || t >= b || EV_LAYER(e) == skip_layer)
             continue;
         if (v) {
-            wt_midi_on(note, v);
+            wt_midi_seq_on(note, v);     /* (a friend with a sequence plays it, as it does under a hand) */
             lp.sounding[note >> 5] |= 1u << (note & 31);
         } else if (lp.sounding[note >> 5] >> (note & 31) & 1u) {
             wt_midi_off(note);
@@ -134,6 +134,10 @@ static void loop_render(uint32_t n)      /* the render, before the voices start 
         }
     }
     st = lp.state;
+    if (st == LP_COUNT)                  /* the sequences keep the loop's time (wt.c), and the count-in's */
+        wt_seq_sync(lp.count, LOOP_STEP, 16u);
+    else if (st == LP_REC || st == LP_PLAY || st == LP_DUB)
+        wt_seq_sync(lp.pos, LOOP_STEP, LOOP_BEATS * 4u);
     if (st == LP_COUNT) {                /* four clicks a beat apart, the first the strongest, then the loop from the top */
         uint32_t c0 = lp.count, c1 = c0 + n;
         if (c0 == 0u)

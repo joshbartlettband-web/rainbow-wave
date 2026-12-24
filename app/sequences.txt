@@ -1,0 +1,28 @@
+# Rainbow Wave: the sequences. Some friends play a riff while a key is held, locked to the beat (wt.c, seq_tick): the
+# beat's (HOME + PRESET) or LOOP's when one plays, else at the friend's own BPM. A tap is still one note. One a line:
+#   FRIEND | NAME | BPM (60 to 149, on its own) | GATE (how much of a step a note sounds, 20 to 100) | STEPS (16 or 32)
+# A step is a sixteenth. 0 is the key held, 1 to 9 so many white keys up (from a black key, along its major scale), a to
+# g one to seven down; - holds the note on, . is a rest. A friend with a long release wants space between its notes.
+# A pack's friend asks for one by NAME (tools/make_pack.py), and the pack keeps its number: add new ones at the end,
+# never move or drop one. FRIEND is - for one only packs use. tools/sequences.py checks them and writes sequences.h.
+BOOMBOX     | HEAD NOD     |  92 | 70 | 0..0..4.5..4.2a.
+GIRAFFE     | LONG STRIDES | 104 | 90 | 0.4.7.4.2.5.9.5.
+SPIDER      | WALL CLIMB   | 112 | 80 | 0.1.2.3.4.5.6.7.7.6.5.4.3.2.1.0.
+ROBOT       | PROGRAM      | 120 | 60 | 0.0.7.0.4.0.7.4.
+DINO        | ACID STOMP   | 126 | 70 | 0070.04a0.0750-.
+ROCKET      | LIFT OFF     | 128 | 60 | 0.2.4.5.7.5.4.7.
+STAR        | TWINKLE      | 100 | 95 | 0-0-4-4-5-5-4---3-3-2-2-1-1-0---
+BEAT BOT    | CLACK        | 110 | 50 | 0..0..0.0.0..000
+BONGO       | HAND DRUMS   | 100 | 60 | 0.04.00.4.0.4.04
+PIANO PAL   | BOOGIE       | 120 | 80 | 0.2.4.5.7.5.4.2.
+PIXIE       | PIXIE DUST   | 108 | 95 | 0.2.4.7.9.7.4.2.
+ALLEY CAT   | PROWL        |  96 | 75 | 0-..0.2.3.4-..2.
+CATERPILLAR | INCH ALONG   |  96 | 60 | 0.1.2.1.2.3.4.2.
+TRAIN       | CHUG CHUG    | 112 | 50 | 0.000.000.000.00
+SKATEBOARD  | PUSH OFF     | 140 | 70 | 00.000.033.344.4
+OFFICE DAD  | ON HOLD      |  96 | 90 | 0--2..4-.5--4.2.
+-           | STOMP        | 140 | 60 | 0.0.0.0.3.3.4.4.
+-           | THREE CORDS  | 140 | 85 | 0-00-00-3-334-44
+-           | UPBEAT       | 120 | 35 | ..0...0...0...0.
+-           | JINGLE       | 100 | 90 | 0-0-0---0-0-0---0-2-b-a-0-------
+-           | SWIRL        | 120 | 60 | 0.4.2.4.7.4.2.4.

@@ -37,6 +37,7 @@ pin.
 | OCT- and OCT+ | Two octaves down or up. The button stays lit while you're away from the middle. |
 | SAVE | Keeps the friend, the knobs and the octave. Lit when there's something to keep. |
 | HOME + PRESETS | A beat to play over: 24 four-bar beats, from BOOM BAP, TRAP and HOUSE to AMAPIANO, PHONK and BIG BEAT, or none. |
+| HOME + SELECT | The friends' sequences, on or off. Sixteen friends play a riff while a key is held, in time with the beat or the loop; a tap is still one note. |
 | HOME (held) | For grown-ups: the version, the frame rate and whether both cores are running. |
 | HOME (held a second) + OCT- / OCT+ | For grown-ups: VOLUME, how loud MASTER can go, 1 to 8 (6 to start); kept at once. |
 
@@ -53,6 +54,7 @@ After `git clone --recursive` (or `git submodule update --init --recursive`), fr
     python3 base/tools/build.py app --host                 # the host simulator, then:
     app/build/host/wave_host app/tests/basic.txt app/build/host
     app/build/host/wave_host app/tests/friends.txt app/build/host   # every friend (tools/friends_test.py writes it)
+    app/build/host/wave_host app/tests/seq.txt app/build/host       # the sequences
     app/build/host/wave_host app/tests/pack.txt app/build/host      # an expansion pack
     python3 base/tools/build.py app --web                  # the browser version: app/build/emu/
     python3 base/tools/build.py app --release 0.1          # app/build/wave-0.1.fwsc (JieLi toolchain, AC79 SDK)

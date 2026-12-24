@@ -11,13 +11,14 @@
  *              name[16], u32 each friend's offset [PACK_MAX]
  *   friend:    name[16], u32 rgb, u8 shape (0xFF none: CREW_SHAPES), u8 spectrum (0xFF none: CREW_SPECS), u8 engine,
  *              i8 octave, f32 attack decay sustain release shape0 sweep wiggle_hz wiggle e1 e2, f32 p[16],
- *              u8 buddy[7], u8 0, u16 palette[16], u8 pixels[1152], wave names [16][16],
+ *              u8 buddy[7], u8 its sequence (its place in SEQS and one, sequences.h; 0 none), u16 palette[16], u8 pixels[1152], wave names [16][16],
  *              f32 the sculpt's unit, u16 its palette[16], u32 its data's offset and length, u32 its face patches'
  *              offset and four lengths (offsets from the pack's start) */
 #include "pack.h"
 #include "crew_art.h"
 #include "wave_names.h"
 #include "buddies.h"
+#include "sequences.h"
 
 typedef struct {
     char name[16];
@@ -118,6 +119,12 @@ const char *crew_wave_name(uint32_t f, uint32_t w)
 const uint8_t *crew_buddy_pick(uint32_t f)
 {
     return f < CREW_N || f - CREW_N >= pk.n ? BUDDY_PICK[f < CREW_N ? f : 0] : pk.f[f - CREW_N]->buddy;
+}
+
+const wt_seq_t *crew_seq(uint32_t f)     /* its sequence, 0 none (a pack's newer than this firmware: none) */
+{
+    uint32_t s = f < CREW_N ? CREW_SEQ[f] : f - CREW_N < pk.n ? pk.f[f - CREW_N]->buddy[7] : 0u;
+    return s && s <= NSEQS ? &SEQS[s - 1u] : 0;
 }
 
 int pack_sculpt(uint32_t f, sculpt_src_t *s)   /* (the built-in friends' are screen.c's: sculpt_art.h is its) */

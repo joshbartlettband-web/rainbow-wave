@@ -97,6 +97,12 @@ static inline float sin_lut(float turns) /* a sine from the table (SHAPE_N a tur
     i &= SHAPE_N - 1u;
     return sin_t[i] + (sin_t[(i + 1u) & (SHAPE_N - 1u)] - sin_t[i]) * fr;
 }
+/* the beat's time (beat_block), which the sequences keep to as well */
+static volatile int beat_on;
+static volatile float beat_bpm = 78.0f;
+static volatile uint32_t beat_steps;     /* sixteenths begun since it started */
+static volatile uint32_t beat_restart;   /* asked from the render (the loop's top): start the bar again now */
+static float beat_left;                  /* samples to the next */
 /* CHIP's chords: the steps of each, round and round (e2 picks: 0 major, 1 minor, 2 up the octave, 3 fifths) */
 static const float ARP[4][4] = {{1.0f, 1.259921f, 1.498307f, 2.0f}, {1.0f, 1.189207f, 1.498307f, 2.0f},
                                 {1.0f, 2.0f, 1.0f, 2.0f}, {1.0f, 1.498307f, 2.0f, 2.996614f}};
@@ -119,6 +125,8 @@ void wt_note_off(int32_t note) { q_put(0, 2u << 24 | (uint32_t)(note & 127) << 8
 void wt_all_off(void) { q_put(0, 3u << 24); }
 void wt_midi_on(int32_t note, uint32_t vel) { q_put(1, 1u << 24 | (uint32_t)(note & 127) << 8 | (vel & 127u)); }
 void wt_midi_off(int32_t note) { q_put(1, 2u << 24 | (uint32_t)(note & 127) << 8); }
+void wt_seq_on(int32_t note, uint32_t vel) { q_put(0, 4u << 24 | (uint32_t)(note & 127) << 8 | (vel & 127u)); }
+void wt_midi_seq_on(int32_t note, uint32_t vel) { q_put(1, 4u << 24 | (uint32_t)(note & 127) << 8 | (vel & 127u)); }
 
 static const char *const VNAME[WV_N][2] = {{"SYNC", "BEND"}, {"WIDE", "HUGE"}, {"GLIDE", "LEGATO"},
                                           {"LOW PASS", "HIGH PASS"}};
@@ -459,10 +467,245 @@ static voice_t *voice_for(int32_t note)
 
 static float last_inc;                   /* the last note's step: where a GLIDE starts from */
 
+static void note_start(int32_t note, uint32_t vel)
+{
+    uint32_t i;
+    int legato = vwant[WV_GLIDE] == 2u, glide = vwant[WV_GLIDE] != 0u;
+    if (n_held < 8u)
+        held[n_held++] = note;
+    if (legato) {                        /* one voice: a note held over another slides there, no new start */
+        voice_t *v = &vo[0];
+        for (i = 1; i < WT_VOICES; i++)
+            if (vo[i].stage != ENV_OFF)
+                vo[i].stage = ENV_REL;
+        if (v->stage == ENV_ATT || v->stage == ENV_DEC || v->stage == ENV_SUS) {
+            v->note = note;
+            v->tinc = fm_clampf(note_inc(note), 1.0f, 1.0e9f);
+            v->key = fm_clampf((float)(note - 60) / 36.0f, -1.0f, 1.0f);
+        } else {
+            v->inc = last_inc > 1.0f ? last_inc : 0.0f;
+            voice_start(v, note, vel, 1);
+        }
+    } else {
+        voice_t *v = voice_for(note);
+        if (glide && v->env < 0.001f)
+            v->inc = last_inc;
+        voice_start(v, note, vel, glide);
+    }
+    last_inc = note_inc(note);
+}
+
+static void note_stop(int32_t note)
+{
+    uint32_t i;
+    for (i = 0; i < n_held; i++)         /* off the held list */
+        if (held[i] == note) {
+            for (; i + 1u < n_held; i++)
+                held[i] = held[i + 1u];
+            n_held--;
+            break;
+        }
+    if (vwant[WV_GLIDE] == 2u && vo[0].note == note && n_held) {   /* LEGATO: back to the last key still held */
+        vo[0].note = held[n_held - 1u];
+        vo[0].tinc = fm_clampf(note_inc(vo[0].note), 1.0f, 1.0e9f);
+        return;
+    }
+    for (i = 0; i < WT_VOICES; i++)
+        if (vo[i].note == note && vo[i].stage != ENV_REL && vo[i].stage != ENV_OFF)
+            vo[i].stage = ENV_REL;
+}
+
+/* ---------------------------------------------------------------- the sequences --- */
+/* A friend's riff while a key is held (wt.h, wt_seq_t). The time is whoever keeps it: LOOP's (wt_seq_sync), else the
+ * beat's (beat_block's sixteenths, swing and all), else the riff's own, from the first key. The riff's place is the
+ * bar's, so a key pressed in the middle of it joins there, and every key held is in step with the others. But the key
+ * itself always sounds the moment it is pressed, as its own note: that hit stands for the step nearest to it, so one
+ * pressed a little early isn't played twice. Beats of 150 and up are taken at half time (a step an eighth). Notes
+ * start at the block nearest their step (3 ms either way at most). Pitches move along the white keys, as the beats'
+ * basses do, so keys held together move together in the scale. All in the render. */
+#define SEQ_KEYS 8u
+#define SEQ_EARLY 0.35f                  /* a key this near the next step (in steps) is that step's hit */
+static const wt_seq_t *volatile seq_want;
+static const wt_seq_t *seq_now;
+static struct {
+    int16_t key, on;                     /* the key held; the note it sounds now, -1 none */
+    uint8_t vel, skip, fresh, n;         /* skip: its hit was the next step's; fresh: it still sounds that hit (as long as
+                                            the step it stands for: no gate); n: how many hold it (a loop and a hand) */
+} sk[SEQ_KEYS];
+static uint32_t sk_n, seq_last;          /* the keys held, oldest first; the last step played */
+static float seq_own;                    /* the riff's own time: samples since its first key */
+static uint32_t seq_at, seq_len, seq_n;  /* LOOP's: this block's start, its step's length (0: not this block), its steps */
+static struct { uint32_t cur; float frac; } sq;   /* now: the step, and how far through it, 0 .. 1 */
+
+void wt_seq(const wt_seq_t *s) { seq_want = s; }
+void wt_seq_sync(uint32_t at, uint32_t step, uint32_t n) { seq_at = at; seq_len = step; seq_n = n; }
+
+static int32_t seq_note(int32_t key, char c)   /* a step's note from the key: along the white keys, or a black key's scale */
+{
+    static const uint8_t MAJ[7] = {0, 2, 4, 5, 7, 9, 11};
+    int32_t d = c >= 'a' ? -(int32_t)(c - 'a' + 1) : (int32_t)(c - '0'), pc = key % 12, root = key - pc, i, o = 0;
+    for (i = 0; i < 7 && MAJ[i] != pc; i++)
+        ;
+    if (i == 7) {                        /* a black key: its own major scale */
+        i = 0;
+        root = key;
+    }
+    i += d;
+    while (i < 0) {
+        i += 7;
+        o--;
+    }
+    o += i / 7;
+    i = root + 12 * o + (int32_t)MAJ[i % 7];
+    return i < 0 ? i + 12 : i > 127 ? i - 12 : i;
+}
+
+static void seq_hush(uint32_t k)         /* key k's note off, unless another key sounds the same */
+{
+    uint32_t j;
+    int32_t n = sk[k].on;
+    sk[k].on = -1;
+    if (n < 0)
+        return;
+    for (j = 0; j < sk_n; j++)
+        if (sk[j].on == n)
+            return;
+    note_stop(n);
+}
+
+static void seq_sound(uint32_t k, int32_t note)
+{
+    uint32_t j;
+    for (j = 0; j < sk_n && sk[j].on != note; j++)
+        ;
+    sk[k].on = (int16_t)note;
+    if (j == sk_n)                       /* (two keys on one note: it starts once) */
+        note_start(note, sk[k].vel);
+}
+
+static void seq_clear(void)
+{
+    while (sk_n)
+        seq_hush(--sk_n);
+}
+
+static uint32_t seq_div(float bpm) { return bpm >= 150.0f ? 2u : 1u; }
+
+static void seq_clock(uint32_t n)        /* where the time is, from the middle of this block */
+{
+    float mid = 0.5f * (float)n, step;
+    uint32_t div = 1u, s;
+    if (seq_len) {                       /* LOOP's */
+        uint32_t p = (seq_at + n / 2u) % (seq_len * seq_n);
+        s = p / seq_len;
+        sq.frac = (float)(p % seq_len) / (float)seq_len;
+        seq_len = 0;
+    } else if (beat_on) {                /* the beat's: beat_left samples to go to step beat_steps */
+        float left = beat_restart ? 0.0f : beat_left;
+        step = 15.0f / beat_bpm * SR;
+        s = beat_restart ? (beat_steps + 16u) / 32u * 32u : beat_steps;
+        div = seq_div(beat_bpm);
+        if (left <= mid) {
+            sq.frac = (mid - left) / step;
+        } else {
+            s--;                         /* (the first block of a beat has its first step: left is 0 there) */
+            sq.frac = fm_clampf(1.0f - (left - mid) / step, 0.0f, 0.999f);
+        }
+    } else {                             /* its own: nothing to keep while no key is held */
+        step = 15.0f / (float)seq_now->bpm * SR;
+        if (!sk_n)
+            seq_own = -mid;
+        s = (uint32_t)((seq_own + mid) / step);
+        sq.frac = (seq_own + mid) / step - (float)s;
+        if (s >= 64u * 16u) {            /* (round again before the count gets coarse) */
+            seq_own -= 64.0f * 16.0f * step;
+            s -= 64u * 16u;
+        }
+        seq_own += (float)n;
+    }
+    sq.frac = (sq.frac + (float)(s % div)) / (float)div;
+    sq.cur = s / div;
+}
+
+static void seq_tick(uint32_t n)         /* each block, before its notes */
+{
+    uint32_t k;
+    char c, next;
+    if (seq_now != seq_want) {           /* another friend's, or none: the keys held let go of */
+        seq_clear();
+        seq_now = seq_want;
+    }
+    if (!seq_now) {
+        seq_len = 0;
+        return;
+    }
+    seq_clock(n);
+    c = seq_now->step[sq.cur % seq_now->n];
+    next = seq_now->step[(sq.cur + 1u) % seq_now->n];
+    if (sq.cur != seq_last) {            /* a step begins */
+        seq_last = sq.cur;
+        for (k = 0; k < sk_n; k++)
+            if (!sk[k].skip && c != '-')
+                seq_hush(k);
+        for (k = 0; k < sk_n; k++) {
+            if (!sk[k].skip && c != '-' && c != '.')
+                seq_sound(k, seq_note(sk[k].key, c));
+            sk[k].skip = sk[k].fresh = 0;   /* (a hit that stood for this step ends as this step's notes do) */
+        }
+    }
+    if (next != '-' && sq.frac * 100.0f >= (float)seq_now->gate)   /* a note's end, short of the next step */
+        for (k = 0; k < sk_n; k++)
+            if (!sk[k].skip && !sk[k].fresh)
+                seq_hush(k);
+}
+
+static int seq_key_on(int32_t key, uint32_t vel)   /* 0: not a sequence's (none now, or no room): a plain note */
+{
+    uint32_t k;
+    if (!seq_now)
+        return 0;
+    for (k = 0; k < sk_n && sk[k].key != key; k++)
+        ;
+    if (k == SEQ_KEYS)
+        return 0;
+    if (k == sk_n) {
+        if (!sk_n && !beat_on)           /* (the riff's own time starts here: seq_clock; LOOP's set it already) */
+            seq_last = sq.cur;
+        sk[k].key = (int16_t)key;
+        sk[k].on = -1;
+        sk[k].n = 0;
+        sk_n++;
+    }
+    sk[k].n++;
+    sk[k].vel = (uint8_t)vel;
+    seq_hush(k);
+    seq_sound(k, key);
+    sk[k].skip = sq.frac > 1.0f - SEQ_EARLY;
+    sk[k].fresh = 1;
+    return 1;
+}
+
+static int seq_key_off(int32_t key)
+{
+    uint32_t k;
+    for (k = 0; k < sk_n && sk[k].key != key; k++)
+        ;
+    if (k == sk_n)
+        return 0;
+    if (sk[k].n > 1u) {                  /* (another hand still holds it) */
+        sk[k].n--;
+        return 1;
+    }
+    seq_hush(k);
+    for (; k + 1u < sk_n; k++)
+        sk[k] = sk[k + 1u];
+    sk_n--;
+    return 1;
+}
+
 void wt_begin(uint32_t n)
 {
     uint32_t i, q;
-    int legato = vwant[WV_GLIDE] == 2u, glide = vwant[WV_GLIDE] != 0u;
     blk_n = n > BLOCK_MAX ? BLOCK_MAX : n;
     b_lfo += b_pace * (float)blk_n / SR;     /* the buddy's own pace */
     if (b_lfo >= 1.0f)
@@ -470,6 +713,8 @@ void wt_begin(uint32_t n)
     warp_lfo += vprm[WV_WARP][2] * 8.0f * (float)blk_n / SR;   /* WOBBLE's pace: faster as it turns up */
     if (warp_lfo >= 1.0f)
         warp_lfo -= 1.0f;
+    if (ready && snd)
+        seq_tick(blk_n);
     for (q = 0; q < 2u; q++)
         while (q_r[q] != q_w[q]) {
             uint32_t ev = q_ev[q][q_r[q] % NQ];
@@ -478,48 +723,19 @@ void wt_begin(uint32_t n)
             if (!ready || !snd)
                 continue;
             switch (ev >> 24) {
+            case 4:                      /* a key that plays the friend's sequence, if it has one */
+                if (seq_key_on(note, ev & 127u))
+                    break;
+                /* fall through */
             case 1:
-                if (n_held < 8u)
-                    held[n_held++] = note;
-                if (legato) {            /* one voice: a note held over another slides there, no new start */
-                    voice_t *v = &vo[0];
-                    for (i = 1; i < WT_VOICES; i++)
-                        if (vo[i].stage != ENV_OFF)
-                            vo[i].stage = ENV_REL;
-                    if (v->stage == ENV_ATT || v->stage == ENV_DEC || v->stage == ENV_SUS) {
-                        v->note = note;
-                        v->tinc = fm_clampf(note_inc(note), 1.0f, 1.0e9f);
-                        v->key = fm_clampf((float)(note - 60) / 36.0f, -1.0f, 1.0f);
-                    } else {
-                        v->inc = last_inc > 1.0f ? last_inc : 0.0f;
-                        voice_start(v, note, ev & 127u, 1);
-                    }
-                } else {
-                    voice_t *v = voice_for(note);
-                    if (glide && v->env < 0.001f)
-                        v->inc = last_inc;
-                    voice_start(v, note, ev & 127u, glide);
-                }
-                last_inc = note_inc(note);
+                note_start(note, ev & 127u);
                 break;
             case 2:
-                for (i = 0; i < n_held; i++)     /* off the held list */
-                    if (held[i] == note) {
-                        for (; i + 1u < n_held; i++)
-                            held[i] = held[i + 1u];
-                        n_held--;
-                        break;
-                    }
-                if (legato && vo[0].note == note && n_held) {   /* back to the last key still held */
-                    vo[0].note = held[n_held - 1u];
-                    vo[0].tinc = fm_clampf(note_inc(vo[0].note), 1.0f, 1.0e9f);
-                    break;
-                }
-                for (i = 0; i < WT_VOICES; i++)
-                    if (vo[i].note == note && vo[i].stage != ENV_REL && vo[i].stage != ENV_OFF)
-                        vo[i].stage = ENV_REL;
+                if (!seq_key_off(note))
+                    note_stop(note);
                 break;
             default:
+                sk_n = 0;
                 n_held = 0;
                 for (i = 0; i < WT_VOICES; i++)
                     if (vo[i].stage != ENV_OFF)
@@ -840,13 +1056,9 @@ typedef struct {
 } groove_t;
 #include "grooves.h"                     /* (tools/grooves.py) */
 #define NGROOVES (sizeof GROOVE / sizeof GROOVE[0])
-static volatile int beat_on;
-static volatile float beat_bpm = 78.0f;
 static volatile uint32_t beat_style;
 static volatile uint8_t beat_root[4];
-static volatile uint32_t beat_steps;     /* sixteenths begun since it started */
-static volatile uint32_t beat_restart;   /* asked from the render (the loop's top): start the bar again now */
-static float beat_left, bass_ph, bass_f, bass_f0, bass_e, bass_lp, bass_dec;
+static float bass_ph, bass_f, bass_f0, bass_e, bass_lp, bass_dec;
 static dr_kick_t dk;
 static dr_snare_t ds, dclick, dclap;
 static dr_hat_t dh;

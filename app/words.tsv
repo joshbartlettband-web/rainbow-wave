@@ -1336,3 +1336,42 @@ BIG FLAP	big flap
 SUPER HONK	super honk
 SHADES	shades
 SO COOL	so cool
+# the sequences and the beats, by name (tools/sequences.py)
+SEQUENCE	sequence
+HEAD NOD	head nod
+LONG STRIDES	long strides
+WALL CLIMB	wall climb
+PROGRAM	program
+ACID STOMP	acid stomp
+LIFT OFF	lift off
+HAND DRUMS	hand drums
+BOOGIE	boogie
+PIXIE DUST	pixie dust
+INCH ALONG	inch along
+CHUG CHUG	chug chug
+PUSH OFF	push off
+ON HOLD	on hold
+THREE CORDS	three cords
+UPBEAT	upbeat
+LOFI	lofi
+TRAP	trap
+HOUSE	house
+BREAKS	breaks
+DEMBOW	dembow
+DRUM AND BASS	drum and bass
+AFROBEATS	afrobeats
+JERSEY CLUB	jersey club
+GARAGE	garage
+AMAPIANO	amapiano
+BAILE FUNK	baile funk
+DANCEHALL	dancehall
+NEW JACK	new jack
+PHONK	phonk
+CHILLHOP	chillhop
+FOOTWORK	footwork
+TECHNO	techno
+MOOMBAHTON	moombahton
+GO GO	go go
+ELECTRO	electro
+BIG BEAT	big beat
+LATIN TRAP	latin trap

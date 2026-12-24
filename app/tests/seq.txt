@@ -1,0 +1,81 @@
+# The sequences (sequences.txt, wt.c seq_tick): Caterpillar's riff while a key is held (0.1.2.1. at 96: a step is 156
+# ms), the key itself first; let go, quiet; off and on (HOME + SELECT); and only in 1 FRIEND and LOOP
+wait 3000
+expect seq 0
+turn PRESET 89
+wait 600
+expect friend 89
+expect seq 13
+shot seq_band.png
+key 7 down 110
+wait 40
+expect note60 1
+expect note62 0
+wait 330
+expect note60 0
+expect note62 1
+wait 312
+expect note64 1
+key 7 up
+wait 600
+expect voices 0
+# three keys: in step, each along the white keys (C E G, then D F A)
+key 7 down 100
+key 11 down 100
+key 14 down 100
+wait 370
+expect note62 1
+expect note65 1
+expect note69 1
+expect voices 3
+key 7 up
+key 11 up
+key 14 up
+wait 500
+expect voices 0
+# a black key: along its own major scale (F#, G#)
+key 13 down 100
+wait 370
+expect note68 1
+key 13 up
+wait 500
+# off: a plain note, held
+press HOME
+turn SELECT -1
+release HOME
+wait 100
+expect friend 89
+expect seq 0
+key 7 down 110
+wait 370
+expect note62 0
+key 7 up
+wait 500
+press HOME
+turn SELECT 1
+release HOME
+expect seq 13
+# 3 FRIENDS: the chord, as it is
+turn ALGO 1
+wait 200
+key 7 down 110
+wait 370
+expect note62 0
+key 7 up
+turn ALGO -1
+wait 500
+# with a beat, and the beat off under a held key
+press HOME
+turn PRESET 3
+release HOME
+expect groove 3
+key 7 down 110
+wait 1500
+press HOME
+turn PRESET -3
+release HOME
+wait 700
+key 7 up
+wait 600
+expect groove 0
+expect voices 0

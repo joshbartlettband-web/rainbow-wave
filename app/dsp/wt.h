@@ -85,6 +85,20 @@ void wt_midi_on(int32_t note, uint32_t vel);
 void wt_midi_off(int32_t note);
 void wt_panic(void);
 
+/* the sequences: a riff a friend plays while a key is held, in step with the beat (the friends' own: sequences.h). Its
+ * steps are sixteenths: '0' the key, '1'..'9' white keys up, 'a'..'g' down, '-' the note held on, '.' a rest */
+typedef struct {
+    const char *name;
+    uint8_t bpm, gate, n;                /* on its own (no beat, no loop); how much of a step sounds, in hundredths; steps */
+    const char *step;
+} wt_seq_t;
+void wt_seq(const wt_seq_t *s);          /* main loop: the friend's, 0 none */
+void wt_seq_on(int32_t note, uint32_t vel);   /* main loop: a key that plays it (wt_note_off lets go); none: a plain note */
+void wt_midi_seq_on(int32_t note, uint32_t vel);   /* the same from the render (LOOP's notes) */
+void wt_seq_sync(uint32_t at, uint32_t step, uint32_t n);   /* the render, before wt_begin: this block starts `at` samples
+                                            into a loop of n sixteenths, each `step` long (LOOP): the time to keep instead
+                                            of the beat's */
+
 /* the render: begin, the two halves (any core each), then the mix into the output */
 void wt_begin(uint32_t n);
 void wt_voices_a(void);                  /* voices 0..3 */

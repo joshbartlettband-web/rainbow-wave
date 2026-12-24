@@ -126,6 +126,12 @@ pattern on a big flat face (Fire Truck's stripe, the bus's) can look wrong there
   Rainbow mode's, with dance, rap, hip hop and breaks). `is808`: a sine dropping into its note, ringing, driven. Under
   LOOP the beat runs at LOOP_BPM and `wt_beat_top` puts it at bar 1 or 3, whichever is nearer, at the loop's top (the
   loop is two bars). A game turns it off; CHORDS sets LOFI back (`beat_set`).
+- Sequences (`app/sequences.txt`, `tools/sequences.py` into `sequences.h`; the player is `seq_tick` in wt.c): a riff
+  while a key is held, in 1 FRIEND and LOOP only. All in the render: LOOP's time if it runs (`wt_seq_sync`), else the
+  beat's own sixteenths, swing too, else the riff's BPM. Measured in the simulator: within 3 ms of the drums' grid. The
+  key pressed always sounds at once and stands for the nearest step; the rest is on the grid, its place in the bar's.
+  Beats of 150 BPM and up are at half time. LOOP keeps the key, not the riff's notes, so another friend plays it its
+  own way. A pack's friend names one (`"sequence"` in its json); the pack keeps the number, so only add at the end.
 - Engines beside the wavetable (`WE_*` in wt.h; `SNDX` in crew.c gives a sound its engine and two numbers): FM, a sine
   phase-modulated by another at a ratio (e1), its index (e2; negative: hardest at the table's start) following the
   place in the table, so the envelope, SHAPE and WIGGLE move it as they move a wave; CHIP, the table read at the
