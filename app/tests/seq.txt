@@ -91,3 +91,38 @@ expect buddy 20
 turn SELECT -16
 expect with 106
 expect friend 89
+# HOME's words: a beat's name stays up as long as HOME is held, even after the VOLUME came up; HOME alone, as before
+wait 1500
+press HOME
+wait 300
+expect band 3
+wait 900
+expect band 2
+turn PRESET 1
+wait 100
+expect band 1
+expect groove 1
+wait 2500
+expect band 1
+shot band_beat.png
+tap OCT+
+wait 60
+expect volume 6
+release HOME
+wait 2000
+press HOME
+wait 200
+turn K1 1
+wait 1500
+expect band 1
+release HOME
+wait 1500
+press HOME
+wait 1200
+expect band 2
+tap OCT-
+wait 60
+expect volume 5
+expect band 2
+tap OCT+
+release HOME

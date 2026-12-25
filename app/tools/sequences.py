@@ -53,7 +53,7 @@ def main():
     words = (APP / "words.tsv").read_text(encoding="utf-8").splitlines()
     known = {w.split("\t")[0] for w in words if "\t" in w}
     beats = re.findall(r'^    \{"([^"]+)"', (APP / "dsp" / "grooves.h").read_text(), re.M)
-    add = [f"{w}\t{w.lower()}" for w in dict.fromkeys(["SEQUENCE"] + [s[1] for s in seqs] + beats) if w not in known]
+    add = [f"{w}\t{w.lower()}" for w in dict.fromkeys(["SEQUENCE", "NO BEAT"] + [s[1] for s in seqs] + beats) if w not in known]
     if add:
         words += ["# the sequences and the beats, by name (tools/sequences.py)"] + add
         (APP / "words.tsv").write_text("\n".join(words) + "\n", encoding="utf-8")

@@ -347,6 +347,9 @@ static struct {
     uint8_t bpic;                        /* the buddy just picked (SELECT): its picture there, 1 */
     uint8_t kpic;                        /* a knob just turned (1..4): its picture in the band's corner with its word */
     uint8_t groove;                      /* the beat under the keys (HOME + PRESET): 0 none, else wt.c's GROOVE */
+    uint8_t home_knob;                   /* a knob turned since HOME went down: this hold is the knob's (its word stays up
+                                            until HOME is let go, and the VOLUME and the numbers stay away) */
+    uint8_t band_is;                     /* what the band shows: BAND_* (the host's checks) */
     uint32_t home_at;                    /* when HOME went down (held VOL_HOLD_MS: the VOLUME, OCT- and OCT+) */
 } ui;
 
@@ -692,7 +695,7 @@ static void groove_step(int32_t d)
     int32_t n = (int32_t)wt_grooves();
     ui.groove = (uint8_t)(((int32_t)ui.groove + d + n) % n);   /* (0 the first: NO BEAT, as LOFI is CHORDS') */
     groove_apply();
-    app_say("BEAT", ui.groove ? wt_groove_name(ui.groove) : "OFF");
+    app_say(ui.groove ? wt_groove_name(ui.groove) : "NO BEAT", "");
 }
 
 static void game_tick(int32_t lo, uint32_t keys, uint32_t now);   /* games.c */
@@ -706,7 +709,7 @@ static int game_on(void);
 
 static int vol_open(uint32_t btn, uint32_t now)   /* HOME held a second: OCT- and OCT+ are the VOLUME */
 {
-    return (btn >> B_HOME & 1u) && ui.home_at && now - ui.home_at >= VOL_HOLD_MS;
+    return (btn >> B_HOME & 1u) && ui.home_at && !ui.home_knob && now - ui.home_at >= VOL_HOLD_MS;
 }
 
 static void input(void)
@@ -775,6 +778,7 @@ static void input(void)
         } else if (k == B_HOME) {
             ui.redraw_band = 1;
             ui.home_at = now | 1u;
+            ui.home_knob = 0;
         } else if (PEDAL[k]) {
             pedal_used &= ~bit;          /* pressed: a tap, unless the knobs are turned before it is let go */
         }
@@ -796,13 +800,18 @@ static void input(void)
     for (k = 0; k < NE; k++) {
         if ((e = plat_enc((int)k)) == 0)
             continue;
+        if (btn >> B_HOME & 1u)
+            ui.home_knob = 1;
         if (k == EN_PRESET && (btn >> B_HOME & 1u) && !game_on()) {   /* HOME + PRESET: a beat to play over */
             groove_step(e > 0 ? 1 : -1);
         } else if (k == EN_SELECT && (btn >> B_HOME & 1u) && !game_on()) {   /* HOME + SELECT: the sequences on or off */
             set.seq_off = e < 0;
             set_dirty = 1;
             seq_apply();
-            app_say("SEQUENCE", set.seq_off ? "OFF" : crew_seq(set.friend) ? crew_seq(set.friend)->name : "ON");
+            if (!set.seq_off && crew_seq(set.friend))
+                app_say(crew_seq(set.friend)->name, "");
+            else
+                app_say("SEQUENCE", set.seq_off ? "OFF" : "ON");
         } else if (k == EN_SELECT) {     /* SELECT: the friend's buddy, the sound under its own */
             buddy_step(e > 0 ? 1 : -1);
         } else if (k == EN_PRESET) {
@@ -1296,10 +1305,17 @@ static void knob_pic(uint32_t k)
     }
 }
 
+static int words_up(uint32_t now)        /* a word on the band: for a moment, or as long as HOME is held after its knob */
+{
+    return ui.msg_until && (now < ui.msg_until || ((ui.btn >> B_HOME & 1u) && ui.home_knob));
+}
+
+enum { BAND_NAME, BAND_WORDS, BAND_VOLUME, BAND_NUMBERS };
 static void band_draw(void)
 {
     const crew_t *c = crew_at(set.friend);
     uint32_t x, y, now = plat_ms(), named = now < ui.mode_pic_until && now < ui.msg_until;
+    int home = ui.btn >> B_HOME & 1u, words = words_up(now);
     const uint8_t *pic = crew_pix(set.friend);
     const uint16_t *pal = crew_pal(set.friend);
     char t[40];
@@ -1310,27 +1326,28 @@ static void band_draw(void)
         pic = MODE_PIX[set.mode];
         pal = MODE_PAL[set.mode];
     }
-    if (ui.bpic && now < ui.msg_until) { /* a buddy picked: the buddy's */
+    if (ui.bpic && words) { /* a buddy picked: the buddy's */
         pic = CREW_PIX[buddy_of(set.friend)[0]];
         pal = CREW_PAL[buddy_of(set.friend)[0]];
     }
     cv_begin(240, BAND_H, c565(c->rgb));
     for (y = 0; y < CREW_ART_W; y++)
-        for (x = 0; x < CREW_ART_W && !(ui.kpic && now < ui.msg_until); x++)
+        for (x = 0; x < CREW_ART_W && !(ui.kpic && words); x++)
         {                                /* (two pixels a byte, each a colour of the picture's own sixteen; 0 none) */
             uint32_t c = (pic[(y * CREW_ART_W + x) >> 1] >> ((x & 1u) ? 0 : 4)) & 15u;
             if (c)
                 cv_pset((int32_t)(4u + x), (int32_t)(4u + y), pal[c]);
         }
-    if (ui.kpic && now < ui.msg_until)   /* a knob turned: its picture there instead */
+    if (ui.kpic && words)                /* a knob turned: its picture there instead */
         knob_pic(ui.kpic - 1u);
-    if ((ui.btn >> B_HOME & 1u) && vol_open(ui.btn, now)) {   /* HOME held a second: the VOLUME, a bar of eight */
+    ui.band_is = words && (!home || ui.home_knob) ? BAND_WORDS : home ? vol_open(ui.btn, now) ? BAND_VOLUME : BAND_NUMBERS : BAND_NAME;
+    if (ui.band_is == BAND_VOLUME) {     /* HOME held a second: the VOLUME, a bar of eight */
         uint32_t v = vol_level(), b;
         kf_text(BAND_X, 6, "VOLUME", 6, 2);
         for (b = 0; b < 8u; b++)         /* (OCT- and OCT+ move it) */
             cv_rect(BAND_X + (int32_t)b * 20, 30 + (7 - (int32_t)b) * 2, 16, 20 - (7 - (int32_t)b) * 2,
                     b < v ? 0xFFFFu : c565(rgb_mix(c->rgb, 0x000000u, 0.35f)));
-    } else if (ui.btn >> B_HOME & 1u) {  /* HOME held: the grown-ups' numbers */
+    } else if (ui.band_is == BAND_NUMBERS) {   /* HOME held: the grown-ups' numbers */
         char n[12];
         t[0] = 0;
         text_cat(t, "V" WAVE_VERSION "  ");
@@ -1344,7 +1361,7 @@ static void band_draw(void)
         text_cat(t, n);
         text_cat(t, " PCT");
         kf_text(BAND_X, 30, t, str_n(t), 2);
-    } else if (plat_ms() < ui.msg_until) {   /* a knob or a button: its word and value, for a moment */
+    } else if (ui.band_is == BAND_WORDS) {   /* a knob or a button: its word and value, for a moment */
         t[0] = 0;
         text_cat(t, ui.msg[0]);
         if (ui.msg[1][0]) {
@@ -1391,7 +1408,7 @@ void app_frame(void)
         title_draw((float)(now - ui.boot_at) * 0.001f, 1);
         return;
     }
-    if (ui.msg_until && now >= ui.msg_until) {
+    if (ui.msg_until && !words_up(now)) {
         ui.msg_until = 0;
         ui.redraw_band = 1;
     }
@@ -1640,6 +1657,8 @@ int app_expect(const char *what, int *got)
         *got = (int32_t)vol_level();
     else if (!strcmp(what, "groove"))   /* the beat to play over (HOME + PRESET): 0 none */
         *got = ui.groove;
+    else if (!strcmp(what, "band"))     /* what the band shows: 0 the name, 1 a word, 2 the VOLUME, 3 HOME's numbers */
+        *got = ui.band_is;
     else if (!strcmp(what, "with"))     /* the friend's buddy: the crew's index */
         *got = buddy_of(set.friend)[0];
     else if (!strcmp(what, "seq"))      /* the friend's sequence: its place in sequences.h and one, 0 none or off */

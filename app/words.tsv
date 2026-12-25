@@ -1375,3 +1375,5 @@ GO GO	go go
 ELECTRO	electro
 BIG BEAT	big beat
 LATIN TRAP	latin trap
+# the sequences and the beats, by name (tools/sequences.py)
+NO BEAT	no beat
