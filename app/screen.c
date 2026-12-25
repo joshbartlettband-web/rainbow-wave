@@ -43,8 +43,8 @@ uint32_t screen_mouth(void);
 #define SC_PX 92.0f                      /* screen pixels to a unit of the sculpt */
 #define SC_LIFT 0.155f                   /* of SC_PX: the figure lifted off the ground, so its sides show */
 #define SC_FOOT 6                        /* slices over which the figure's foot eases down into the ground */
-/* The view: the friend is seen from below, level or above (screen_in_t view, and the notes move it). A point toward you
- * by z is drawn VIEW * z higher up the screen: from below what is nearer is higher, from above lower. Each cell of a
+/* The view: the friend is seen from a little above (Josh's pick), and it moves (vw). A point toward you
+ * by z is drawn vw * z higher up the screen: from below what is nearer is higher, from above lower. Each cell of a
  * line keeps where the landscape is there (ty, its high nine bits, + 128) and how far the friend stands off it (its low
  * seven, + 64, up), and tpix the friend's colour, its lowest bit 0. With that bit 1 there is no friend there; and if the
  * next is 1 too, the friend's line next to it ends here, and the rest (as in ty) is how far its far side stands off: from
@@ -60,7 +60,11 @@ static int32_t clampi(int32_t v, int32_t lo, int32_t hi) { return v < lo ? lo : 
 static uint16_t ty[TLMAX][240] PLAT_POOL;
 static uint16_t tpix[TLMAX][240] PLAT_POOL;
 static uint8_t col_a[240], col_b[240];   /* each column's first and last line with the friend in it (a > b: none) */
-static float vw = 0.0f;                  /* the view now: above 0 from below, under 0 from above */
+#define VIEW (-0.22f)                    /* where it is seen from: under 0 above, 0 level, over 0 below */
+#define VIEW_BOB 0.06f                   /* how far it bobs, and how long a bob takes */
+#define VIEW_BOB_MS 4000u
+#define VIEW_NOTE 0.14f                  /* how far the highest and the lowest keys move it */
+static float vw = VIEW;                  /* now */
 static uint16_t tcol[TLMAX], tfill[TLMAX];
 static uint16_t lsw[TLMAX], fsw[TLMAX];  /* each line's colour and fill, turned for the canvas once a frame */
 static const int32_t nl = TLMAX;
@@ -466,15 +470,14 @@ void screen_geom(const screen_in_t *i, float pos)
             want |= 8u;
         sculpt_face(want);
     }
-    {                                    /* the view: where it is set, higher notes seen from further above and lower
-                                            ones from below, eased there and back */
-        static const float VIEW[SCREEN_VIEWS] = {0.62f, 0.44f, 0.26f, 0.08f, -0.10f, -0.22f, -0.34f, -0.46f, -0.58f};
+    {                                    /* the view: from a little above, bobbing slowly, and nodding with the notes
+                                            (the high ones seen from further above, the low ones from nearly level) */
         static uint32_t at;
-        float want = VIEW[in.view < SCREEN_VIEWS ? in.view : SCREEN_VIEWS / 2u], dt = (float)(now - at) * 0.001f;
+        float want = VIEW + VIEW_BOB * fm_sin_turns((float)(now % VIEW_BOB_MS) * (1.0f / (float)VIEW_BOB_MS));
+        float dt = (float)(now - at) * 0.001f;
         int32_t note = wt_newest();
         if (note >= 0)
             want -= VIEW_NOTE * fm_clampf(((float)note - 66.0f) * (1.0f / 13.0f), -1.0f, 1.0f);
-        want = fm_clampf(want, -0.62f, 0.62f);
         at = now;
         vw += (want - vw) * (dt > 0.5f ? 1.0f : 1.0f - fm_expf(-dt * (note >= 0 ? 9.0f : 3.0f)));
     }

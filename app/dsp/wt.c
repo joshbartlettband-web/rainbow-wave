@@ -45,6 +45,8 @@ static volatile float bend_mul = 1.0f;   /* MIDI pitch bend, as a step's multipl
 /* the buddy: a second table under the first, one copy of it, its own octave and detune, and how it moves through its
    table (WB_*): with the first, at its own pace, the opposite way, or held still at a place */
 static volatile int b_ready;
+static volatile int b_hushed;            /* faded out, for another to take its place (wt_buddy_hush) */
+static volatile float b_l0, b_l1;        /* its level at this block's start and end: every change eased (wt_begin) */
 static volatile float b_level, b_mul = 1.0f, b_pace, b_place;
 static volatile int32_t b_oct;
 static volatile uint32_t b_moves;
@@ -353,6 +355,9 @@ void wt_buddy_build(const wt_sound_t *s)
     build_into(tab_b, s, WT_OWN, 0);
     b_ready = 1;
 }
+
+void wt_buddy_hush(int on) { b_hushed = on; }
+int wt_buddy_quiet(void) { return b_l1 <= 0.0f; }
 
 void wt_buddy(float level, int32_t octave, float cents, uint32_t moves, float pace, float place)
 {
@@ -713,6 +718,11 @@ void wt_begin(uint32_t n)
     warp_lfo += vprm[WV_WARP][2] * 8.0f * (float)blk_n / SR;   /* WOBBLE's pace: faster as it turns up */
     if (warp_lfo >= 1.0f)
         warp_lfo -= 1.0f;
+    {                                    /* the buddy's level, eased: from none to all in about 25 ms */
+        float want = b_ready && !b_hushed ? b_level : 0.0f, most = (float)blk_n * (1.0f / 1100.0f);
+        b_l0 = b_ready ? b_l1 : 0.0f;
+        b_l1 = b_ready ? b_l0 + fm_clampf(want - b_l0, -most, most) : 0.0f;
+    }
     if (ready && snd)
         seq_tick(blk_n);
     for (q = 0; q < 2u; q++)
@@ -761,7 +771,8 @@ static void render(voice_t *v0, uint32_t nv, float (*out)[BLOCK_MAX])
     float fc0 = fm_exp2f(lerpf(7.6f, 13.5f, vprm[WV_FILTER][0])), fq = lerpf(1.5f, 0.06f, vprm[WV_FILTER][1]);
     float fenv = (vprm[WV_FILTER][2] - 0.2f) * 6.0f, fkey = vprm[WV_FILTER][3] * 2.0f, sub = sub_l * 0.5f;
     float mul[COPIES], pan[COPIES], cg[COPIES], wob = 0.0f;
-    float bl = b_ready ? b_level : 0.0f, bmul = b_mul, mainl = 1.0f - 0.35f * bl, bgain = bl * 1.6f;
+    float bl0 = b_ready ? b_l0 : 0.0f, bl1 = b_ready ? b_l1 : 0.0f, bl = fm_maxf(bl0, bl1), bmul = b_mul;
+    float bstep = (bl1 - bl0) / (float)n;
     for (c = 0; c < copies; c++) {       /* each copy's tuning, place and level (BLEND: the outer ones), out from the middle */
         float o = copies == 1u ? 0.0f : ((float)c / (float)(copies - 1u)) * 2.0f - 1.0f;
         mul[c] = fm_exp2f(o * det);
@@ -861,6 +872,7 @@ static void render(voice_t *v0, uint32_t nv, float (*out)[BLOCK_MAX])
             bb = wave_in(tab_b, v->bmip, bfa + 1u);
             bff = bfp - (float)bfa;
         }
+        float mainl = 1.0f - 0.35f * bl0, bgain = 1.6f * bl0;   /* (the friend a little quieter over its buddy) */
         for (i = 0; i < n; i++) {
             float l = 0.0f, r = 0.0f, inc;
             warp_amt += dwa;
@@ -984,6 +996,8 @@ static void render(voice_t *v0, uint32_t nv, float (*out)[BLOCK_MAX])
                 yb = (s0 + (s1 - s0) * bff) * bgain;
                 l = l * mainl + yb;
                 r = r * mainl + yb;
+                mainl -= 0.35f * bstep;
+                bgain += 1.6f * bstep;
                 v->bph += (uint32_t)(inc * bmul);
             }
             if (sub > 0.0f) {            /* the sub: a sine an octave down */

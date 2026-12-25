@@ -55,6 +55,8 @@ void wt_bend(float semis);               /* every note bent up or down (MIDI pit
    table (WB_*), the pace of WB_OWN (0..1: 1/32 Hz .. 2.8 Hz) and the place it moves round or stays (0..1) */
 enum { WB_TOGETHER, WB_OWN, WB_OPPOSITE, WB_STILL, WB_N };
 void wt_buddy_build(const wt_sound_t *s);
+void wt_buddy_hush(int on);              /* fade it out (about 25 ms), or let it back in: build another once it's quiet */
+int wt_buddy_quiet(void);
 void wt_buddy(float level, int32_t octave, float cents, uint32_t moves, float pace, float place);
 
 /* the games' beat (CHORDS' LOFI): slow, swung, a bass on each bar's root, four bars round. Main loop */

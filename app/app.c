@@ -42,9 +42,8 @@ typedef struct {
     uint8_t buddies_fixed;               /* 1 once the old speaking buddies are swapped, 2 the chord friends' brought up
                                             to where they're heard (settings_load); in what was
                                             the padding, so the size is the same */
-    uint8_t seq_off : 1;                 /* the friends' sequences off (HOME + SELECT). The last of the padding: */
-    uint8_t view : 4;                    /* and the view (SELECT), VIEW_LEVEL + it, round SCREEN_VIEWS (0, as an old save
-                                            has it: level) */
+    uint8_t seq_off : 1;                 /* the friends' sequences off (HOME + SELECT). The last of the padding: seven
+                                            bits left (the first four may hold a view, from December 24's firmware) */
 } settings_t;
 _Static_assert(sizeof(settings_t) == 768u, "buddies_fixed sits in the padding: saves from the new friends' build load");
 #define SET_OLD_SIZE 732u                /* a save from before the new friends */
@@ -180,7 +179,6 @@ static void settings_defaults(void)
     set.volume = VOL_DEF;
     set.buddies_fixed = 2;
     set.seq_off = 0;
-    set.view = 0;
     for (i = 0; i < CREW_N * 7u; i++)
         buddy_of(i / 7u)[i % 7u] = BUDDY_PICK[i / 7u][i % 7u];
 }
@@ -204,7 +202,7 @@ static void settings_load(void)
     if (got == (int)SET_OLD_SIZE) {      /* (a save from before the new friends: theirs as picked, nothing fixed yet) */
         for (i = CREW_OLD * 7u; i < CREW_N * 7u; i++)
             buddy_of(i / 7u)[i % 7u] = BUDDY_PICK[i / 7u][i % 7u];
-        set.buddies_fixed = set.seq_off = set.view = 0;
+        set.buddies_fixed = set.seq_off = 0;
     } else if (got != (int)sizeof set)
         bad = 1;
     if (set.magic != SET_MAGIC)
@@ -263,8 +261,21 @@ static void buddy_apply(void)            /* the friend's buddy's settings to the
 }
 
 /* the friend's table: its own, the vowels, or its picture (each row of the icon a wave, light up and dark down) */
-#define VIEW_LEVEL (SCREEN_VIEWS / 2u)
-static uint32_t view_now(void) { return ((uint32_t)set.view + VIEW_LEVEL) % SCREEN_VIEWS; }
+static uint8_t buddy_due;                /* another buddy picked: its table to build once the last has faded out */
+static void buddy_swap(void)
+{
+    buddy_due = 1;
+    wt_buddy_hush(1);
+}
+static void buddy_tick(void)             /* each frame */
+{
+    if (!buddy_due || !wt_buddy_quiet())
+        return;
+    buddy_due = 0;
+    wt_buddy_build(&CREW[buddy_of(set.friend)[0]].sound);
+    buddy_apply();
+    wt_buddy_hush(0);
+}
 
 static void seq_apply(void)              /* the friend's sequence, unless they are off (HOME + SELECT) */
 {
@@ -288,6 +299,8 @@ static void sound_build(void)
     wt_build(&crew_at(set.friend)->sound);
     wt_buddy_build(&CREW[buddy_of(set.friend)[0]].sound);
     buddy_apply();
+    buddy_due = 0;
+    wt_buddy_hush(0);
     seq_apply();
 }
 
@@ -331,6 +344,7 @@ static struct {
     char game_word[24];                  /* a game's word in the band (games.c: game_word), and its picture */
     int32_t game_pic;
     uint32_t lit_keys;                   /* the keys lit last, bright or dim (the host's checks) */
+    uint8_t bpic;                        /* the buddy just picked (SELECT): its picture there, 1 */
     uint8_t kpic;                        /* a knob just turned (1..4): its picture in the band's corner with its word */
     uint8_t groove;                      /* the beat under the keys (HOME + PRESET): 0 none, else wt.c's GROOVE */
     uint32_t home_at;                    /* when HOME went down (held VOL_HOLD_MS: the VOLUME, OCT- and OCT+) */
@@ -374,6 +388,7 @@ void app_say(const char *a, const char *b)
     ui.band_until = ui.msg_until;
     ui.redraw_band = 1;
     ui.kpic = 0;
+    ui.bpic = 0;
     if (ann_on()) {
         t[0] = 0;
         text_cat(t, ui.msg[0]);
@@ -419,6 +434,7 @@ static void band_note(const char *a, const char *b)   /* a word on the band for 
     ui.band_until = ui.msg_until;
     ui.redraw_band = 1;
     ui.kpic = 0;
+    ui.bpic = 0;
 }
 
 static void keys_off(void);
@@ -610,6 +626,28 @@ static void keys_off(void)               /* every key's notes off (a mode or an 
     }
 }
 
+/* SELECT: the friend's buddy, the second table under its own: any of the built-in crew, in PRESET's order, heard at
+ * once, under a held note too. A buddy turned down low (a speaking friend's is at 0) comes up enough to hear; HOME +
+ * KNOB 4 sets how much. Each friend keeps its own (SAVE) */
+#define BUDDY_HEARD 20u
+static void buddy_step(int32_t d)
+{
+    uint8_t *b = buddy_of(set.friend);
+    char t[24];
+    b[0] = (uint8_t)(((int32_t)b[0] + d + (int32_t)CREW_N) % (int32_t)CREW_N);
+    if (b[2] < BUDDY_HEARD)
+        b[2] = BUDDY_HEARD;
+    set_dirty = 1;
+    buddy_swap();
+    app_say(CREW[b[0]].name, "");        /* (said as its name; shown as + its name, by its picture) */
+    t[0] = 0;
+    text_cat(t, "+ ");
+    text_cat(t, CREW[b[0]].name);
+    ui.msg[0][0] = 0;
+    text_cat(ui.msg[0], t);
+    ui.bpic = 1;
+}
+
 static void midi_apply(void)            /* main loop: what MIDI asked of the knobs and the friend */
 {
     uint32_t i;
@@ -676,6 +714,7 @@ static void input(void)
     uint32_t keys, btn = plat_buttons(), k, held = 0, now = plat_ms();
     int32_t e, lo = -1;
     midi_apply();
+    buddy_tick();
     touch_poll();
     keys = touch_keys();
     for (k = 0; k < NKEYS; k++) {        /* key 0 is F3 (MIDI 53): its notes, in this mode (key_notes) */
@@ -764,13 +803,8 @@ static void input(void)
             set_dirty = 1;
             seq_apply();
             app_say("SEQUENCE", set.seq_off ? "OFF" : crew_seq(set.friend) ? crew_seq(set.friend)->name : "ON");
-        } else if (k == EN_SELECT) {     /* SELECT: where the friend is seen from, 1 far below, 5 level, 9 far above */
-            int32_t v = clamp((int32_t)view_now() + e, 0, (int32_t)SCREEN_VIEWS - 1);
-            char t[8];
-            set.view = (uint8_t)((v + (int32_t)SCREEN_VIEWS - (int32_t)VIEW_LEVEL) % (int32_t)SCREEN_VIEWS);
-            set_dirty = 1;
-            int_text(v + 1, t);
-            band_note("VIEW", t);
+        } else if (k == EN_SELECT) {     /* SELECT: the friend's buddy, the sound under its own */
+            buddy_step(e > 0 ? 1 : -1);
         } else if (k == EN_PRESET) {
             friend_set(e > 0 ? 1 : -1);
         } else if (k == EN_ALGO && (btn >> B_HOME & 1u)) {   /* HOME + ALGORITHM: the sub, an octave down */
@@ -1276,6 +1310,10 @@ static void band_draw(void)
         pic = MODE_PIX[set.mode];
         pal = MODE_PAL[set.mode];
     }
+    if (ui.bpic && now < ui.msg_until) { /* a buddy picked: the buddy's */
+        pic = CREW_PIX[buddy_of(set.friend)[0]];
+        pal = CREW_PAL[buddy_of(set.friend)[0]];
+    }
     cv_begin(240, BAND_H, c565(c->rgb));
     for (y = 0; y < CREW_ART_W; y++)
         for (x = 0; x < CREW_ART_W && !(ui.kpic && now < ui.msg_until); x++)
@@ -1414,7 +1452,6 @@ void app_frame(void)
         si.fill = set.fill;
         si.base_pos = fm_clampf(crew_at(set.friend)->sound.shape0 + ((float)set.knob[0] / KNOB_STEPS - 0.5f) * 1.2f, 0.0f, 1.0f);
         si.flow = ui.flow;
-        si.view = view_now();
         si.spin = intro_spin(now - ui.boot_at - INTRO_MS);   /* (out of the title, whirling) */
         screen_geom(&si, pos);
     }
@@ -1447,7 +1484,7 @@ void app_file_changed(uint32_t obj)
  * its pace and place, and back to the hand-picked one), the table and the sub, the colours and the fill. The ids
  * stay the same from one version to the next. */
 enum { P_FRIEND, P_WITH, P_LEVEL, P_OCTAVE, P_DETUNE, P_MOVES, P_PACE, P_PLACE, P_PICKED, P_TABLE, P_SUB, P_COLORS,
-       P_FILL, P_SEQ, P_VIEW, P_N };
+       P_FILL, P_SEQ, P_N };
 static const char *const MOVES_NAME[WB_N] = {"TOGETHER", "OWN PACE", "OPPOSITE", "STILL"};
 static const char *const ONOFF_NAME[2] = {"OFF", "ON"};
 static const char *const PICKED_NAME[2] = {"CHANGED", "HAND-PICKED"};
@@ -1467,10 +1504,9 @@ int app_param(uint32_t i, plat_param_t *p)
         {PLAT_PT_NUMBER, 0, 0, KNOB_STEPS, "PACE", 0},    {PLAT_PT_NUMBER, 0, 0, KNOB_STEPS, "PLACE", 0},
         {PLAT_PT_ENUM, 0, 0, 1, "HAND-PICKED", 0},        {PLAT_PT_ENUM, 1, 0, WT_TABLES - 1u, "TABLE", 0},
         {PLAT_PT_NUMBER, 1, 0, KNOB_STEPS, "SUB", 0},     {PLAT_PT_ENUM, 2, 0, BG_N - 1u, "COLORS", 0},
-        {PLAT_PT_ENUM, 2, 0, FILL_N - 1u, "FILL", 0},     {PLAT_PT_ENUM, 1, 0, 1, "SEQUENCES", 0},
-        {PLAT_PT_NUMBER, 2, 1, SCREEN_VIEWS, "VIEW", 0}};
+        {PLAT_PT_ENUM, 2, 0, FILL_N - 1u, "FILL", 0},     {PLAT_PT_ENUM, 1, 0, 1, "SEQUENCES", 0}};
     static const char *const *const LABELS[P_N] = {crew_names, crew_names, 0, 0, 0, MOVES_NAME, 0, 0, PICKED_NAME,
-                                                   TABLE_NAME, 0, BG_NAME, FILL_NAME, ONOFF_NAME, 0};
+                                                   TABLE_NAME, 0, BG_NAME, FILL_NAME, ONOFF_NAME};
     uint32_t k;
     if (i >= P_N)
         return -1;
@@ -1482,7 +1518,7 @@ int app_param(uint32_t i, plat_param_t *p)
     p->flags = 0;
     p->min = P[i].min;
     p->max = i == P_FRIEND ? (int32_t)crew_count() - 1 : P[i].max;
-    p->def = i == P_LEVEL ? 10 : i == P_PACE ? 10 : i == P_PLACE ? 16 : i == P_PICKED || i == P_SEQ ? 1 : i == P_VIEW ? (int32_t)VIEW_LEVEL + 1 : 0;
+    p->def = i == P_LEVEL ? 10 : i == P_PACE ? 10 : i == P_PLACE ? 16 : i == P_PICKED || i == P_SEQ ? 1 : 0;
     p->name = P[i].name;
     p->unit = P[i].unit;
     p->labels = LABELS[i];
@@ -1517,7 +1553,6 @@ int32_t app_param_get(uint32_t i)
     case P_COLORS: return set.bg;
     case P_FILL: return set.fill;
     case P_SEQ: return !set.seq_off;
-    case P_VIEW: return (int32_t)view_now() + 1;
     default: return 0;
     }
 }
@@ -1533,7 +1568,7 @@ int32_t app_param_set(uint32_t i, int32_t v)
         break;
     case P_WITH:
         b[0] = (uint8_t)v;
-        wt_buddy_build(&CREW[b[0]].sound);
+        buddy_swap();
         break;
     case P_LEVEL: b[2] = (uint8_t)v; break;
     case P_OCTAVE: b[1] = (uint8_t)(v + 2); break;
@@ -1545,7 +1580,7 @@ int32_t app_param_set(uint32_t i, int32_t v)
         if (v) {
             for (k = 0; k < 7u; k++)
                 b[k] = crew_buddy_pick(set.friend)[k];
-            wt_buddy_build(&CREW[b[0]].sound);
+            buddy_swap();
         }
         break;
     case P_TABLE:
@@ -1558,7 +1593,6 @@ int32_t app_param_set(uint32_t i, int32_t v)
         break;
     case P_COLORS: set.bg = (uint8_t)v; break;
     case P_FILL: set.fill = (uint8_t)v; break;
-    case P_VIEW: set.view = (uint8_t)((uint32_t)(v - 1 + (int32_t)SCREEN_VIEWS - (int32_t)VIEW_LEVEL) % SCREEN_VIEWS); break;
     case P_SEQ:
         set.seq_off = !v;
         seq_apply();
@@ -1606,8 +1640,8 @@ int app_expect(const char *what, int *got)
         *got = (int32_t)vol_level();
     else if (!strcmp(what, "groove"))   /* the beat to play over (HOME + PRESET): 0 none */
         *got = ui.groove;
-    else if (!strcmp(what, "view"))
-        *got = (int)view_now() + 1;
+    else if (!strcmp(what, "with"))     /* the friend's buddy: the crew's index */
+        *got = buddy_of(set.friend)[0];
     else if (!strcmp(what, "seq"))      /* the friend's sequence: its place in sequences.h and one, 0 none or off */
         *got = set.seq_off || !crew_seq(set.friend) ? 0 : (int)(crew_seq(set.friend) - SEQS) + 1;
     else if (!strncmp(what, "note", 4)) /* noteN: MIDI note N sounds (1), held or ringing */
