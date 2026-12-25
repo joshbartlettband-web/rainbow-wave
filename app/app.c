@@ -1469,6 +1469,13 @@ void app_frame(void)
         si.fill = set.fill;
         si.base_pos = fm_clampf(crew_at(set.friend)->sound.shape0 + ((float)set.knob[0] / KNOB_STEPS - 0.5f) * 1.2f, 0.0f, 1.0f);
         si.flow = ui.flow;
+        {                                /* the buddy goes round the friend: a turn in two bars of the beat, or nine
+                                            seconds; not in LOOP or the games, whose pictures need the room */
+            const uint8_t *b = buddy_of(set.friend);
+            si.buddy = b[2] && set.mode < KM_LOOP ? (int32_t)b[0] : -1;
+            si.buddy_level = (float)b[2] / KNOB_STEPS;
+            si.buddy_rate = ui.groove ? wt_groove_bpm(ui.groove) * (1.0f / (60.0f * 8.0f)) : 1.0f / 9.0f;
+        }
         si.spin = intro_spin(now - ui.boot_at - INTRO_MS);   /* (out of the title, whirling) */
         screen_geom(&si, pos);
     }
@@ -1659,6 +1666,8 @@ int app_expect(const char *what, int *got)
         *got = ui.groove;
     else if (!strcmp(what, "band"))     /* what the band shows: 0 the name, 1 a word, 2 the VOLUME, 3 HOME's numbers */
         *got = ui.band_is;
+    else if (!strcmp(what, "orbit"))    /* the buddy going round the friend: the crew's index, -1 none */
+        *got = screen_buddy();
     else if (!strcmp(what, "with"))     /* the friend's buddy: the crew's index */
         *got = buddy_of(set.friend)[0];
     else if (!strcmp(what, "seq"))      /* the friend's sequence: its place in sequences.h and one, 0 none or off */

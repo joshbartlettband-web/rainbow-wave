@@ -51,7 +51,6 @@ uint32_t screen_mouth(void);
  * below its underside is seen up to there, from above its top. */
 #define NONE 1u
 #define IS_FRIEND(p) (!((p) & 1u))
-#define TY(y, off) ((uint16_t)((uint32_t)(clampi((y), -128, 383) + 128) << 7 | (uint32_t)(clampi((off), -63, 63) + 64)))
 #define TY_Y(t) ((int32_t)((t) >> 7) - 128)
 #define TY_OFF(t) ((int32_t)((t) & 127u) - 64)
 #define CAP(off) ((uint16_t)((uint32_t)(clampi((off), -63, 63) + 64) << 2 | 3u))
@@ -59,6 +58,7 @@ uint32_t screen_mouth(void);
 static int32_t clampi(int32_t v, int32_t lo, int32_t hi) { return v < lo ? lo : v > hi ? hi : v; }
 static uint16_t ty[TLMAX][240] PLAT_POOL;
 static uint16_t tpix[TLMAX][240] PLAT_POOL;
+static int16_t row_top[TLMAX], row_low[TLMAX];   /* each line's highest row in the landscape, the friend's lowest on it */
 static uint8_t col_a[240], col_b[240];   /* each column's first and last line with the friend in it (a > b: none) */
 #define VIEW (-0.22f)                    /* where it is seen from: under 0 above, 0 level, over 0 below */
 #define VIEW_BOB 0.06f                   /* how far it bobs, and how long a bob takes */
@@ -368,23 +368,29 @@ static float sculpt_row(int32_t d, float g, float ca, float sa, float *prof, flo
             float r = (float)pt[kk * 3] * ur, x = cx + r * sc_kc[kk], z = cz + r * sc_ks[kk];
             float sx = 120.0f + (x * ca + z * sa) * SC_PX, sz = z * ca - x * sa;
             if (k) {
-                int32_t lo = (int32_t)(psx < sx ? psx : sx), hi = (int32_t)(psx < sx ? sx : psx), cx2;
-                float inv = sx != psx ? 1.0f / (sx - psx) : 0.0f;
+                int32_t near = sx <= psx, lo = (int32_t)(near ? sx : psx), hi = (int32_t)(near ? psx : sx), cx2;
+                float dz = sx != psx ? (sz - pz) / (sx - psx) : 0.0f, z0 = near ? pz : sz, z1 = near ? sz : pz;
+                float zlo = z0 < z1 ? z0 : z1, zhi = z0 < z1 ? z1 : z0;
                 if (lo < 0)
                     lo = 0;
                 if (hi > 239)
                     hi = 239;
-                for (cx2 = lo; cx2 <= hi; cx2++) {
-                    float t = fm_clampf(((float)cx2 - psx) * inv, 0.0f, 1.0f);
-                    float zc = pz + (sz - pz) * t;
-                    if (cx2 < 0 || cx2 >= 240)
-                        continue;
-                    if (zc < back[cx2])
-                        back[cx2] = zc;
-                    if (zc < prof[cx2])
-                        continue;
-                    prof[cx2] = zc;
-                    tpix[d][cx2] = lit[t < 0.5f ? (k - 1) % (int32_t)SCULPT_ANG : kk] & 0xFFFEu;
+                if (near) {              /* its near side (the angles go round so that it runs to the left): seen */
+                    uint16_t ca2 = lit[k - 1] & 0xFFFEu, cb2 = lit[kk] & 0xFFFEu;
+                    float mid = (sx + psx) * 0.5f;
+                    for (cx2 = lo; cx2 <= hi; cx2++) {
+                        float zc = fm_clampf(sz + ((float)cx2 - sx) * dz, zlo, zhi);
+                        if (zc >= prof[cx2]) {
+                            prof[cx2] = zc;
+                            tpix[d][cx2] = (float)cx2 > mid ? ca2 : cb2;
+                        }
+                    }
+                } else {                 /* its far side: only how far it goes, for its top or its underside */
+                    for (cx2 = lo; cx2 <= hi; cx2++) {
+                        float zc = fm_clampf(sz + ((float)cx2 - sx) * dz, zlo, zhi);
+                        if (zc < back[cx2])
+                            back[cx2] = zc;
+                    }
                 }
             }
             psx = sx;
@@ -392,6 +398,152 @@ static float sculpt_row(int32_t d, float g, float ca, float sa, float *prof, flo
         }
     }
     return sink;
+}
+
+/* ------------------------------------------------------------------ the buddy --- */
+/* The friend's buddy (the second sound under its own), small, going round it: nearer it is lower and bigger and passes
+ * in front, further higher and smaller, behind. There is no room to unpack a second sculpt, so its slices are read from
+ * the packed bytes again each frame (as sculpt_unpack reads them) and drawn into a picture of a byte a pixel: bit 7 it
+ * is there, bits 4 and 5 how dark, the rest its colour. Drawn solid, with an ink edge like the band's pictures, so it
+ * stands out from the lines. It faces you, swaying, and sings when the friend does. */
+#define BD_W 56
+#define BD_H 48
+static uint8_t bd_px[BD_H][BD_W];
+static struct {
+    int32_t who, x, y;                   /* whose it is (-1 none); its picture's corner on the screen */
+    int32_t front;                       /* it passes in front of the friend now */
+    float turn, size;                    /* round the friend, 0..1; its size, growing when it comes */
+    uint32_t at, frame;
+    uint16_t pal[3][16];                 /* its colours lit, half lit, in the shade, turned for the canvas */
+} bd = {.who = -1};
+
+static void buddy_draw(const sculpt_src_t *src, float px, float ca, float sa, uint32_t mouth)
+{
+    static uint8_t r[SCULPT_ANG], col[SCULPT_ANG];
+    static float zb[BD_W];
+    const uint8_t *s = src->data, *f = src->fx[mouth], *fe = mouth ? src->fx[mouth + 1u] : f;   /* (0: shut) */
+    static float tc[SCULPT_ANG], ts[SCULPT_ANG];   /* a point's way out from its piece's middle, turned and sized */
+    const float unit = src->unit, ur = unit * 127.0f / 255.0f * px, up = px * 1.18f * 1.44f / (float)(SCULPT_ROWS - 1u);
+    int32_t row, last = -1, x, pc, n;
+    uint32_t i, k;
+    for (k = 0; k < SCULPT_ANG; k++) {
+        tc[k] = (sc_kc[k] * ca + sc_ks[k] * sa) * ur;
+        ts[k] = (sc_ks[k] * ca - sc_kc[k] * sa) * ur;
+    }
+    for (row = 0; row < BD_H; row++)
+        for (x = 0; x < BD_W; x++)
+            bd_px[row][x] = 0;
+    for (row = 0; row < (int32_t)SCULPT_ROWS; row++) {
+        int32_t y = (int32_t)((float)BD_H * 0.5f + ((float)row - (float)(SCULPT_ROWS - 1u) * 0.5f) * up);
+        int draw = y != last && y >= 0 && y < BD_H;
+        if (draw) {
+            last = y;
+            for (x = 0; x < BD_W; x++)
+                zb[x] = -1e9f;
+        }
+        n = *s++;
+        for (pc = 0; pc < n; pc++) {     /* a piece: its edge, then its colours */
+            float cx = (float)(int8_t)s[0] * unit, cz = (float)(int8_t)s[1] * unit, psx = 0.0f, psz = 0.0f, ox, oz;
+            uint32_t how = s[2], cnt = how ? SCULPT_HALF : SCULPT_ANG, ni = 2u;
+            int32_t v = s[3];
+            s += 3;
+#define NIB() ((s[ni >> 1] >> ((ni & 1u) ? 0 : 4)) & 15u)
+            for (i = 0; i < cnt; i++) {
+                uint32_t at = how == 1u ? (SCULPT_ANG * 3u / 4u + i) % SCULPT_ANG : i;
+                if (i) {
+                    uint32_t q = NIB();
+                    ni++;
+                    if (q == 15u) {
+                        v = (int32_t)NIB() << 4;
+                        ni++;
+                        v |= (int32_t)NIB();
+                        ni++;
+                    } else {
+                        v += (q & 1u) ? -(int32_t)((q + 1u) >> 1) : (int32_t)(q >> 1);
+                    }
+                }
+                r[at] = (uint8_t)v;
+                if (how)                 /* (and its mirror's) */
+                    r[(how == 1u ? SCULPT_ANG / 2u + SCULPT_ANG - at : SCULPT_ANG - at) % SCULPT_ANG] = (uint8_t)v;
+            }
+#undef NIB
+            s += (ni + 1u) >> 1;
+            for (k = 0; k < SCULPT_ANG;) {
+                uint32_t b = *s++, run = (b & 15u) + 1u;
+                for (; run && k < SCULPT_ANG; run--)
+                    col[k++] = (uint8_t)(b >> 4);
+            }
+            while (f + 4 <= fe && (f[0] < row || (f[0] == row && f[1] <= pc))) {   /* the open mouth over them */
+                if (f[0] == row && f[1] == pc)
+                    for (i = 0; i < f[3]; i++)
+                        col[(f[2] + i) % SCULPT_ANG] = (f[4u + (i >> 1)] >> ((i & 1u) ? 0 : 4)) & 15u;
+                f += 4u + ((f[3] + 1u) >> 1);
+            }
+            if (!draw)
+                continue;
+            ox = (float)BD_W * 0.5f + (cx * ca + cz * sa) * px;   /* its middle, then each point out from it */
+            oz = (cz * ca - cx * sa) * px;
+            for (k = 0; k <= SCULPT_ANG; k++) {
+                uint32_t kk = k < SCULPT_ANG ? k : 0u;
+                float rr = (float)r[kk], sx = ox + rr * tc[kk], sz = oz + rr * ts[kk];
+                if (k && sx < psx) {     /* (the angles go round so that only its near side runs to the left) */
+                    int32_t lo = (int32_t)sx, hi = (int32_t)psx;
+                    float ex = sx - psx, ez = sz - psz, l2 = ex * ex + ez * ez, dz;
+                    float lam = -(0.45f * ez + 0.89f * ex);   /* the edge's outside to the light, as the friend's: against
+                                                                 0.62 and 0.2 of its length */
+                    uint8_t c = (uint8_t)(0x80u | (lam <= 0.0f || lam * lam < 0.04f * l2 ? 0x20u : lam * lam < 0.384f * l2 ? 0x10u : 0u) |
+                                          col[kk]);
+                    lo = lo < 0 ? 0 : lo;
+                    hi = hi > BD_W - 1 ? BD_W - 1 : hi;
+                    dz = lo >= hi ? 0.0f : ez / ex;
+                    for (x = lo; x <= hi; x++) {
+                        float z = sz + ((float)x - sx) * dz;
+                        if (z > zb[x]) {
+                            zb[x] = z;
+                            bd_px[y][x] = c;
+                        }
+                    }
+                }
+                psx = sx;
+                psz = sz;
+            }
+        }
+    }
+}
+
+static void buddy_geom(uint32_t now, uint32_t mouth)
+{
+    float dt = (float)(now - bd.at) * 0.001f, c, sn, near, px, ang;
+    sculpt_src_t src;
+    uint32_t k;
+    bd.at = now;
+    if (in.buddy < 0 || sculpt_find((uint32_t)in.buddy, &src)) {
+        bd.who = -1;
+        return;
+    }
+    if (bd.who != in.buddy) {            /* another: it grows from nothing */
+        bd.who = in.buddy;
+        bd.size = 0.0f;
+        for (k = 0; k < 16u; k++) {
+            bd.pal[0][k] = swap16(src.pal[k]);
+            bd.pal[1][k] = swap16(shade565(src.pal[k], 0.82f));
+            bd.pal[2][k] = swap16(shade565(src.pal[k], 0.6f));
+        }
+    }
+    dt = fm_clampf(dt, 0.0f, 0.1f);
+    bd.turn += dt * in.buddy_rate;
+    bd.turn -= fm_floorf(bd.turn);
+    bd.size += (1.0f - bd.size) * (1.0f - fm_expf(-dt * 8.0f));
+    c = fm_sin_turns(bd.turn + 0.25f);
+    sn = fm_sin_turns(bd.turn);          /* 1 nearest you, -1 furthest */
+    near = 0.92f + 0.08f * sn;
+    px = (24.0f + 4.0f * in.buddy_level) * near * bd.size;
+    ang = FM_TWO_PI * (0.09f * fm_sin_turns((float)(now % 3000u) * (1.0f / 3000.0f)) - 0.05f * sn);
+    if (++bd.frame % 3u == 0u || bd.size < 0.9f)   /* (its picture every third frame: it moves every one) */
+        buddy_draw(&src, px < 1.0f ? 1.0f : px, fm_cosf(ang), fm_sinf(ang), mouth);
+    bd.front = sn > 0.0f;
+    bd.x = (int32_t)(120.0f + 88.0f * c) - BD_W / 2;
+    bd.y = (int32_t)(140.0f + 40.0f * sn + 4.0f * fm_sin_turns((float)(now % 1700u) * (1.0f / 1700.0f))) - BD_H / 2;
 }
 
 /* The landscape for this frame. The pedals change it too, each its own way: ECHO a fainter copy of the ripples
@@ -487,6 +639,7 @@ void screen_geom(const screen_in_t *i, float pos)
     }
     for (d = 0; d < nl; d++) {
         float sink;
+        int32_t least = 1000, low;
         float z = (float)d / (nl - 1), g = 1.0f - z, near = 0.0f, a, pu = 1.0f - z;
         float base = 240.0f - g * 260.0f + (2.5f + 4.0f * level) * fm_sin_turns(swell - g * 1.5f);   /* past the top */
         float fp = (1.0f - z) * (WT_FRAMES - 1u), ff, off = 0.0f;
@@ -524,7 +677,24 @@ void screen_geom(const screen_in_t *i, float pos)
         ff = fp - (float)f0;
         wa = wt_frame(f0);
         wb = wt_frame(f0 + 1u);
-        for (x = 0; x < 240; x++) {
+        if (e_lofi != 1u && v_warp != 2u && !e_echo && !v_filt && !e_drive) {   /* no pedal that bends the ripples: the
+                                            same as below without asking at every point (most of the screen's time) */
+            const float b0 = in.flow + g * 0.35f + off + 2.0f, du = cycles * (1.0f / 239.0f);
+            for (x = 0; x < 240; x++) {
+                float si = ((float)x * du + b0) * WT_LEN, fr, s0, s1, y;
+                uint32_t j = (uint32_t)si;
+                int32_t yi;
+                fr = si - (float)j;
+                j %= WT_LEN;
+                s0 = (float)wa[j] + (float)(wa[j + 1u] - wa[j]) * fr;
+                s1 = (float)wb[j] + (float)(wb[j + 1u] - wb[j]) * fr;
+                y = base - ((s0 + (s1 - s0) * ff) * (0.8f / 32768.0f) + 0.25f) * a * tapers[x];
+                yi = clampi((int32_t)y, -128, 383);
+                ty[d][x] = (uint16_t)((uint32_t)(yi + 128) << 7 | 64u);
+                if (yi < least)
+                    least = yi;
+            }
+        } else for (x = 0; x < 240; x++) {
             float u = (float)x * (1.0f / 239.0f), taper = tapers[x], uw = u, si, fr, w, y;
             int32_t jj;
             uint32_t j;
@@ -562,21 +732,34 @@ void screen_geom(const screen_in_t *i, float pos)
             y = base - (w * 0.8f + 0.25f) * a * taper;
             if (e_lofi == 1u)
                 y = (float)(((int32_t)y + 512) / 4 * 4 - 512);
+            {
+                int32_t yi = clampi((int32_t)y, -128, 383);
+                ty[d][x] = (uint16_t)((uint32_t)(yi + 128) << 7 | 64u);
+                if (yi < least)
+                    least = yi;
+            }
+        }
+        row_top[d] = (int16_t)least;
+        low = -1000;
+        for (x = 0; x < 240; x++) {      /* the friend on it, and where a part of it ends */
             if (IS_FRIEND(tpix[d][x])) {
-                int32_t bo = (int32_t)((back_z[x] * vw + SC_LIFT) * sink);
-                ty[d][x] = TY((int32_t)y, (int32_t)((prof[x] * vw + SC_LIFT) * sink));
+                int32_t bo = (int32_t)((fm_minf(back_z[x], prof[x]) * vw + SC_LIFT) * sink), off = (int32_t)((prof[x] * vw + SC_LIFT) * sink), yl;
+                off = clampi(off, -63, 63);
+                ty[d][x] = (uint16_t)((ty[d][x] & ~127u) | (uint32_t)(off + 64));
+                yl = TY_Y(ty[d][x]) - off;
+                if (yl > low)
+                    low = yl;
                 cap[x] = (int8_t)clampi(bo, -63, 63);
                 if (col_a[x] > d)
                     col_a[x] = (uint8_t)d;
                 col_b[x] = (uint8_t)d;
                 if (vw < 0.0f && d && !IS_FRIEND(tpix[d - 1][x]))   /* from above: its top, back to its far side */
                     tpix[d - 1][x] = CAP(bo);
-            } else {
-                ty[d][x] = TY((int32_t)y, 0);
-                if (vw >= 0.0f && d && IS_FRIEND(tpix[d - 1][x]))   /* from below: the underside of the line above */
-                    tpix[d][x] = CAP(cap[x]);
+            } else if (vw >= 0.0f && d && IS_FRIEND(tpix[d - 1][x])) {   /* from below: the underside of the line above */
+                tpix[d][x] = CAP(cap[x]);
             }
         }
+        row_low[d] = (int16_t)low;
         switch (in.fill) {              /* the fill under each line (HOME + K2) */
         case 1u: back = rgb_mix(c, dark, 0.93f - glow); break;                       /* DARK */
         case 2u: back = rgb_mix(c, dark, 0.22f + 0.2f * g - glow * 0.5f); break;     /* GLOW */
@@ -594,6 +777,7 @@ void screen_geom(const screen_in_t *i, float pos)
         else
             tcol[d] = c565(c);
     }
+    buddy_geom(now, sc_face >> 1 & 3u);
     for (d = 0; d < nl; d++) {           /* (turned for the canvas once, here) */
         lsw[d] = swap16(tcol[d]);
         fsw[d] = swap16(tfill[d]);
@@ -617,11 +801,31 @@ void screen_geom(const screen_in_t *i, float pos)
     }
 }
 
+int screen_buddy(void) { return (int)bd.who; }
 void screen_forget(void) { sc_n = -1; }   /* (a pack friend's sculpt may be gone from the flash) */
 int screen_head(int32_t *x, int32_t *y) { *x = lv.head_x; *y = lv.head_y; return sc_n >= 0; }
 int screen_has_mouth(void)               /* the friend has a mouth that sings (SCULPT_FX), else notes rise */
 {
     return sc_n >= 0 && sc_src.fx[3] != sc_src.fx[1];
+}
+
+static void buddy_column(uint16_t *px, int32_t x, int32_t y0, int32_t end)   /* its picture's column at x, over what is there */
+{
+    int32_t bx = x - bd.x, y, a = bd.y - 1, b = bd.y + BD_H + 1;
+    if (bd.who < 0 || bx < -1 || bx > BD_W)
+        return;
+    a = a < y0 ? y0 : a;
+    b = b > end ? end : b;
+#define BD_AT(yy, xx) ((yy) >= 0 && (yy) < BD_H && (xx) >= 0 && (xx) < BD_W ? bd_px[yy][xx] : 0u)
+    for (y = a; y < b; y++) {
+        int32_t by = y - bd.y;
+        uint32_t p = BD_AT(by, bx);
+        if (p)
+            px[(y - y0) * 240 + x] = bd.pal[p >> 4 & 3u][p & 15u];
+        else if (BD_AT(by - 1, bx) | BD_AT(by + 1, bx) | BD_AT(by, bx - 1) | BD_AT(by, bx + 1))
+            px[(y - y0) * 240 + x] = swap16(c565(0x341A3Au));
+    }
+#undef BD_AT
 }
 
 /* one of the friend's lines in column x: the line at y, its fill over rows a .. b - 1 */
@@ -642,16 +846,67 @@ static inline void friend_span(uint16_t *px, int32_t x, int32_t d, uint16_t p, i
         px[(y - y0) * 240 + x] = tcol[d] != 0xFFFFu ? swap16(p) : lsw[d];
 }
 
+static void friend_column(uint16_t *px, int32_t x, int32_t y0, int32_t end, int32_t first)   /* first: the first line,
+                                            from its head, that comes down to the strip */
+{
+    int32_t d, y, top;
+    if (col_a[x] > col_b[x])
+        return;
+    if (vw >= 0.0f) {                /* then the friend over it. From below: from its foot up, a line showing where it
+                                        is higher than all under it, filled down to them (or to its underside's end) */
+        top = 240;
+        for (d = col_b[x]; d >= (int32_t)col_a[x] && top > y0; d--) {
+            uint16_t p = tpix[d][x], c;
+            int32_t to = top;
+            if (!IS_FRIEND(p))
+                continue;
+            y = TY_Y(ty[d][x]) - TY_OFF(ty[d][x]);
+            if (y >= top)
+                continue;
+            c = d + 1 < nl ? tpix[d + 1][x] : NONE;
+            if ((c & 3u) == 3u) {
+                int32_t far = TY_Y(ty[d][x]) - CAP_OFF(c) + 1;
+                to = far < to ? far : to;
+            }
+            friend_span(px, x, d, p, y, y + 1, to, y0, end);
+            top = y;
+        }
+    } else {                         /* from above: from its top down, a line showing where it is lower than all over
+                                        it, filled up to them (or back to its top's far edge) */
+        int32_t low = first ? y0 - 1 : -1000;   /* (what is over the strip only hides what is over it) */
+        for (d = col_a[x] > first ? col_a[x] : first; d <= (int32_t)col_b[x] && low < end; d++) {
+            uint16_t p = tpix[d][x], c;
+            int32_t from = low + 1;
+            if (!IS_FRIEND(p))
+                continue;
+            y = TY_Y(ty[d][x]) - TY_OFF(ty[d][x]);
+            if (y <= low)
+                continue;
+            c = d ? tpix[d - 1][x] : NONE;
+            if (d == 0 || !IS_FRIEND(c)) {
+                int32_t far = (c & 3u) == 3u ? TY_Y(ty[d][x]) - CAP_OFF(c) : y;
+                from = far > from ? far : from;
+            }
+            friend_span(px, x, d, p, y, from, y, y0, end);
+            low = y;
+        }
+    }
+}
+
 void screen_strip(uint16_t *px, int32_t y0, int32_t h)   /* rows y0 .. y0 + h - 1, into px (turned for the canvas) */
 {
-    int32_t x, d, y, r, end = y0 + h;
+    int32_t x, d, y, r, end = y0 + h, front = nl - 1, first = 0;
     uint16_t under = fsw[0];             /* (no sky: the back line's dark, in case a ripple dips below the top) */
     for (r = 0; r < h * 240; r++)
         px[r] = under;
+    while (front > 0 && row_top[front] >= end)   /* the lines all below the strip: nothing of theirs in it */
+        front--;
+    while (first < nl - 1 && row_low[first] < y0)   /* the friend's all above it */
+        first++;
     for (x = 0; x < 240; x++) {          /* each column, front to back: what is higher than all in front shows; once
                                             what is in front reaches above the strip, nothing further back shows in it */
         int32_t top = 240;
-        for (d = nl - 1; d >= 0 && top > y0; d--) {
+        for (d = front; d >= 0 && top > y0; d--) {
             y = TY_Y(ty[d][x]);
             if (y >= top)
                 continue;
@@ -668,47 +923,11 @@ void screen_strip(uint16_t *px, int32_t y0, int32_t h)   /* rows y0 .. y0 + h - 
             }
             top = y;
         }
-        if (col_a[x] > col_b[x])
-            continue;
-        if (vw >= 0.0f) {                /* then the friend over it. From below: from its foot up, a line showing where it
-                                            is higher than all under it, filled down to them (or to its underside's end) */
-            top = 240;
-            for (d = col_b[x]; d >= (int32_t)col_a[x] && top > y0; d--) {
-                uint16_t p = tpix[d][x], c;
-                int32_t to = top;
-                if (!IS_FRIEND(p))
-                    continue;
-                y = TY_Y(ty[d][x]) - TY_OFF(ty[d][x]);
-                if (y >= top)
-                    continue;
-                c = d + 1 < nl ? tpix[d + 1][x] : NONE;
-                if ((c & 3u) == 3u) {
-                    int32_t far = TY_Y(ty[d][x]) - CAP_OFF(c) + 1;
-                    to = far < to ? far : to;
-                }
-                friend_span(px, x, d, p, y, y + 1, to, y0, end);
-                top = y;
-            }
-        } else {                         /* from above: from its top down, a line showing where it is lower than all over
-                                            it, filled up to them (or back to its top's far edge) */
-            int32_t low = -1000;
-            for (d = col_a[x]; d <= (int32_t)col_b[x] && low < end; d++) {
-                uint16_t p = tpix[d][x], c;
-                int32_t from = low + 1;
-                if (!IS_FRIEND(p))
-                    continue;
-                y = TY_Y(ty[d][x]) - TY_OFF(ty[d][x]);
-                if (y <= low)
-                    continue;
-                c = d ? tpix[d - 1][x] : NONE;
-                if (d == 0 || !IS_FRIEND(c)) {
-                    int32_t far = (c & 3u) == 3u ? TY_Y(ty[d][x]) - CAP_OFF(c) : y;
-                    from = far > from ? far : from;
-                }
-                friend_span(px, x, d, p, y, from, y, y0, end);
-                low = y;
-            }
-        }
+        if (!bd.front)                   /* the buddy, behind the friend... */
+            buddy_column(px, x, y0, end);
+        friend_column(px, x, y0, end, first);
+        if (bd.front)                    /* ...or in front */
+            buddy_column(px, x, y0, end);
     }
 }
 

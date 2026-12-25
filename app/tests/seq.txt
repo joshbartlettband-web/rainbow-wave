@@ -126,3 +126,22 @@ expect volume 5
 expect band 2
 tap OCT+
 release HOME
+# the buddy goes round the friend, unless it's turned right down, and not in LOOP or a game
+wait 200
+expect orbit 106
+press HOME
+turn K4 -20
+release HOME
+wait 100
+expect buddy 0
+expect orbit -1
+turn SELECT 1
+wait 100
+expect orbit 0
+turn ALGO 4
+wait 100
+expect mode 4
+expect orbit -1
+turn ALGO -4
+wait 100
+expect orbit 0

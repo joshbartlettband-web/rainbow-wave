@@ -132,6 +132,11 @@ pattern on a big flat face (Fire Truck's stripe, the bus's) can look wrong there
   above. The landscape is drawn first, then the friend over it: from its foot up when seen from below, from its top down
   when from above, each line filled to the last. Where a part ends, `CAP` keeps how far its far side is, for its
   underside or its top.
+- The buddy goes round the friend (`buddy_geom`, `buddy_draw` in screen.c): in front low and big, behind high and small,
+  a turn in two bars of the beat or nine seconds; bigger the louder, gone at 0; not in LOOP or the games. There's no
+  room to unpack a second sculpt (49 KB), so its slices are read from the packed bytes into a 56 x 48 picture every
+  third frame; it moves every frame. Most of the screen's time is the ripples: with no pedal that bends them they take
+  a path of their own in screen_geom, and a strip skips the lines that can't reach it (`row_top`, `row_low`).
 - SELECT picks the friend's buddy (`buddy_step` in app.c), at 20 of 32 at least so it's heard. The old one fades out,
   the new table is built in the quiet, and it fades in (`wt_buddy_hush`), so it's smooth under a held note.
 - Sequences (`app/sequences.txt`, `tools/sequences.py` into `sequences.h`; the player is `seq_tick` in wt.c): a riff
